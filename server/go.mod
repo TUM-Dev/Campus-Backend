@@ -15,7 +15,7 @@ require (
 	github.com/guregu/null v4.0.0+incompatible
 	github.com/hashicorp/golang-lru/v2 v2.0.7
 	github.com/microcosm-cc/bluemonday v1.0.27
-	github.com/mmcdole/gofeed v1.6.0
+	github.com/mmcdole/gofeed v1.7.0
 	github.com/onrik/gorm-logrus v0.5.0
 	github.com/prometheus/client_golang v1.25.0
 	github.com/sirupsen/logrus v1.10.2
