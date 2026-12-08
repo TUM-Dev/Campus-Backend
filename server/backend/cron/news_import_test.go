@@ -45,7 +45,7 @@ func TestNewsFeedWithoutPublicationDate(t *testing.T) {
 	client := &http.Client{Transport: newsTestTransport(func(r *http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`<rss version="2.0"><channel><title>News</title><item><title>Undated</title><link>https://example.com/article</link></item></channel></rss>`)), Header: make(http.Header)}, nil
 	})}
-	service := &CronService{db: db, client: client}
+	service := &CronService{db: db, newsClient: client}
 	mock.ExpectQuery("SELECT `link` FROM `news`").WillReturnRows(sqlmock.NewRows([]string{"link"}))
 	mock.ExpectBegin()
 	mock.ExpectExec("INSERT INTO `news`").WillReturnResult(sqlmock.NewResult(1, 1))
@@ -60,7 +60,7 @@ func TestNewsCronKeepsExistingItemsWhenFeedFails(t *testing.T) {
 	db, mock := newsTestDB(t)
 	requested := false
 	service := New(db)
-	service.client = &http.Client{Transport: newsTestTransport(func(*http.Request) (*http.Response, error) {
+	service.newsClient = &http.Client{Transport: newsTestTransport(func(*http.Request) (*http.Response, error) {
 		requested = true
 		return nil, errors.New("upstream offline")
 	})}
@@ -83,7 +83,7 @@ func TestNewsCleanupPreservesLinksStillInFeed(t *testing.T) {
 	db, mock := newsTestDB(t)
 	service := New(db)
 	link := "https://example.com/still-active"
-	service.client = &http.Client{Transport: newsTestTransport(func(*http.Request) (*http.Response, error) {
+	service.newsClient = &http.Client{Transport: newsTestTransport(func(*http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`<rss version="2.0"><channel><title>News</title><item><title>Old but active</title><link>` + link + `</link></item></channel></rss>`)), Header: make(http.Header)}, nil
 	})}
 	// A link can have been created over a year ago and still be in the feed.
@@ -104,7 +104,7 @@ func TestNewsDeduplicatesCrossSourceAndInFeedLinks(t *testing.T) {
 		`<item><title>Fresh 1</title><link>` + freshLink + `</link></item>` +
 		`<item><title>Duplicate in same feed</title><link>` + freshLink + `</link></item>` +
 		`</channel></rss>`
-	service.client = &http.Client{Transport: newsTestTransport(func(*http.Request) (*http.Response, error) {
+	service.newsClient = &http.Client{Transport: newsTestTransport(func(*http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(feedXML)), Header: make(http.Header)}, nil
 	})}
 
@@ -138,7 +138,7 @@ func TestNewsSkipsOversizedLinkAndTruncatesLongTitle(t *testing.T) {
 		`<item><title>Too long link</title><link>` + tooLongLink + `</link></item>` +
 		`<item><title>` + longTitle + `</title><link>` + validLink + `</link></item>` +
 		`</channel></rss>`
-	service.client = &http.Client{Transport: newsTestTransport(func(*http.Request) (*http.Response, error) {
+	service.newsClient = &http.Client{Transport: newsTestTransport(func(*http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(feedXML)), Header: make(http.Header)}, nil
 	})}
 
@@ -170,7 +170,7 @@ func TestNewsIsolatesPerItemInsertErrors(t *testing.T) {
 		`<item><title>Bad</title><link>` + link1 + `</link></item>` +
 		`<item><title>Good</title><link>` + link2 + `</link></item>` +
 		`</channel></rss>`
-	service.client = &http.Client{Transport: newsTestTransport(func(*http.Request) (*http.Response, error) {
+	service.newsClient = &http.Client{Transport: newsTestTransport(func(*http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(feedXML)), Header: make(http.Header)}, nil
 	})}
 
@@ -217,7 +217,7 @@ func TestNewsAtomExtractsContentImageAndOmitsFileAssociationOnInsert(t *testing.
     </content>
   </entry>
 </feed>`
-	service.client = &http.Client{Transport: newsTestTransport(func(*http.Request) (*http.Response, error) {
+	service.newsClient = &http.Client{Transport: newsTestTransport(func(*http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(atomXML)), Header: make(http.Header)}, nil
 	})}
 

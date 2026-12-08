@@ -22,7 +22,12 @@ func (e *StatusError) Error() string {
 
 // Get returns an OK response. The caller must close its body.
 func Get(url string) (*http.Response, error) {
-	resp, err := Client.Get(url)
+	return GetWith(Client, url)
+}
+
+// GetWith is Get with a caller-chosen client, such as PublicClient.
+func GetWith(client *http.Client, url string) (*http.Response, error) {
+	resp, err := client.Get(url)
 	if err != nil {
 		return nil, err
 	}

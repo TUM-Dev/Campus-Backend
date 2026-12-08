@@ -35,6 +35,7 @@ var (
 type CronService struct {
 	db           *gorm.DB
 	client       *http.Client
+	newsClient   *http.Client
 	pollInterval time.Duration
 
 	mu      sync.Mutex
@@ -65,6 +66,7 @@ func New(db *gorm.DB) *CronService {
 	return &CronService{
 		db:           db,
 		client:       webfetch.Client,
+		newsClient:   webfetch.PublicClient,
 		pollInterval: defaultPollInterval,
 		running:      make(map[int64]bool),
 	}

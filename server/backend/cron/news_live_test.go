@@ -81,6 +81,8 @@ func TestNewsLiveFeed(t *testing.T) {
 		source := model.NewsSource{Title: feed.Title, URL: null.StringFrom(upstream.URL), FileID: icon.File}
 		require.NoError(t, db.Omit("File").Create(&source).Error)
 		service := New(db)
+		// The replay server is on loopback, which the public feed client rejects.
+		service.newsClient = upstream.Client()
 		job := &model.Crontab{ID: null.IntFrom(source.Source)}
 		for run := 1; run <= 2; run++ {
 			require.NoError(t, service.newsCron(job), "import run %d", run)

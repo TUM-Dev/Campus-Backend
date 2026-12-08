@@ -77,9 +77,10 @@ func (c *CronService) newsCron(cronjob *model.Crontab) error {
 // fetchNewsFeed fetches a URL and parses it either as an RSS/Atom/JSON feed or
 // as a supported TUM HTML news/events listing (Heilbronn, TUM Community, SV).
 func (c *CronService) fetchNewsFeed(feedURL string) (*gofeed.Feed, error) {
-	client := c.client
+	// Feed URLs are configurable, so they must not reach internal services.
+	client := c.newsClient
 	if client == nil {
-		client = webfetch.Client
+		client = webfetch.PublicClient
 	}
 	req, err := http.NewRequest(http.MethodGet, feedURL, nil)
 	if err != nil {
