@@ -45,6 +45,22 @@ type CronService struct {
 	executeOverride func(cronjob model.Crontab) error
 }
 
+// claimJob records the run only if the row still has the interval and lastRun
+// that were polled, so a concurrent edit or another replica's claim wins.
+func (c *CronService) claimJob(ctx context.Context, job *model.Crontab) (bool, error) {
+	started := int32(time.Now().Unix())
+	result := c.db.WithContext(ctx).Model(job).Where("`interval` = ? AND lastRun = ?", job.Interval, job.LastRun).
+		UpdateColumn("lastRun", started)
+	if result.Error != nil {
+		return false, result.Error
+	}
+	if result.RowsAffected == 0 {
+		return false, nil
+	}
+	job.LastRun = started
+	return true, nil
+}
+
 // StorageDir is the directory where files are stored
 // this is a variable, so it can be changed during tests
 var StorageDir = "/Storage/" // target location of files
@@ -139,10 +155,15 @@ func (c *CronService) pollOnce(ctx context.Context) {
 		}
 		log.WithFields(cronFields).Trace("Running cronjob")
 
-		cronjob.LastRun = int32(time.Now().Unix())
-		if err := c.db.WithContext(ctx).Save(&cronjob).Error; err != nil {
+		claimed, err := c.claimJob(ctx, &cronjob)
+		if err != nil {
 			c.unmarkRunning(cronjob.Cron)
 			log.WithFields(cronFields).WithError(err).Error("Could not persist cron run")
+			continue
+		}
+		if !claimed {
+			c.unmarkRunning(cronjob.Cron)
+			log.WithFields(cronFields).Trace("Cron job changed or was claimed since polling")
 			continue
 		}
 
