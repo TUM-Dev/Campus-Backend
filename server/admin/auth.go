@@ -2,11 +2,15 @@ package admin
 
 import (
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"embed"
+	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
@@ -15,7 +19,9 @@ import (
 
 	"github.com/TUM-Dev/Campus-Backend/server/backend/cron"
 	"github.com/TUM-Dev/Campus-Backend/server/model"
+	"github.com/coreos/go-oidc/v3/oidc"
 	log "github.com/sirupsen/logrus"
+	"golang.org/x/oauth2"
 	"gorm.io/gorm"
 )
 
@@ -24,19 +30,29 @@ var assets embed.FS
 
 const (
 	sessionCookie   = "__Host-campus-admin"
+	loginCookie     = "__Host-campus-admin-login"
+	loginLifetime   = 10 * time.Minute
 	sessionLifetime = time.Hour
-	// passwordSubject is recorded for every password session; the password is shared.
-	passwordSubject = "admin"
 )
 
+type loginFlow struct {
+	State    string    `json:"state"`
+	Nonce    string    `json:"nonce"`
+	Verifier string    `json:"verifier"`
+	Expires  time.Time `json:"expires"`
+}
+
 type server struct {
-	db             *gorm.DB
-	cfg            Config
-	cron           *cron.CronService
-	version        string
-	started        time.Time
-	templates      *template.Template
-	passwordDigest []byte
+	db          *gorm.DB
+	cfg         Config
+	cron        *cron.CronService
+	version     string
+	started     time.Time
+	oauth       oauth2.Config
+	verifier    *oidc.IDTokenVerifier
+	client      *http.Client
+	templates   *template.Template
+	loginCipher cipher.AEAD
 }
 
 // New returns the admin handler, or 404s when all required settings are unset.
@@ -51,30 +67,46 @@ func New(db *gorm.DB, jobs *cron.CronService, version string, cfg Config) (http.
 }
 
 func newHandler(db *gorm.DB, jobs *cron.CronService, version string, cfg Config) (http.Handler, error) {
+	client := cfg.httpClient
+	if client == nil {
+		client = &http.Client{Timeout: 10 * time.Second}
+	}
 	templates, err := template.New("admin").Funcs(template.FuncMap{"interval": intervalLabel}).ParseFS(assets, "templates/*.html")
 	if err != nil {
 		return nil, fmt.Errorf("parse admin templates: %w", err)
 	}
-	passwordDigest, err := cfg.passwordDigest()
+	loginCipher, err := newLoginCipher(cfg)
 	if err != nil {
 		return nil, err
 	}
-	// Sessions of an earlier password stay revoked even if that password is configured again.
-	revoke := db.Where("issuer <> ? OR expires_at <= ?", cfg.sessionIssuer(), time.Now().Unix()).Delete(&model.AdminSession{})
+	keyContext := context.WithValue(context.Background(), oauth2.HTTPClient, client)
+	// Sessions of a removed subject or another issuer stay revoked even if the setting is restored.
+	revoke := db.Where("issuer <> ? OR subject NOT IN ? OR expires_at <= ?", cfg.Issuer, cfg.AllowedSubjects, time.Now().Unix()).Delete(&model.AdminSession{})
 	if revoke.Error != nil {
-		return nil, fmt.Errorf("revoke admin sessions of other passwords: %w", revoke.Error)
+		return nil, fmt.Errorf("revoke admin sessions that are no longer allowed: %w", revoke.Error)
 	}
 	s := &server{
 		db: db, cfg: cfg, cron: jobs, version: version, started: time.Now(),
-		templates: templates, passwordDigest: passwordDigest,
+		client: client, templates: templates, loginCipher: loginCipher,
+		oauth: oauth2.Config{
+			ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret,
+			RedirectURL: cfg.BaseURL + "/admin/callback", Scopes: []string{oidc.ScopeOpenID},
+			Endpoint: oauth2.Endpoint{
+				AuthURL: cfg.AuthorizationURL, TokenURL: cfg.TokenURL,
+				AuthStyle: oauth2.AuthStyleInHeader,
+			},
+		},
+		verifier: oidc.NewVerifier(cfg.Issuer, oidc.NewRemoteKeySet(keyContext, cfg.JWKSURL), &oidc.Config{
+			ClientID: cfg.ClientID, SupportedSigningAlgs: []string{oidc.RS256},
+		}),
 	}
 	return s.handler(), nil
 }
 
 func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /admin/login", s.loginPage)
-	mux.HandleFunc("POST /admin/login", s.passwordLogin)
+	mux.HandleFunc("GET /admin/login", s.login)
+	mux.HandleFunc("GET /admin/callback", s.callback)
 	mux.HandleFunc("GET /admin/signed-out", func(w http.ResponseWriter, r *http.Request) {
 		s.render(w, "signed-out", nil)
 	})
@@ -133,32 +165,116 @@ func clearCookie(w http.ResponseWriter, name string) {
 	})
 }
 
-type loginView struct {
-	Failed bool
+func newLoginCipher(cfg Config) (cipher.AEAD, error) {
+	// Domain separation and configuration binding keep sealed flows specific
+	// to this admin deployment, with the same key on every replica.
+	key := sha256.Sum256([]byte("campus-admin-login-state\x00" + cfg.ClientSecret + "\x00" + cfg.ClientID + "\x00" + cfg.Issuer + "\x00" + cfg.BaseURL))
+	block, err := aes.NewCipher(key[:])
+	if err != nil {
+		return nil, fmt.Errorf("create admin login cipher: %w", err)
+	}
+	aead, err := cipher.NewGCMWithRandomNonce(block)
+	if err != nil {
+		return nil, fmt.Errorf("create admin login cipher: %w", err)
+	}
+	return aead, nil
 }
 
-func (s *server) loginPage(w http.ResponseWriter, r *http.Request) {
-	s.render(w, "login", loginView{})
+func (s *server) sealLoginFlow(flow loginFlow) (string, error) {
+	data, err := json.Marshal(flow)
+	if err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(s.loginCipher.Seal(nil, nil, data, nil)), nil
 }
 
-func (s *server) passwordLogin(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Invalid or oversized form.", http.StatusBadRequest)
+func (s *server) openLoginFlow(value string) (loginFlow, error) {
+	if len(value) > 1024 {
+		return loginFlow{}, errors.New("login cookie too long")
+	}
+	data, err := base64.RawURLEncoding.DecodeString(value)
+	if err != nil {
+		return loginFlow{}, err
+	}
+	data, err = s.loginCipher.Open(nil, nil, data, nil)
+	if err != nil {
+		return loginFlow{}, err
+	}
+	var flow loginFlow
+	if err := json.Unmarshal(data, &flow); err != nil {
+		return loginFlow{}, err
+	}
+	return flow, nil
+}
+
+func (s *server) login(w http.ResponseWriter, r *http.Request) {
+	flow := loginFlow{State: secret(), Nonce: secret(), Verifier: oauth2.GenerateVerifier(), Expires: time.Now().Add(loginLifetime)}
+	cookie, err := s.sealLoginFlow(flow)
+	if err != nil {
+		s.internalError(w, err)
 		return
 	}
-	if !s.sameOrigin(r) {
-		http.Error(w, "Invalid request origin.", http.StatusForbidden)
+	setCookie(w, loginCookie, cookie, loginLifetime)
+	http.Redirect(w, r, s.oauth.AuthCodeURL(flow.State, oidc.Nonce(flow.Nonce), oauth2.S256ChallengeOption(flow.Verifier)), http.StatusSeeOther)
+}
+
+func (s *server) callback(w http.ResponseWriter, r *http.Request) {
+	cookie, err := r.Cookie(loginCookie)
+	state := r.URL.Query().Get("state")
+	if err != nil {
+		http.Error(w, "Invalid login state.", http.StatusBadRequest)
 		return
 	}
-	// Both sides are SHA-256 digests, so the comparison always covers 32 bytes.
-	submitted := sha256.Sum256([]byte(r.PostForm.Get("password")))
-	if subtle.ConstantTimeCompare(submitted[:], s.passwordDigest) != 1 {
-		log.Warn("admin password login failed")
-		s.renderStatus(w, http.StatusUnauthorized, "login", loginView{Failed: true})
+	flow, err := s.openLoginFlow(cookie.Value)
+	if err != nil || len(state) != 64 || subtle.ConstantTimeCompare([]byte(flow.State), []byte(state)) != 1 {
+		http.Error(w, "Invalid login state.", http.StatusBadRequest)
 		return
 	}
-	if err := s.startSession(w, r, s.cfg.sessionIssuer(), passwordSubject, time.Now().Add(sessionLifetime)); err != nil {
+	clearCookie(w, loginCookie)
+	if !time.Now().Before(flow.Expires) || r.URL.Query().Get("error") != "" || r.URL.Query().Get("code") == "" {
+		http.Error(w, "Login expired or was declined. Start a new login.", http.StatusBadRequest)
+		return
+	}
+	ctx := context.WithValue(r.Context(), oauth2.HTTPClient, s.client)
+	token, err := s.oauth.Exchange(ctx, r.URL.Query().Get("code"), oauth2.VerifierOption(flow.Verifier))
+	if err != nil {
+		log.Warn("admin OIDC code exchange failed")
+		var retrieveError *oauth2.RetrieveError
+		if errors.As(err, &retrieveError) && retrieveError.ErrorCode == "invalid_grant" {
+			http.Error(w, "Login expired or was declined. Start a new login.", http.StatusBadRequest)
+			return
+		}
+		http.Error(w, "SSO login failed.", http.StatusBadGateway)
+		return
+	}
+	rawIDToken, ok := token.Extra("id_token").(string)
+	if !ok {
+		log.Warn("admin OIDC response did not contain an ID token")
+		http.Error(w, "SSO login failed.", http.StatusBadGateway)
+		return
+	}
+	idToken, err := s.verifier.Verify(ctx, rawIDToken)
+	if err != nil || subtle.ConstantTimeCompare([]byte(idToken.Nonce), []byte(flow.Nonce)) != 1 {
+		log.Warn("admin OIDC ID token validation failed")
+		http.Error(w, "SSO login failed.", http.StatusUnauthorized)
+		return
+	}
+	var claims struct {
+		AuthorizedParty string `json:"azp"`
+	}
+	if err := idToken.Claims(&claims); err != nil || (len(idToken.Audience) > 1 && claims.AuthorizedParty != s.cfg.ClientID) ||
+		(claims.AuthorizedParty != "" && claims.AuthorizedParty != s.cfg.ClientID) {
+		log.Warn("admin OIDC authorized party validation failed")
+		http.Error(w, "SSO login failed.", http.StatusUnauthorized)
+		return
+	}
+	if !s.allowed(idToken.Subject) {
+		log.Warn("admin login denied by subject allowlist")
+		http.Error(w, "This account does not have admin access.", http.StatusForbidden)
+		return
+	}
+	expires := minTime(time.Now().Add(sessionLifetime), idToken.Expiry)
+	if err := s.startSession(w, r, s.cfg.Issuer, idToken.Subject, expires); err != nil {
 		s.internalError(w, err)
 		return
 	}
@@ -190,6 +306,25 @@ func (s *server) startSession(w http.ResponseWriter, r *http.Request, issuer, su
 	return nil
 }
 
+func minTime(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
+}
+
+func (s *server) allowed(subject string) bool {
+	if subject == "" {
+		return false
+	}
+	for _, allowed := range s.cfg.AllowedSubjects {
+		if subject == allowed {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *server) sameOrigin(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
 	return origin == "" || origin == s.cfg.BaseURL
@@ -197,7 +332,7 @@ func (s *server) sameOrigin(r *http.Request) bool {
 
 // sessionAllowed reports whether the current configuration still accepts the session.
 func (s *server) sessionAllowed(session model.AdminSession) bool {
-	return session.Issuer == s.cfg.sessionIssuer() && session.Subject == passwordSubject
+	return session.Issuer == s.cfg.Issuer && s.allowed(session.Subject)
 }
 
 type adminHandler func(http.ResponseWriter, *http.Request, model.AdminSession)
