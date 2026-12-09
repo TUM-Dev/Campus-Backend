@@ -174,6 +174,7 @@ The desired schema is the models plus [`legacy.sql`](server/tools/atlasloader/le
 | `SENTRY_DSN` | | Error reporting via [Sentry](https://sentry.io) |
 | `OMDB_API_KEY` | | Movie metadata from [OMDb](https://omdbapi.com/apikey.aspx) |
 | `SMTP_URL`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | | Sending feedback emails |
+| `ADMIN_BASE_URL`, `ADMIN_PASSWORD_SHA256` | | Enable the `/admin/` dashboard; set both or neither. The HTTPS origin, and the hex SHA-256 of a randomly generated password (`openssl rand -base64 32`). |
 
 The committed `.env` contains only local dev defaults. Put real secrets in `.env.local`, which is gitignored.
 
