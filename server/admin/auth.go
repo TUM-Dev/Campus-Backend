@@ -51,7 +51,7 @@ func New(db *gorm.DB, jobs *cron.CronService, version string, cfg Config) (http.
 }
 
 func newHandler(db *gorm.DB, jobs *cron.CronService, version string, cfg Config) (http.Handler, error) {
-	templates, err := template.New("admin").ParseFS(assets, "templates/*.html")
+	templates, err := template.New("admin").Funcs(template.FuncMap{"interval": intervalLabel}).ParseFS(assets, "templates/*.html")
 	if err != nil {
 		return nil, fmt.Errorf("parse admin templates: %w", err)
 	}
@@ -88,6 +88,8 @@ func (s *server) handler() http.Handler {
 		_, _ = w.Write(body)
 	})
 	mux.HandleFunc("GET /admin/{$}", s.protected(s.dashboard))
+	mux.HandleFunc("GET /admin/feeds", s.protected(s.feeds))
+	mux.HandleFunc("POST /admin/feeds", s.protected(s.saveFeed))
 	mux.HandleFunc("GET /admin/groups", s.protected(s.groups))
 	mux.HandleFunc("GET /admin/councils", s.protected(s.councils))
 	mux.HandleFunc("GET /admin/ratings", s.protected(s.ratings))

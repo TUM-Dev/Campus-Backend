@@ -16,6 +16,7 @@ import (
 func Models() []any {
 	return []any{
 		&model.AdminSession{},
+		&model.AdminAudit{},
 		&model.Canteen{},
 		&model.CanteenRating{},
 		&model.CanteenRatingTag{},
