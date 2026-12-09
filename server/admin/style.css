@@ -59,6 +59,11 @@ section, .panel { padding: 1.5rem; margin-bottom: 1.5rem; }
 input:not([type="checkbox"]), select { width: 100%; min-width: 0; height: 41px; padding: .5rem .7rem; border: 1px solid var(--field-border); border-radius: 0; background: var(--surface); color: var(--text); }
 input::placeholder { color: var(--muted); opacity: .8; }
 input:focus, select:focus { border-color: var(--primary); }
+.table { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .85rem; }
+th, td { text-align: left; padding: .8rem 1rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+thead th { background: var(--surface-soft); color: var(--muted); font-size: .72rem; font-weight: 600; letter-spacing: .04em; }
+tbody tr:last-child td, tbody tr:last-child th { border-bottom: 0; }
 dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .6rem 2rem; font-size: .9rem; }
 dt { color: var(--muted); }
 dd { margin: 0; overflow-wrap: anywhere; }
@@ -78,6 +83,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
   main { padding-top: 1.5rem; }
   h1 { font-size: 1.7rem; }
   .feed-card, .activity-card, .rating-card, .panel, section { padding: 1rem; }
+  th, td { padding: .65rem .5rem; }
 }
 .login-panel { max-width: 420px; margin: 3rem auto; }
 .form-error { font-weight: 600; }

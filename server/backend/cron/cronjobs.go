@@ -3,6 +3,7 @@ package cron
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"runtime/debug"
 	"sync"
@@ -39,10 +40,61 @@ type CronService struct {
 
 	mu      sync.Mutex
 	running map[int64]bool
+	status  Status
 	wg      sync.WaitGroup
 
 	// executeOverride is used in tests to substitute cron job execution.
 	executeOverride func(cronjob model.Crontab) error
+}
+
+type JobStatus struct {
+	StartedAt   time.Time
+	FinishedAt  time.Time
+	LastSuccess time.Time
+	State       string
+}
+
+// Status contains observations since this process started, not historical job results.
+type Status struct {
+	LastPoll time.Time
+	PollOK   bool
+	Jobs     map[int64]JobStatus
+}
+
+func (c *CronService) Status() Status {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	result := Status{LastPoll: c.status.LastPoll, PollOK: c.status.PollOK, Jobs: make(map[int64]JobStatus)}
+	for id, job := range c.status.Jobs {
+		result.Jobs[id] = job
+	}
+	return result
+}
+
+func (c *CronService) recordPoll(ok bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.status.LastPoll, c.status.PollOK = time.Now(), ok
+}
+
+func (c *CronService) recordJob(id int64, finished bool, err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.status.Jobs == nil {
+		c.status.Jobs = make(map[int64]JobStatus)
+	}
+	job := c.status.Jobs[id]
+	if !finished {
+		job.StartedAt, job.FinishedAt, job.State = time.Now(), time.Time{}, "Running"
+	} else {
+		job.FinishedAt, job.State = time.Now(), "Succeeded"
+		if err != nil {
+			job.State = "Failed"
+		} else {
+			job.LastSuccess = job.FinishedAt
+		}
+	}
+	c.status.Jobs[id] = job
 }
 
 // claimJob records the run only if the row still has the interval and lastRun
@@ -132,11 +184,13 @@ func (c *CronService) pollOnce(ctx context.Context) {
 			StudentClubType,
 			TUMOnlineStatusType,
 		).Error; err != nil {
+		c.recordPoll(false)
 		if ctx.Err() == nil {
 			log.WithError(err).Error("Could not load pending cron jobs")
 		}
 		return
 	}
+	c.recordPoll(true)
 
 	for _, cronjob := range res {
 		if !c.tryMarkRunning(cronjob.Cron) {
@@ -199,9 +253,11 @@ func (c *CronService) unmarkRunning(cronID int64) {
 func (c *CronService) executeJob(cronjob model.Crontab, cronFields log.Fields) {
 	jobType := cronjob.Type.String
 	start := time.Now()
+	c.recordJob(cronjob.Cron, false, nil)
 	defer func() {
 		cronJobDuration.WithLabelValues(jobType).Observe(time.Since(start).Seconds())
 		if r := recover(); r != nil {
+			c.recordJob(cronjob.Cron, true, fmt.Errorf("panic: %v", r))
 			cronJobRunsTotal.WithLabelValues(jobType, "panic").Inc()
 			log.WithFields(cronFields).WithFields(log.Fields{
 				"panic": r,
@@ -217,6 +273,7 @@ func (c *CronService) executeJob(cronjob model.Crontab, cronFields log.Fields) {
 	} else {
 		err = c.dispatchJob(cronjob)
 	}
+	c.recordJob(cronjob.Cron, true, err)
 	if err != nil {
 		cronJobRunsTotal.WithLabelValues(jobType, "error").Inc()
 		log.WithFields(cronFields).WithError(err).Error("Cron job failed")
