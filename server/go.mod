@@ -3,6 +3,7 @@ module github.com/TUM-Dev/Campus-Backend/server
 go 1.27.0
 
 require (
+	code.dny.dev/ssrf v0.3.0
 	github.com/DATA-DOG/go-sqlmock v1.5.2
 	github.com/PuerkitoBio/goquery v1.14.0
 	github.com/disintegration/imaging v1.6.2
