@@ -15,10 +15,17 @@
 </header>
 <div class="app-nav"><nav aria-label="Admin navigation">
 <a href="/admin/" {{if eq .Nav "status"}}aria-current="page"{{end}}>{{template "icon-status"}}System status</a>
+<a href="/admin/groups" {{if eq .Nav "groups"}}aria-current="page"{{end}}>{{template "icon-groups"}}Student groups</a>
 </nav></div>
 <main aria-label="{{.Title}}"><h1 class="sr-only">{{.Title}}</h1>{{end}}
 {{define "footer"}}</main></body></html>{{end}}
+{{define "pagination"}}<nav class="pagination" aria-label="Pagination">
+{{if gt .Previous 0}}<a class="button button-secondary" href="{{.PreviousURL}}">Previous</a>{{end}}
+<span class="muted">Page {{.Number}}</span>
+{{if .HasNext}}<a class="button button-secondary" href="{{.NextURL}}">Next</a>{{end}}
+</nav>{{end}}
 {{define "icon-status"}}<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>{{end}}
+{{define "icon-groups"}}<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 21v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M17 15a5 5 0 0 1 4 5v1"/></svg>{{end}}
 {{define "standalone-header"}}<!doctype html>
 <html lang="en">
 <head>

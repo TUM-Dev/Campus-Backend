@@ -3,8 +3,11 @@ package admin
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"net/http"
+	"net/url"
 	"runtime"
+	"strconv"
 	"time"
 
 	"github.com/TUM-Dev/Campus-Backend/server/backend/cron"
@@ -12,6 +15,8 @@ import (
 	"github.com/guregu/null"
 	log "github.com/sirupsen/logrus"
 )
+
+const pageSize = 50
 
 type page struct {
 	Title, Nav, Subject, CSRF string
@@ -129,4 +134,99 @@ func (s *server) loadDatabaseStatus(r *http.Request, data *dashboardPage) ([]mod
 		return nil, errTooManyJobs
 	}
 	return jobs, nil
+}
+
+type pagination struct {
+	Number, Previous, Next int
+	HasNext                bool
+	PreviousURL, NextURL   string
+}
+
+func requestedPage(r *http.Request) (pagination, error) {
+	number := 1
+	if value := r.URL.Query().Get("page"); value != "" {
+		parsed, err := strconv.Atoi(value)
+		if err != nil || parsed < 1 || parsed > 1000000 {
+			return pagination{}, fmt.Errorf("invalid page number")
+		}
+		number = parsed
+	}
+	query := r.URL.Query()
+	query.Set("page", strconv.Itoa(number-1))
+	previous := "?" + query.Encode()
+	query.Set("page", strconv.Itoa(number+1))
+	return pagination{Number: number, Previous: number - 1, Next: number + 1, PreviousURL: previous, NextURL: "?" + query.Encode()}, nil
+}
+
+type directoryEntry struct {
+	Name, Language, Collection, ImageURL string
+	Description, LinkURL, ImageCaption   null.String
+}
+
+type directoryPage struct {
+	page
+	pagination
+	Councils bool
+	Entries  []directoryEntry
+}
+
+func localImageURL(file *model.File) string {
+	if file == nil || !file.Downloaded.Valid || !file.Downloaded.Bool {
+		return ""
+	}
+	return (&url.URL{Path: "/files/" + file.Path + file.Name}).String()
+}
+
+func (s *server) groups(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
+	paging, err := requestedPage(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	var groups []model.StudentClub
+	if err := s.db.WithContext(r.Context()).Preload("StudentClubCollection").Preload("Image").
+		Order("name").Order("id").Offset((paging.Number - 1) * pageSize).Limit(pageSize + 1).Find(&groups).Error; err != nil {
+		s.internalError(w, err)
+		return
+	}
+	paging.HasNext = len(groups) > pageSize
+	if paging.HasNext {
+		groups = groups[:pageSize]
+	}
+	data := directoryPage{page: basePage("Student groups", "groups", session), pagination: paging}
+	for _, group := range groups {
+		data.Entries = append(data.Entries, directoryEntry{
+			Name: group.Name, Language: group.Language, Collection: group.StudentClubCollection.Name,
+			Description: group.Description, LinkURL: group.LinkUrl, ImageCaption: group.ImageCaption,
+			ImageURL: localImageURL(group.Image),
+		})
+	}
+	s.render(w, "groups", data)
+}
+
+func (s *server) councils(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
+	paging, err := requestedPage(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	var councils []model.StudentCouncil
+	if err := s.db.WithContext(r.Context()).Preload("StudentCouncilCollection").Preload("Image").
+		Order("name").Order("id").Offset((paging.Number - 1) * pageSize).Limit(pageSize + 1).Find(&councils).Error; err != nil {
+		s.internalError(w, err)
+		return
+	}
+	paging.HasNext = len(councils) > pageSize
+	if paging.HasNext {
+		councils = councils[:pageSize]
+	}
+	data := directoryPage{page: basePage("Student councils", "groups", session), pagination: paging, Councils: true}
+	for _, council := range councils {
+		data.Entries = append(data.Entries, directoryEntry{
+			Name: council.Name, Language: council.Language, Collection: council.StudentCouncilCollection.Name,
+			Description: council.Description, LinkURL: council.LinkUrl, ImageCaption: council.ImageCaption,
+			ImageURL: localImageURL(council.Image),
+		})
+	}
+	s.render(w, "groups", data)
 }

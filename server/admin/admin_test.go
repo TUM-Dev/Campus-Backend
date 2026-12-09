@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -15,6 +16,7 @@ import (
 	"github.com/TUM-Dev/Campus-Backend/server/backend/cron"
 	"github.com/TUM-Dev/Campus-Backend/server/model"
 	"github.com/TUM-Dev/Campus-Backend/server/utils"
+	"github.com/guregu/null"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
@@ -139,6 +141,27 @@ func TestAdminSessionsAndReadOnlyPages(t *testing.T) {
 	jobs := cron.New(db)
 	handler, err := newHandler(db, jobs, "test-build", cfg)
 	require.NoError(t, err)
+	groupImage := model.File{Name: "group logo.png", Path: "student_club/", Downloaded: null.BoolFrom(true)}
+	pendingImage := model.File{Name: "pending.png", Path: "student_club/", Downloaded: null.BoolFrom(false)}
+	councilImage := model.File{Name: "council.svg", Path: "student_council/", Downloaded: null.BoolFrom(true)}
+	require.NoError(t, db.Create(&groupImage).Error)
+	require.NoError(t, db.Create(&pendingImage).Error)
+	require.NoError(t, db.Create(&councilImage).Error)
+	groupCollection := model.StudentClubCollection{Name: "University initiatives", Language: "English"}
+	councilCollection := model.StudentCouncilCollection{Name: "Fachschaften", Language: "English"}
+	require.NoError(t, db.Create(&groupCollection).Error)
+	require.NoError(t, db.Create(&councilCollection).Error)
+	require.NoError(t, db.Omit("Image", "StudentClubCollection").Create(&[]model.StudentClub{
+		{Name: "Club <script>", Language: "English", ImageID: null.IntFrom(groupImage.File), ImageCaption: null.StringFrom("Credit <photo>"), StudentClubCollectionID: groupCollection.ID},
+		{Name: "Missing image club", Language: "English", StudentClubCollectionID: groupCollection.ID},
+		{Name: "Pending image club", Language: "English", ImageID: null.IntFrom(pendingImage.File), StudentClubCollectionID: groupCollection.ID},
+	}).Error)
+	council := model.StudentCouncil{
+		Name: "Engineering council", Language: "English", Description: null.StringFrom("Council description"),
+		LinkUrl: null.StringFrom("https://example.com/council"), ImageID: null.IntFrom(councilImage.File),
+		ImageCaption: null.StringFrom("Council image credit"), StudentCouncilCollectionID: councilCollection.ID,
+	}
+	require.NoError(t, db.Omit("Image", "StudentCouncilCollection").Create(&council).Error)
 
 	t.Run("identity headers do not authenticate", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/admin/", nil)
@@ -156,11 +179,47 @@ func TestAdminSessionsAndReadOnlyPages(t *testing.T) {
 	cookie, session := signIn(t, db, handler, cfg)
 
 	t.Run("dashboard and escaped read-only pages", func(t *testing.T) {
-		for _, path := range []string{"/admin/"} {
+		for _, path := range []string{"/admin/", "/admin/groups", "/admin/councils"} {
 			response := adminRequest(handler, http.MethodGet, path, nil, cookie)
 			require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 		}
 		require.Contains(t, adminRequest(handler, http.MethodGet, "/admin/", nil, cookie).Body.String(), "test-build")
+		require.Equal(t, http.StatusMethodNotAllowed, adminRequest(handler, http.MethodPost, "/admin/groups", nil, cookie).Code)
+		require.Equal(t, http.StatusBadRequest, adminRequest(handler, http.MethodGet, "/admin/groups?page=-1", nil, cookie).Code)
+	})
+	t.Run("directory displays downloaded images and councils without leaking remote URLs", func(t *testing.T) {
+		groups := adminRequest(handler, http.MethodGet, "/admin/groups", nil, cookie)
+		require.Contains(t, groups.Body.String(), `src="/files/student_club/group%20logo.png"`)
+		require.Contains(t, groups.Body.String(), `alt="Club &lt;script&gt;"`)
+		require.Contains(t, groups.Body.String(), "Credit &lt;photo&gt;")
+		require.Contains(t, groups.Body.String(), "No image")
+		require.NotContains(t, groups.Body.String(), "pending.png")
+		require.Contains(t, groups.Body.String(), `href="/admin/councils"`)
+		require.Contains(t, groups.Header().Get("Content-Security-Policy"), "img-src 'self'")
+		councils := adminRequest(handler, http.MethodGet, "/admin/councils", nil, cookie)
+		require.Contains(t, councils.Body.String(), "Engineering council")
+		require.Contains(t, councils.Body.String(), "Fachschaften")
+		require.Contains(t, councils.Body.String(), "Council description")
+		require.Contains(t, councils.Body.String(), `src="/files/student_council/council.svg"`)
+		require.Contains(t, councils.Body.String(), "Council image credit")
+		require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodGet, "/admin/councils", nil, nil).Code)
+		require.Equal(t, http.StatusMethodNotAllowed, adminRequest(handler, http.MethodPost, "/admin/councils", nil, cookie).Code)
+		require.Equal(t, http.StatusBadRequest, adminRequest(handler, http.MethodGet, "/admin/councils?page=-1", nil, cookie).Code)
+	})
+	t.Run("council pagination is independent of clubs", func(t *testing.T) {
+		var extra []model.StudentCouncil
+		for i := range pageSize {
+			extra = append(extra, model.StudentCouncil{Name: fmt.Sprintf("Z council %02d", i), Language: "English", StudentCouncilCollectionID: councilCollection.ID})
+		}
+		require.NoError(t, db.Omit("Image", "StudentCouncilCollection").Create(&extra).Error)
+		first := adminRequest(handler, http.MethodGet, "/admin/councils", nil, cookie)
+		require.Contains(t, first.Body.String(), `href="?page=2"`)
+		second := adminRequest(handler, http.MethodGet, "/admin/councils?page=2", nil, cookie)
+		require.Equal(t, http.StatusOK, second.Code)
+		require.Contains(t, second.Body.String(), "Z council 49")
+		require.NotContains(t, second.Body.String(), "Engineering council")
+		groups := adminRequest(handler, http.MethodGet, "/admin/groups", nil, cookie)
+		require.NotContains(t, groups.Body.String(), `href="?page=2"`)
 	})
 	t.Run("expired sessions cannot view admin data", func(t *testing.T) {
 		require.NoError(t, db.Model(&session).UpdateColumn("expires_at", time.Now().Add(-time.Minute).Unix()).Error)
