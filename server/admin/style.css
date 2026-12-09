@@ -51,6 +51,8 @@ main { padding-top: 1.5rem; padding-bottom: 3rem; }
 .button-primary { color: #fff; background: var(--primary); }
 .button-secondary { color: var(--text); background: var(--surface); border-color: var(--border); }
 .button-quiet { color: var(--muted); background: var(--surface); border-color: var(--border); }
+.badge { display: inline-flex; align-items: center; gap: .45rem; padding: .15rem .6rem; border: 1px solid var(--border); border-radius: 0; font-size: .75rem; font-weight: 600; line-height: 1.8; white-space: nowrap; color: var(--text); background: var(--surface-soft); }
+.badge-warning { border-color: var(--text); background: var(--surface); }
 .panel, section, .feed-card, .activity-card, .rating-card, .metric-card, .directory-card { background: var(--surface); border: 1px solid var(--border); border-radius: 0; }
 section, .panel { padding: 1.5rem; margin-bottom: 1.5rem; }
 .source-form { display: grid; gap: 1rem; margin-top: 1rem; }
@@ -64,6 +66,11 @@ input:focus, select:focus { border-color: var(--primary); }
 .empty-state > .icon { width: 32px; height: 32px; margin-bottom: 1rem; }
 .empty-state h2 { color: var(--text); }
 .empty-state p { margin-bottom: 0; }
+.activity-list, .rating-list { display: grid; gap: 1rem; }
+.activity-card, .rating-card { padding: 1.5rem; }
+.activity-heading, .rating-heading { display: flex; align-items: center; gap: 1rem; }
+time { margin-left: auto; text-align: right; color: var(--muted); font-size: .8rem; flex-shrink: 0; }
+time span { display: block; font-size: .75rem; }
 .table { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: .85rem; }
 th, td { text-align: left; padding: .8rem 1rem; border-bottom: 1px solid var(--border); vertical-align: top; }
@@ -80,6 +87,21 @@ tbody tr:last-child td, tbody tr:last-child th { border-bottom: 0; }
 .directory-image figcaption { margin-top: .5rem; color: var(--muted); font-size: .7rem; overflow-wrap: anywhere; }
 .directory-image-placeholder { display: grid; place-items: center; height: 7rem; color: var(--muted); background: var(--surface-soft); border: 1px dashed var(--border); border-radius: 0; font-size: .8rem; }
 .text-link { font-weight: 600; font-size: .85rem; }
+.ratings-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; max-width: 900px; margin-bottom: 1.5rem; }
+.metric-card { display: grid; gap: .3rem; padding: 1.25rem 1.5rem; }
+.metric-card > span { color: var(--muted); font-size: .8rem; }
+.metric-card strong { font-size: 1.8rem; letter-spacing: -.03em; }
+.metric-card small { font-size: 1rem; color: var(--muted); }
+.filter-bar { display: flex; align-items: end; gap: .75rem; padding: 1rem 1.25rem; margin-bottom: 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: 0; }
+.filter-bar .form-field { flex: 1; max-width: 380px; }
+.rating-heading h2 { font-size: .95rem; margin-bottom: .15rem; overflow-wrap: anywhere; }
+.rating-heading .muted { font-size: .75rem; }
+.rating-score { display: inline-flex; align-items: center; gap: .3rem; padding: .3rem .6rem; background: var(--surface-soft); color: var(--text); border-radius: 0; font-size: 1.1rem; font-weight: 650; white-space: nowrap; }
+.rating-score .icon { width: 16px; height: 16px; }
+.rating-score small { font-size: .75rem; }
+.rating-comment { white-space: pre-wrap; overflow-wrap: anywhere; margin: 1rem 0 0; }
+.rating-card > .muted { margin: 1rem 0 0; font-size: .85rem; }
+.rating-tags { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
 dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .6rem 2rem; font-size: .9rem; }
 dt { color: var(--muted); }
 dd { margin: 0; overflow-wrap: anywhere; }
@@ -105,6 +127,13 @@ dd { margin: 0; overflow-wrap: anywhere; }
   th, td { padding: .65rem .5rem; }
   .directory-card { grid-template-columns: 6rem minmax(0, 1fr); padding: 1rem; gap: 1rem; }
   .directory-image img, .directory-image-placeholder { height: 6rem; }
+  .filter-bar { flex-wrap: wrap; }
+  .filter-bar .form-field { flex-basis: 100%; max-width: none; }
+  .rating-heading { flex-wrap: wrap; }
+  .rating-heading time { width: 100%; text-align: left; }
+  .ratings-summary { grid-template-columns: minmax(0, 1fr); gap: .7rem; }
+  .metric-card { padding: 1rem; }
+  .metric-card strong { font-size: 1.5rem; }
 }
 .login-panel { max-width: 420px; margin: 3rem auto; }
 .form-error { font-weight: 600; }
