@@ -36,7 +36,7 @@ func TestAdminFeedEditing(t *testing.T) {
 	cookie, session := signIn(t, db, handler, cfg)
 
 	t.Run("feed and history pages escape source data", func(t *testing.T) {
-		for _, path := range []string{"/admin/feeds"} {
+		for _, path := range []string{"/admin/feeds", "/admin/audit"} {
 			response := adminRequest(handler, http.MethodGet, path, nil, cookie)
 			require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 		}
@@ -111,6 +111,23 @@ func TestAdminFeedEditing(t *testing.T) {
 		require.Equal(t, session.Subject, audit.Subject)
 		require.Contains(t, audit.Details, "Updated feed")
 		require.NotContains(t, audit.Details, session.CSRFToken)
+		history := adminRequest(handler, http.MethodGet, "/admin/audit", nil, cookie)
+		require.Equal(t, http.StatusOK, history.Code)
+		require.Contains(t, history.Body.String(), "Previous value")
+		require.Contains(t, history.Body.String(), "New value")
+		require.Contains(t, history.Body.String(), "1 hour")
+		require.Contains(t, history.Body.String(), "2 hours")
+		require.Contains(t, history.Body.String(), "&lt;script&gt;unsafe&lt;/script&gt;")
+		require.NotContains(t, history.Body.String(), "<pre>")
+	})
+	t.Run("malformed audit data is reported without hiding valid changes", func(t *testing.T) {
+		entry := model.AdminAudit{Subject: session.Subject, Action: "feed.update", SourceID: source.Source, Details: "{invalid"}
+		require.NoError(t, db.Create(&entry).Error)
+		response := adminRequest(handler, http.MethodGet, "/admin/audit", nil, cookie)
+		require.Equal(t, http.StatusOK, response.Code)
+		require.Contains(t, response.Body.String(), "Details unavailable")
+		require.Contains(t, response.Body.String(), "Updated feed")
+		require.NotContains(t, response.Body.String(), "{invalid")
 	})
 	t.Run("ambiguous duplicate schedules cannot be changed", func(t *testing.T) {
 		duplicate := model.Crontab{Type: null.StringFrom(cron.NewsType), ID: null.IntFrom(source.Source), Interval: 7200}

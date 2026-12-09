@@ -93,6 +93,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("GET /admin/groups", s.protected(s.groups))
 	mux.HandleFunc("GET /admin/councils", s.protected(s.councils))
 	mux.HandleFunc("GET /admin/ratings", s.protected(s.ratings))
+	mux.HandleFunc("GET /admin/audit", s.protected(s.audit))
 	mux.HandleFunc("POST /admin/logout", s.protected(s.logout))
 	mux.Handle("GET /admin", http.RedirectHandler("/admin/", http.StatusSeeOther))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

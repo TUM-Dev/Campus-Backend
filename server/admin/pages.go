@@ -474,3 +474,80 @@ func (s *server) councils(w http.ResponseWriter, r *http.Request, session model.
 	}
 	s.render(w, "groups", data)
 }
+
+type auditPage struct {
+	page
+	pagination
+	Entries []auditEntry
+}
+
+type auditChange struct {
+	Field, Before, After string
+}
+
+type auditEntry struct {
+	model.AdminAudit
+	Title, ActionLabel      string
+	Created, InvalidDetails bool
+	Changes                 []auditChange
+}
+
+func auditView(entry model.AdminAudit) auditEntry {
+	view := auditEntry{AdminAudit: entry, ActionLabel: "Source updated", Created: entry.Action == "feed.create"}
+	if view.Created {
+		view.ActionLabel = "Source added"
+	}
+	var details feedAuditDetails
+	if err := json.Unmarshal([]byte(entry.Details), &details); err != nil {
+		log.WithError(err).WithField("audit_id", entry.ID).Error("could not decode admin change details")
+		view.InvalidDetails = true
+		return view
+	}
+	if (entry.Action != "feed.create" && entry.Action != "feed.update") || details.After.ID != entry.SourceID || details.After.Title == "" {
+		log.WithField("audit_id", entry.ID).Error("unsupported or inconsistent admin change details")
+		view.InvalidDetails = true
+		return view
+	}
+	view.Title = details.After.Title
+	state := func(interval int32) string {
+		if interval > 0 {
+			return "Enabled"
+		}
+		return "Paused"
+	}
+	changes := []auditChange{
+		{"Title", details.Before.Title, details.After.Title},
+		{"Feed URL", details.Before.URL, details.After.URL},
+		{"Icon", fmt.Sprintf("File #%d", details.Before.IconID), fmt.Sprintf("File #%d", details.After.IconID)},
+		{"Imports", state(details.Before.Interval), state(details.After.Interval)},
+		{"Import interval", intervalLabel(details.Before.Interval), intervalLabel(details.After.Interval)},
+	}
+	for _, change := range changes {
+		if view.Created || change.Before != change.After {
+			view.Changes = append(view.Changes, change)
+		}
+	}
+	return view
+}
+
+func (s *server) audit(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
+	paging, err := requestedPage(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	var entries []model.AdminAudit
+	if err := s.db.WithContext(r.Context()).Order("id DESC").Offset((paging.Number - 1) * pageSize).Limit(pageSize + 1).Find(&entries).Error; err != nil {
+		s.internalError(w, err)
+		return
+	}
+	paging.HasNext = len(entries) > pageSize
+	if paging.HasNext {
+		entries = entries[:pageSize]
+	}
+	data := auditPage{page: basePage("Change history", "audit", session), pagination: paging}
+	for _, entry := range entries {
+		data.Entries = append(data.Entries, auditView(entry))
+	}
+	s.render(w, "audit", data)
+}
