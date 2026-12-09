@@ -159,6 +159,7 @@ func TestAdminSessionsAndReadOnlyPages(t *testing.T) {
 			response := adminRequest(handler, http.MethodGet, path, nil, cookie)
 			require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 		}
+		require.Contains(t, adminRequest(handler, http.MethodGet, "/admin/", nil, cookie).Body.String(), "test-build")
 	})
 	t.Run("expired sessions cannot view admin data", func(t *testing.T) {
 		require.NoError(t, db.Model(&session).UpdateColumn("expires_at", time.Now().Add(-time.Minute).Unix()).Error)
