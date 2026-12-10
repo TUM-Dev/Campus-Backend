@@ -313,5 +313,6 @@ func TestAdminStatusPageSurvivesDatabaseErrors(t *testing.T) {
 	require.Contains(t, body, "test-build")
 	require.Contains(t, body, "Unavailable")
 	require.Contains(t, body, "Cron jobs unavailable")
+	require.NotContains(t, body, "News sources", "counts read before the failure must not be shown")
 	require.NotContains(t, body, "database unavailable")
 }
