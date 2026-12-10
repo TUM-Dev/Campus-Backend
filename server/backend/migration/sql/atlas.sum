@@ -1,4 +1,4 @@
-h1:SEiJWFv4QKaIQmNjPoGpqGEEhUPypkf8d+72uXpdRsw=
+h1:7OhQ/o0QKfeIFMT9Qt4vBq17cHJuEN8no+NRhVyOxDY=
 20250412000000_baseline.sql h1:QwCRxB5k5Ax/C4fvAhUMvwoWuqW6DHs9aPpQi/ecKd4=
 20261105185936_student_councils.sql h1:nSG/ObKYmV67DlkOxG5DWJKc5fwaaYHWYPJ71oRGZJU=
 20261106000000_tumonline_status.sql h1:GGiRe3bfnRb60HC+19IIEe05Fevt90SGi4rpXpoCB+Q=
@@ -13,5 +13,5 @@ h1:SEiJWFv4QKaIQmNjPoGpqGEEhUPypkf8d+72uXpdRsw=
 20261122214600_trigger_movie_and_news_cron.sql h1:16yr4/eMzM4toz+BGFwi7AHOzJMvggNjyFLS/+SksRs=
 20261208120000_admin_sessions.sql h1:WeoydyRcXswXY1wbeWelmsSfYEC1J/x0toPpwUNPu3M=
 20261208120100_news_cache_version.sql h1:FKBjEe1q5k65Q4XASf0hXUs0grWe2tRHs413y3knxk8=
-20261208120200_admin_audits.sql h1:ASDIse8GVlqSYgdnBOpf0GaaEcajlFzR+2o8hkBoL8E=
-20261210220820_admin_sessions_unix_expiry.sql h1:GjBFlImxMLxiKtWnxx0s7Cln7+CIAd1UhRSVG45KEPY=
+20261208120200_admin_audits.sql h1:EhCMjIbam6k7ZEPWMTjZ5aiM6gAFmfik4nGREPCtW+I=
+20261210220820_admin_sessions_unix_expiry.sql h1:LD9fMUASFQUFz2n1mnftJX8GvF+aVBd1WLpmbWWuGyI=
