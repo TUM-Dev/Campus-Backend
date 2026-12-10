@@ -103,6 +103,16 @@ func TestAdminPasswordLogin(t *testing.T) {
 		requireNoSession(t, oversized)
 	})
 
+	t.Run("same-origin logins are accepted", func(t *testing.T) {
+		request := httptest.NewRequest(http.MethodPost, "https://admin.example/admin/login", strings.NewReader(url.Values{"password": {testPassword}}.Encode()))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		request.Header.Set("Origin", cfg.BaseURL)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
+		findCookie(t, response, sessionCookie)
+	})
+
 	cookie, session := signIn(t, db, handler, cfg)
 	require.True(t, cookie.Secure)
 	require.True(t, cookie.HttpOnly)
@@ -195,6 +205,8 @@ func TestAdminDisabledAndConfiguration(t *testing.T) {
 		// browsers send these as https://admin.example, which sameOrigin would reject
 		func(c *Config) { c.BaseURL = "https://admin.example:443" },
 		func(c *Config) { c.BaseURL = "https://admin.example:" },
+		func(c *Config) { c.BaseURL = "https://admin.example:0443" },
+		func(c *Config) { c.BaseURL = "https://admin.example:08443" },
 		func(c *Config) { c.BaseURL = "https://ADMIN.example" },
 		func(c *Config) { c.BaseURL = "HTTPS://admin.example" },
 		func(c *Config) { c.BaseURL = "https://bücher.example" },

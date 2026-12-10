@@ -57,7 +57,7 @@ func canonicalOrigin(u *url.URL) string {
 	if strings.Contains(host, ":") {
 		host = "[" + host + "]"
 	}
-	if port := u.Port(); port != "" && port != "443" {
+	if port := strings.TrimLeft(u.Port(), "0"); port != "" && port != "443" {
 		host += ":" + port
 	}
 	return "https://" + host
