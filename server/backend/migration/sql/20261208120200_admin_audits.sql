@@ -1,5 +1,5 @@
 -- Create "admin_audits" table
-CREATE TABLE `admin_audits` (
+CREATE TABLE IF NOT EXISTS `admin_audits` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `created_at` datetime(6) NOT NULL,
   `subject` varchar(255) NOT NULL,
