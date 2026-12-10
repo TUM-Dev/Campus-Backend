@@ -61,6 +61,11 @@ func TestAdminCafeteriaRatings(t *testing.T) {
 	require.NotContains(t, empty.Body.String(), "0.00")
 	require.Equal(t, http.StatusBadRequest, adminRequest(handler, http.MethodGet, "/admin/ratings?canteen=-1", nil, cookie).Code)
 	require.Equal(t, http.StatusNotFound, adminRequest(handler, http.MethodGet, "/admin/ratings?canteen=2147483647", nil, cookie).Code)
+	// canteens.cafeteria is a BIGINT, so IDs beyond 32 bits are valid filters
+	large := model.Canteen{CanteenID: 1<<32 + 1, Name: "MENSA_LARGE_ID", Address: "Garching"}
+	require.NoError(t, db.Create(&large).Error)
+	largeFilter := adminRequest(handler, http.MethodGet, fmt.Sprintf("/admin/ratings?canteen=%d", large.CanteenID), nil, cookie)
+	require.Equal(t, http.StatusOK, largeFilter.Code, largeFilter.Body.String())
 
 	var extra []model.CanteenRating
 	for i := range pageSize {
