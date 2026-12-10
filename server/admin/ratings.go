@@ -49,7 +49,7 @@ func (s *server) ratings(w http.ResponseWriter, r *http.Request, session model.A
 		return
 	}
 	if value := r.URL.Query().Get("canteen"); value != "" {
-		id, err := strconv.ParseInt(value, 10, 32)
+		id, err := strconv.ParseInt(value, 10, 64)
 		if err != nil || id <= 0 {
 			http.Error(w, "Invalid cafeteria ID.", http.StatusBadRequest)
 			return
