@@ -9,6 +9,7 @@
   --text: #252525;
   --muted: #666;
   --border: #d5d5d5;
+  --field-border: #767676;
   --primary: #005db3;
 }
 * { box-sizing: border-box; }
@@ -55,14 +56,14 @@ section, .panel { padding: 1.5rem; margin-bottom: 1.5rem; }
 .source-form { display: grid; gap: 1rem; margin-top: 1rem; }
 .form-field { display: grid; gap: .35rem; min-width: 0; }
 .form-field label { font-size: .85rem; font-weight: 600; }
-input:not([type="checkbox"]), select { width: 100%; min-width: 0; height: 41px; padding: .5rem .7rem; border: 1px solid var(--border); border-radius: 0; background: var(--surface); color: var(--text); }
+input:not([type="checkbox"]), select { width: 100%; min-width: 0; height: 41px; padding: .5rem .7rem; border: 1px solid var(--field-border); border-radius: 0; background: var(--surface); color: var(--text); }
 input::placeholder { color: var(--muted); opacity: .8; }
 input:focus, select:focus { border-color: var(--primary); }
 dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .6rem 2rem; font-size: .9rem; }
 dt { color: var(--muted); }
 dd { margin: 0; overflow-wrap: anywhere; }
 @media (prefers-color-scheme: dark) {
-  :root { --page: #181818; --surface: #222; --surface-soft: #2c2c2c; --text: #eee; --muted: #aaa; --border: #444; --primary: #80baff; }
+  :root { --page: #181818; --surface: #222; --surface-soft: #2c2c2c; --text: #eee; --muted: #aaa; --border: #444; --field-border: #8a8a8a; --primary: #80baff; }
   .button-primary { color: #151515; }
 }
 @media (max-width: 600px) {

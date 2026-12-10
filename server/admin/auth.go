@@ -59,6 +59,11 @@ func newHandler(db *gorm.DB, jobs *cron.CronService, version string, cfg Config)
 	if err != nil {
 		return nil, err
 	}
+	// Sessions of an earlier password stay revoked even if that password is configured again.
+	revoke := db.Where("issuer <> ? OR expires_at <= ?", cfg.sessionIssuer(), time.Now().Unix()).Delete(&model.AdminSession{})
+	if revoke.Error != nil {
+		return nil, fmt.Errorf("revoke admin sessions of other passwords: %w", revoke.Error)
+	}
 	s := &server{
 		db: db, cfg: cfg, cron: jobs, version: version, started: time.Now(),
 		templates: templates, passwordDigest: passwordDigest,
@@ -159,7 +164,7 @@ func (s *server) startSession(w http.ResponseWriter, r *http.Request, issuer, su
 	sessionToken := secret()
 	session := model.AdminSession{
 		TokenHash: digest(sessionToken), Issuer: issuer, Subject: subject,
-		CSRFToken: secret(), ExpiresAt: expires.UTC(),
+		CSRFToken: secret(), ExpiresAt: expires.Unix(),
 	}
 	err := s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
 		if old, err := r.Cookie(sessionCookie); err == nil {
@@ -167,7 +172,7 @@ func (s *server) startSession(w http.ResponseWriter, r *http.Request, issuer, su
 				return err
 			}
 		}
-		if err := tx.Delete(&model.AdminSession{}, "expires_at <= ?", time.Now().UTC()).Error; err != nil {
+		if err := tx.Delete(&model.AdminSession{}, "expires_at <= ?", time.Now().Unix()).Error; err != nil {
 			return err
 		}
 		return tx.Create(&session).Error
@@ -199,7 +204,7 @@ func (s *server) protected(next adminHandler) http.HandlerFunc {
 			return
 		}
 		var session model.AdminSession
-		err = s.db.WithContext(r.Context()).Where("token_hash = ? AND expires_at > ?", digest(cookie.Value), time.Now().UTC()).First(&session).Error
+		err = s.db.WithContext(r.Context()).Where("token_hash = ? AND expires_at > ?", digest(cookie.Value), time.Now().Unix()).First(&session).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			s.unauthenticated(w, r)
 			return
@@ -209,6 +214,11 @@ func (s *server) protected(next adminHandler) http.HandlerFunc {
 			return
 		}
 		if !s.sessionAllowed(session) {
+			if err := s.db.WithContext(r.Context()).Delete(&model.AdminSession{}, "token_hash = ?", session.TokenHash).Error; err != nil {
+				s.internalError(w, err)
+				return
+			}
+			clearCookie(w, sessionCookie)
 			http.Error(w, "Admin access has been revoked.", http.StatusForbidden)
 			return
 		}
