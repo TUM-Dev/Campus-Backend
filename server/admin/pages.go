@@ -195,7 +195,7 @@ func (s *server) feeds(w http.ResponseWriter, r *http.Request, session model.Adm
 	if err := db.Table("files").
 		Select("files.file AS icon, COALESCE(MIN(news_sources.title), files.name) AS title").
 		Joins("LEFT JOIN news_sources ON news_sources.icon = files.file").
-		Where("news_sources.source IS NOT NULL OR (files.path = ? AND files.downloaded = ?)", "news/sources/", true).
+		Where(sourceIconCondition, sourceIconPath, true).
 		Group("files.file, files.name").Order("files.file").Limit(501).Scan(&icons).Error; err != nil {
 		s.internalError(w, err)
 		return
@@ -303,6 +303,12 @@ func parseFeed(r *http.Request) (feedInput, error) {
 	return feedInput{ID: id, Title: title, URL: feedURL, IconID: icon, Interval: int32(interval)}, nil
 }
 
+// sourceIconCondition matches the files the feed editor offers as icons: icons of existing
+// sources and downloaded news source icons. Other files, such as feedback uploads, are private.
+const sourceIconCondition = "(EXISTS (SELECT 1 FROM news_sources WHERE news_sources.icon = files.file) OR (files.path = ? AND files.downloaded = ?))"
+
+const sourceIconPath = "news/sources/"
+
 var errMultipleSchedules = errors.New("source has multiple news schedules; resolve them before editing")
 
 func (s *server) saveFeed(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
@@ -319,7 +325,7 @@ func (s *server) saveFeed(w http.ResponseWriter, r *http.Request, session model.
 			}
 		}
 		var icon model.File
-		if err := tx.First(&icon, input.IconID).Error; err != nil {
+		if err := tx.Where(sourceIconCondition, sourceIconPath, true).Where("files.file = ?", input.IconID).Take(&icon).Error; err != nil {
 			return err
 		}
 		var jobs []model.Crontab
