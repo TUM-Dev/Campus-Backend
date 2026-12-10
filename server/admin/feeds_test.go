@@ -80,6 +80,23 @@ func TestAdminFeedEditing(t *testing.T) {
 			require.Equal(t, http.StatusBadRequest, adminRequest(handler, http.MethodPost, "/admin/feeds", invalid, cookie).Code)
 		}
 	})
+	t.Run("private files cannot become source icons", func(t *testing.T) {
+		for _, file := range []model.File{
+			{Name: "feedback.jpg", Path: "feedback/", Downloaded: null.BoolFrom(true)},
+			{Name: "pending.png", Path: "news/sources/", Downloaded: null.BoolFrom(false)},
+		} {
+			require.NoError(t, db.Create(&file).Error)
+			invalid := url.Values{}
+			for key, values := range form {
+				invalid[key] = values
+			}
+			invalid.Set("icon", strconv.FormatInt(file.File, 10))
+			require.Equal(t, http.StatusNotFound, adminRequest(handler, http.MethodPost, "/admin/feeds", invalid, cookie).Code, file.Path)
+			var unchanged model.NewsSource
+			require.NoError(t, db.First(&unchanged, source.Source).Error)
+			require.Equal(t, icon.File, unchanged.FileID)
+		}
+	})
 	t.Run("feed editing preserves hooks and last start time", func(t *testing.T) {
 		response := adminRequest(handler, http.MethodPost, "/admin/feeds", form, cookie)
 		require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
