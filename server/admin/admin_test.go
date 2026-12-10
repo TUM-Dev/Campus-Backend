@@ -150,15 +150,10 @@ func TestAdminSessionsAndReadOnlyPages(t *testing.T) {
 			require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 		}
 	})
-	t.Run("rotated passwords and expired sessions cannot view admin data", func(t *testing.T) {
-		rotated := cfg
-		rotated.PasswordSHA256 = passwordHash("a different generated password")
-		other, err := newHandler(db, jobs, "test", rotated)
-		require.NoError(t, err)
-		require.Equal(t, http.StatusForbidden, adminRequest(other, http.MethodGet, "/admin/", nil, cookie).Code)
-		require.NoError(t, db.Model(&session).UpdateColumn("expires_at", time.Now().Add(-time.Minute)).Error)
+	t.Run("expired sessions cannot view admin data", func(t *testing.T) {
+		require.NoError(t, db.Model(&session).UpdateColumn("expires_at", time.Now().Add(-time.Minute).Unix()).Error)
 		require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodGet, "/admin/", nil, cookie).Code)
-		require.NoError(t, db.Model(&session).UpdateColumn("expires_at", time.Now().Add(time.Hour)).Error)
+		require.NoError(t, db.Model(&session).UpdateColumn("expires_at", time.Now().Add(time.Hour).Unix()).Error)
 	})
 	t.Run("logout requires CSRF and revokes the database session", func(t *testing.T) {
 		require.Equal(t, http.StatusForbidden, adminRequest(handler, http.MethodPost, "/admin/logout", url.Values{"csrf": {"wrong"}}, cookie).Code)
@@ -191,9 +186,18 @@ func TestAdminDisabledAndConfiguration(t *testing.T) {
 	require.Error(t, err)
 	cfg := testConfig(t)
 	require.NoError(t, cfg.validate())
+	for _, valid := range []string{"https://admin.example:8443", "https://xn--bcher-kva.example", "https://[::1]:8443"} {
+		require.NoError(t, Config{BaseURL: valid, PasswordSHA256: cfg.PasswordSHA256}.validate(), valid)
+	}
 	for _, invalid := range []func(*Config){
 		func(c *Config) { c.BaseURL = "http://admin.example" },
 		func(c *Config) { c.BaseURL = "https://admin.example/" },
+		// browsers send these as https://admin.example, which sameOrigin would reject
+		func(c *Config) { c.BaseURL = "https://admin.example:443" },
+		func(c *Config) { c.BaseURL = "https://admin.example:" },
+		func(c *Config) { c.BaseURL = "https://ADMIN.example" },
+		func(c *Config) { c.BaseURL = "HTTPS://admin.example" },
+		func(c *Config) { c.BaseURL = "https://bücher.example" },
 		func(c *Config) { c.BaseURL = "" },
 		func(c *Config) { c.PasswordSHA256 = testPassword },
 		func(c *Config) { c.PasswordSHA256 = c.PasswordSHA256[:62] },
@@ -238,9 +242,41 @@ func TestAdminConfigurationFromEnv(t *testing.T) {
 			}
 			require.NoError(t, err)
 			require.Equal(t, passwordHash(testPassword), cfg.PasswordSHA256)
-			handler, err := New(nil, nil, "", cfg)
+			handler, err := New(utils.SetupTestContainer(context.Background(), t), nil, "", cfg)
 			require.NoError(t, err)
 			require.Equal(t, http.StatusOK, adminRequest(handler, http.MethodGet, "/admin/login", nil, nil).Code)
 		})
 	}
+}
+
+func TestAdminPasswordRotationRevokesSessions(t *testing.T) {
+	db := utils.SetupTestContainer(context.Background(), t)
+	cfg := testConfig(t)
+	jobs := cron.New(db)
+	handler, err := newHandler(db, jobs, "test", cfg)
+	require.NoError(t, err)
+	rotated := cfg
+	rotated.PasswordSHA256 = passwordHash("a different generated password")
+
+	t.Run("a running server rejects and deletes sessions of another password", func(t *testing.T) {
+		other, err := newHandler(db, jobs, "test", rotated)
+		require.NoError(t, err)
+		// signed in after the rotated server started, e.g. on a replica that still has the old password
+		cookie, session := signIn(t, db, handler, cfg)
+		response := adminRequest(other, http.MethodGet, "/admin/", nil, cookie)
+		require.Equal(t, http.StatusForbidden, response.Code)
+		require.Equal(t, -1, findCookie(t, response, sessionCookie).MaxAge)
+		require.ErrorIs(t, db.First(&model.AdminSession{}, "token_hash = ?", session.TokenHash).Error, gorm.ErrRecordNotFound)
+	})
+	t.Run("rolling the password back does not restore old sessions", func(t *testing.T) {
+		cookie, session := signIn(t, db, handler, cfg)
+		_, err := newHandler(db, jobs, "test", rotated)
+		require.NoError(t, err)
+		rolledBack, err := newHandler(db, jobs, "test", cfg)
+		require.NoError(t, err)
+		require.ErrorIs(t, db.First(&model.AdminSession{}, "token_hash = ?", session.TokenHash).Error, gorm.ErrRecordNotFound)
+		response := adminRequest(rolledBack, http.MethodGet, "/admin/", nil, cookie)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		require.Equal(t, "/admin/login", response.Header().Get("Location"))
+	})
 }

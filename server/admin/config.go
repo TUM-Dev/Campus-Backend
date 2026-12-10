@@ -42,7 +42,25 @@ func (c Config) validate() error {
 	if u.Path != "" || u.RawPath != "" {
 		return fmt.Errorf("ADMIN_BASE_URL must be an origin without a path or trailing slash")
 	}
+	if !isASCII(u.Host) {
+		return fmt.Errorf("ADMIN_BASE_URL must write an internationalized host in its punycode (xn--) form")
+	}
+	// Browsers send the origin lowercased, in ASCII and without the default port; sameOrigin compares it verbatim.
+	if canonical := canonicalOrigin(u); c.BaseURL != canonical {
+		return fmt.Errorf("ADMIN_BASE_URL must be written as browsers send it in the Origin header, e.g. %q", canonical)
+	}
 	return nil
+}
+
+func canonicalOrigin(u *url.URL) string {
+	host := strings.ToLower(u.Hostname())
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	if port := u.Port(); port != "" && port != "443" {
+		host += ":" + port
+	}
+	return "https://" + host
 }
 
 func (c Config) passwordDigest() ([]byte, error) {
@@ -57,4 +75,13 @@ func (c Config) passwordDigest() ([]byte, error) {
 func (c Config) sessionIssuer() string {
 	fingerprint := sha256.Sum256([]byte("campus-admin-password\x00" + c.PasswordSHA256))
 	return "password:" + hex.EncodeToString(fingerprint[:8])
+}
+
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
 }
