@@ -2,7 +2,7 @@
 <section><h2>Backend process</h2>
 <dl><dt>Build</dt><dd>{{.Version}}</dd><dt>Uptime</dt><dd>{{.Uptime}}</dd>
 <dt>Goroutines</dt><dd>{{.Goroutines}}</dd><dt>Go heap</dt><dd>{{.HeapMiB}} MiB</dd>
-<dt>Database</dt><dd>Connected; {{.DBOpen}} open connections, {{.DBInUse}} in use</dd>
+<dt>Database</dt><dd>{{if .DBFailed}}<strong>Unavailable</strong>; see server logs{{else}}Connected; {{.DBOpen}} open connections, {{.DBInUse}} in use{{end}}</dd>
 {{range $name, $count := .Counts}}<dt>{{$name}}</dt><dd>{{$count}}</dd>{{end}}</dl>
 </section>
 <section><h2>Import scheduler</h2>
@@ -15,5 +15,5 @@
 <td>{{if not .LastStarted.IsZero}}{{.LastStarted.Format "2006-01-02 15:04:05"}}{{else}}Never{{end}}</td>
 <td>{{if .Observation.State}}{{.Observation.State}}{{if not .Observation.FinishedAt.IsZero}} at {{.Observation.FinishedAt.UTC.Format "15:04:05 UTC"}}{{end}}{{else}}Not observed{{end}}</td>
 <td>{{if not .Observation.LastSuccess.IsZero}}{{.Observation.LastSuccess.UTC.Format "2006-01-02 15:04:05"}}{{else}}Not observed{{end}}</td></tr>
-{{else}}<tr><td colspan="6">No cron jobs.</td></tr>{{end}}</tbody></table></div>
+{{else}}<tr><td colspan="6">{{if $.DBFailed}}Cron jobs unavailable while the database cannot be read.{{else}}No cron jobs.{{end}}</td></tr>{{end}}</tbody></table></div>
 </section>{{template "footer"}}{{end}}
