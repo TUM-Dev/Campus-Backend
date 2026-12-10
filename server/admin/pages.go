@@ -2,6 +2,7 @@ package admin
 
 import (
 	"bytes"
+	"errors"
 	"net/http"
 	"runtime"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/TUM-Dev/Campus-Backend/server/backend/cron"
 	"github.com/TUM-Dev/Campus-Backend/server/model"
 	"github.com/guregu/null"
+	log "github.com/sirupsen/logrus"
 )
 
 type page struct {
@@ -50,10 +52,12 @@ type dashboardPage struct {
 	Goroutines      int
 	HeapMiB         uint64
 	DBOpen, DBInUse int
-	PollTime        time.Time
-	PollOK          bool
-	Counts          map[string]int64
-	Jobs            []jobView
+	// DBFailed hides the database figures and jobs; the process and scheduler sections still render.
+	DBFailed bool
+	PollTime time.Time
+	PollOK   bool
+	Counts   map[string]int64
+	Jobs     []jobView
 }
 
 func (s *server) dashboard(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
@@ -65,38 +69,16 @@ func (s *server) dashboard(w http.ResponseWriter, r *http.Request, session model
 	var memory runtime.MemStats
 	runtime.ReadMemStats(&memory)
 	data.HeapMiB = memory.HeapAlloc / (1 << 20)
-	db := s.db.WithContext(r.Context())
-	sqlDB, err := db.DB()
-	if err != nil {
-		s.internalError(w, err)
-		return
-	}
-	if err := sqlDB.PingContext(r.Context()); err != nil {
-		s.internalError(w, err)
-		return
-	}
-	stats := sqlDB.Stats()
-	data.DBOpen, data.DBInUse = stats.OpenConnections, stats.InUse
-	for name, table := range map[string]any{
-		"News sources": &model.NewsSource{}, "News articles": &model.News{},
-		"Student groups":   &model.StudentClub{},
-		"Student councils": &model.StudentCouncil{},
-	} {
-		var count int64
-		if err := db.Model(table).Count(&count).Error; err != nil {
-			s.internalError(w, err)
-			return
-		}
-		data.Counts[name] = count
-	}
-	var jobs []model.Crontab
-	if err := db.Order("cron").Limit(501).Find(&jobs).Error; err != nil {
-		s.internalError(w, err)
-		return
-	}
-	if len(jobs) > 500 {
+	status := http.StatusOK
+	jobs, err := s.loadDatabaseStatus(r, &data)
+	if errors.Is(err, errTooManyJobs) {
 		http.Error(w, "Too many cron jobs for this view; inspect the scheduler database.", http.StatusConflict)
 		return
+	}
+	if err != nil {
+		log.WithError(err).Error("admin status page could not read the database")
+		data.DBFailed = true
+		status = http.StatusServiceUnavailable
 	}
 	observation := s.cron.Status()
 	data.PollTime, data.PollOK = observation.LastPoll, observation.PollOK
@@ -110,5 +92,40 @@ func (s *server) dashboard(w http.ResponseWriter, r *http.Request, session model
 			LastStarted: last, Observation: observation.Jobs[job.Cron],
 		})
 	}
-	s.render(w, "dashboard", data)
+	s.renderStatus(w, status, "dashboard", data)
+}
+
+var errTooManyJobs = errors.New("too many cron jobs")
+
+// loadDatabaseStatus fills the database figures of the status page and returns the cron jobs.
+func (s *server) loadDatabaseStatus(r *http.Request, data *dashboardPage) ([]model.Crontab, error) {
+	db := s.db.WithContext(r.Context())
+	sqlDB, err := db.DB()
+	if err != nil {
+		return nil, err
+	}
+	if err := sqlDB.PingContext(r.Context()); err != nil {
+		return nil, err
+	}
+	stats := sqlDB.Stats()
+	data.DBOpen, data.DBInUse = stats.OpenConnections, stats.InUse
+	for name, table := range map[string]any{
+		"News sources": &model.NewsSource{}, "News articles": &model.News{},
+		"Student groups":   &model.StudentClub{},
+		"Student councils": &model.StudentCouncil{},
+	} {
+		var count int64
+		if err := db.Model(table).Count(&count).Error; err != nil {
+			return nil, err
+		}
+		data.Counts[name] = count
+	}
+	var jobs []model.Crontab
+	if err := db.Order("cron").Limit(501).Find(&jobs).Error; err != nil {
+		return nil, err
+	}
+	if len(jobs) > 500 {
+		return nil, errTooManyJobs
+	}
+	return jobs, nil
 }
