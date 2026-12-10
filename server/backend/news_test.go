@@ -334,3 +334,48 @@ func (s *NewsSuite) TestCacheVersionFailureDoesNotServeWarmCaches() {
 	require.ErrorIs(s.T(), err, gorm.ErrInvalidDB)
 	require.Nil(s.T(), news)
 }
+
+func (s *NewsSuite) TestCacheVersionChangeInvalidatesWarmCaches() {
+	server := s.getCampusTestServer()
+	ctx := context.Background()
+	expectVersion := func(version int) {
+		s.mock.ExpectQuery("SELECT .* FROM `news_cache_versions`").WithArgs(1, 1).
+			WillReturnRows(sqlmock.NewRows([]string{"version"}).AddRow(version))
+	}
+	load := func() ([]model.NewsSource, []model.News) {
+		sources, err := server.getNewsSources(ctx)
+		require.NoError(s.T(), err)
+		news, err := server.getNews(ctx, 0, 0, time.Unix(0, 0))
+		require.NoError(s.T(), err)
+		return sources, news
+	}
+
+	expectVersion(0)
+	s.mock.ExpectQuery(regexp.QuoteMeta(ExpectedListNewsSourcesQuery)).
+		WillReturnRows(sqlmock.NewRows([]string{"source", "title"}).AddRow(1, "Old title"))
+	expectVersion(0)
+	s.mock.ExpectQuery(regexp.QuoteMeta(ExpectedListNewsQuery)).
+		WillReturnRows(sqlmock.NewRows([]string{"news", "title"}).AddRow(1, "Old news"))
+	sources, news := load()
+	require.Equal(s.T(), "Old title", sources[0].Title)
+	require.Equal(s.T(), "Old news", news[0].Title)
+
+	// same version: both caches answer without querying the tables
+	expectVersion(0)
+	expectVersion(0)
+	sources, news = load()
+	require.Equal(s.T(), "Old title", sources[0].Title)
+	require.Equal(s.T(), "Old news", news[0].Title)
+
+	// another replica edited a feed: both caches must reload
+	expectVersion(1)
+	s.mock.ExpectQuery(regexp.QuoteMeta(ExpectedListNewsSourcesQuery)).
+		WillReturnRows(sqlmock.NewRows([]string{"source", "title"}).AddRow(1, "New title"))
+	expectVersion(1)
+	s.mock.ExpectQuery(regexp.QuoteMeta(ExpectedListNewsQuery)).
+		WillReturnRows(sqlmock.NewRows([]string{"news", "title"}).AddRow(2, "New news"))
+	sources, news = load()
+	require.Equal(s.T(), "New title", sources[0].Title)
+	require.Equal(s.T(), "New news", news[0].Title)
+	require.NoError(s.T(), s.mock.ExpectationsWereMet())
+}
