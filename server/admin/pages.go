@@ -78,6 +78,7 @@ func (s *server) dashboard(w http.ResponseWriter, r *http.Request, session model
 	if err != nil {
 		log.WithError(err).Error("admin status page could not read the database")
 		data.DBFailed = true
+		data.DBOpen, data.DBInUse, data.Counts = 0, 0, nil
 		status = http.StatusServiceUnavailable
 	}
 	observation := s.cron.Status()
