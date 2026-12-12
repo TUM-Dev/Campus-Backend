@@ -2,18 +2,22 @@ package admin
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"runtime"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/TUM-Dev/Campus-Backend/server/backend/cron"
 	"github.com/TUM-Dev/Campus-Backend/server/model"
 	"github.com/guregu/null"
 	log "github.com/sirupsen/logrus"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const pageSize = 50
@@ -156,6 +160,246 @@ func requestedPage(r *http.Request) (pagination, error) {
 	previous := "?" + query.Encode()
 	query.Set("page", strconv.Itoa(number+1))
 	return pagination{Number: number, Previous: number - 1, Next: number + 1, PreviousURL: previous, NextURL: "?" + query.Encode()}, nil
+}
+
+type feedView struct {
+	model.NewsSource
+	Jobs            []model.Crontab
+	State, Schedule string
+}
+
+type feedsPage struct {
+	page
+	pagination
+	Feeds []feedView
+	Icons []model.NewsSource
+}
+
+func (s *server) feeds(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
+	paging, err := requestedPage(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	db := s.db.WithContext(r.Context())
+	var sources []model.NewsSource
+	if err := db.Order("source").Offset((paging.Number - 1) * pageSize).Limit(pageSize + 1).Find(&sources).Error; err != nil {
+		s.internalError(w, err)
+		return
+	}
+	paging.HasNext = len(sources) > pageSize
+	if paging.HasNext {
+		sources = sources[:pageSize]
+	}
+	var icons []model.NewsSource
+	if err := db.Table("files").
+		Select("files.file AS icon, COALESCE(MIN(news_sources.title), files.name) AS title").
+		Joins("LEFT JOIN news_sources ON news_sources.icon = files.file").
+		Where(sourceIconCondition, sourceIconPath, true).
+		Group("files.file, files.name").Order("files.file").Limit(501).Scan(&icons).Error; err != nil {
+		s.internalError(w, err)
+		return
+	}
+	if len(icons) > 500 {
+		http.Error(w, "Too many icons for the feed editor.", http.StatusConflict)
+		return
+	}
+	data := feedsPage{page: basePage("News feeds", "feeds", session), pagination: paging, Icons: icons}
+	ids := make([]int64, 0, len(sources))
+	for _, source := range sources {
+		ids = append(ids, source.Source)
+	}
+	var jobs []model.Crontab
+	if len(ids) > 0 {
+		if err := db.Where("type = ? AND id IN ?", cron.NewsType, ids).Order("cron").Find(&jobs).Error; err != nil {
+			s.internalError(w, err)
+			return
+		}
+	}
+	for _, source := range sources {
+		view := feedView{NewsSource: source}
+		for _, job := range jobs {
+			if job.ID.Valid && job.ID.Int64 == source.Source {
+				view.Jobs = append(view.Jobs, job)
+			}
+		}
+		switch len(view.Jobs) {
+		case 0:
+			view.State, view.Schedule = "unscheduled", "No import schedule"
+		case 1:
+			view.State, view.Schedule = "paused", "Imports paused"
+			if view.Jobs[0].Interval > 0 {
+				view.State, view.Schedule = "active", "Every "+intervalLabel(view.Jobs[0].Interval)
+			}
+		default:
+			view.State, view.Schedule = "attention", "Multiple import schedules"
+		}
+		data.Feeds = append(data.Feeds, view)
+	}
+	s.render(w, "feeds", data)
+}
+
+type feedInput struct {
+	ID       int64  `json:"id"`
+	Title    string `json:"title"`
+	URL      string `json:"url"`
+	IconID   int64  `json:"icon_id"`
+	Interval int32  `json:"interval"`
+}
+
+type feedAuditDetails struct {
+	Before feedInput `json:"before"`
+	After  feedInput `json:"after"`
+}
+
+func intervalLabel(seconds int32) string {
+	if seconds <= 0 {
+		return "Not scheduled"
+	}
+	for _, unit := range []struct {
+		seconds int32
+		name    string
+	}{{86400, "day"}, {3600, "hour"}, {60, "minute"}, {1, "second"}} {
+		if seconds%unit.seconds == 0 {
+			count := seconds / unit.seconds
+			if count == 1 {
+				return "1 " + unit.name
+			}
+			return fmt.Sprintf("%d %ss", count, unit.name)
+		}
+	}
+	panic("unreachable interval unit")
+}
+
+func parseFeed(r *http.Request) (feedInput, error) {
+	id, err := strconv.ParseInt(r.PostForm.Get("id"), 10, 32)
+	if err != nil || id < 0 {
+		return feedInput{}, fmt.Errorf("invalid source ID")
+	}
+	icon, err := strconv.ParseInt(r.PostForm.Get("icon"), 10, 32)
+	if err != nil || icon <= 0 {
+		return feedInput{}, fmt.Errorf("choose an existing icon")
+	}
+	interval, err := strconv.ParseInt(r.PostForm.Get("interval"), 10, 32)
+	if err != nil || interval < 60 || interval > 31536000 {
+		return feedInput{}, fmt.Errorf("import interval must be between 60 and 31536000 seconds")
+	}
+	title := strings.TrimSpace(r.PostForm.Get("title"))
+	if title == "" || len(title) > 255 {
+		return feedInput{}, fmt.Errorf("title must contain between 1 and 255 bytes")
+	}
+	feedURL := strings.TrimSpace(r.PostForm.Get("url"))
+	u, err := url.Parse(feedURL)
+	if err != nil || len(feedURL) > 2048 || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
+		return feedInput{}, fmt.Errorf("feed URL must be an absolute HTTPS URL without credentials or fragment")
+	}
+	switch r.PostForm.Get("enabled") {
+	case "on":
+	case "":
+		interval = 0
+	default:
+		return feedInput{}, fmt.Errorf("invalid import enabled value")
+	}
+	return feedInput{ID: id, Title: title, URL: feedURL, IconID: icon, Interval: int32(interval)}, nil
+}
+
+// sourceIconCondition matches the files the feed editor offers as icons: icons of existing
+// sources and downloaded news source icons. Other files, such as feedback uploads, are private.
+const sourceIconCondition = "(EXISTS (SELECT 1 FROM news_sources WHERE news_sources.icon = files.file) OR (files.path = ? AND files.downloaded = ?))"
+
+const sourceIconPath = "news/sources/"
+
+var errMultipleSchedules = errors.New("source has multiple news schedules; resolve them before editing")
+
+func (s *server) saveFeed(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
+	input, err := parseFeed(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	err = s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
+		var source model.NewsSource
+		if input.ID != 0 {
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&source, input.ID).Error; err != nil {
+				return err
+			}
+		}
+		var icon model.File
+		if err := tx.Where(sourceIconCondition, sourceIconPath, true).Where("files.file = ?", input.IconID).Take(&icon).Error; err != nil {
+			return err
+		}
+		var jobs []model.Crontab
+		if input.ID != 0 {
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				Where("type = ? AND id = ?", cron.NewsType, input.ID).Find(&jobs).Error; err != nil {
+				return err
+			}
+		}
+		if len(jobs) > 1 {
+			return errMultipleSchedules
+		}
+		before := feedInput{ID: source.Source, Title: source.Title, URL: source.URL.String, IconID: source.FileID}
+		if len(jobs) == 1 {
+			before.Interval = jobs[0].Interval
+		}
+		action := "feed.update"
+		if input.ID == 0 {
+			action = "feed.create"
+			source = model.NewsSource{Title: input.Title, URL: null.StringFrom(input.URL), FileID: input.IconID}
+			if err := tx.Omit(clause.Associations).Create(&source).Error; err != nil {
+				return err
+			}
+			input.ID = source.Source
+		} else if err := tx.Model(&source).Updates(map[string]any{
+			"title": input.Title, "url": input.URL, "icon": input.IconID,
+		}).Error; err != nil {
+			return err
+		}
+		if len(jobs) == 0 {
+			job := model.Crontab{Type: null.StringFrom(cron.NewsType), ID: null.IntFrom(source.Source), Interval: input.Interval}
+			if err := tx.Create(&job).Error; err != nil {
+				return err
+			}
+			// GORM's default tag treats a zero interval as unspecified on insert.
+			if input.Interval == 0 {
+				if err := tx.Model(&job).UpdateColumn("interval", 0).Error; err != nil {
+					return err
+				}
+			}
+		} else if err := tx.Model(&jobs[0]).UpdateColumn("interval", input.Interval).Error; err != nil {
+			return err
+		}
+		details, err := json.Marshal(feedAuditDetails{Before: before, After: input})
+		if err != nil {
+			return err
+		}
+		if err := tx.Create(&model.AdminAudit{
+			Subject: session.Subject, Action: action, SourceID: source.Source, Details: string(details),
+		}).Error; err != nil {
+			return err
+		}
+		version := tx.Model(&model.NewsCacheVersion{}).Where("id = ?", 1).UpdateColumn("version", gorm.Expr("version + 1"))
+		if version.Error != nil {
+			return version.Error
+		}
+		if version.RowsAffected != 1 {
+			return errors.New("news cache version is missing")
+		}
+		return nil
+	})
+	if errors.Is(err, errMultipleSchedules) {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		http.Error(w, "Source or icon not found.", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	http.Redirect(w, r, "/admin/feeds", http.StatusSeeOther)
 }
 
 type directoryEntry struct {
