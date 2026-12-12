@@ -12,7 +12,7 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/TUM-Dev/Campus-Backend/server/model"
 	"github.com/guregu/null"
-	"github.com/mmcdole/gofeed"
+	"github.com/mmcdole/gofeed/v2"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
@@ -35,8 +35,8 @@ func newsTestDB(t *testing.T) (*gorm.DB, sqlmock.Sqlmock) {
 func TestNewsDateFallback(t *testing.T) {
 	published := time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)
 	updated := published.Add(time.Hour)
-	require.Equal(t, published, newsDate(&gofeed.Item{PublishedParsed: &published, UpdatedParsed: &updated}))
-	require.Equal(t, updated, newsDate(&gofeed.Item{UpdatedParsed: &updated}))
+	require.Equal(t, published, newsDate(&gofeed.Item{Published: published, Updated: updated}))
+	require.Equal(t, updated, newsDate(&gofeed.Item{Updated: updated}))
 	require.WithinDuration(t, time.Now(), newsDate(&gofeed.Item{}), time.Second)
 }
 
@@ -244,8 +244,8 @@ func TestNewsAtomExtractsContentImageAndOmitsFileAssociationOnInsert(t *testing.
 func TestNewsDateRejectsOutOfRangeMySQLYear(t *testing.T) {
 	tooOld := time.Date(999, 12, 31, 0, 0, 0, 0, time.UTC)
 	updated := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
-	require.Equal(t, updated, newsDate(&gofeed.Item{PublishedParsed: &tooOld, UpdatedParsed: &updated}))
-	require.WithinDuration(t, time.Now(), newsDate(&gofeed.Item{PublishedParsed: &tooOld}), time.Second)
+	require.Equal(t, updated, newsDate(&gofeed.Item{Published: tooOld, Updated: updated}))
+	require.WithinDuration(t, time.Now(), newsDate(&gofeed.Item{Published: tooOld}), time.Second)
 }
 
 func TestNewsParsesHeilbronnAndCommunityHTMLPages(t *testing.T) {
@@ -271,10 +271,8 @@ func TestNewsParsesHeilbronnAndCommunityHTMLPages(t *testing.T) {
 	require.Equal(t, "Exhibition Thomas Mann", feed.Items[0].Title)
 	require.Equal(t, "https://chn.tum.de/news-events/events/event-detail/event/exhibition-thomas-mann", feed.Items[0].Link)
 	require.Equal(t, "A joint exhibition by TUM and ETH Zurich", feed.Items[0].Description)
-	require.NotNil(t, feed.Items[0].Image)
 	require.Equal(t, "https://chn.tum.de/fileadmin/_processed_/7/5/event.webp", feed.Items[0].Image.URL)
-	require.NotNil(t, feed.Items[0].PublishedParsed)
-	require.Equal(t, time.Date(2026, 11, 6, 0, 0, 0, 0, time.UTC), *feed.Items[0].PublishedParsed)
+	require.Equal(t, time.Date(2026, 11, 6, 0, 0, 0, 0, time.UTC), feed.Items[0].Published)
 
 	commHTML := `<!DOCTYPE html><html><head><title>Events - TUM Community</title></head><body>
 <ol class="se-events">
@@ -294,5 +292,5 @@ func TestNewsParsesHeilbronnAndCommunityHTMLPages(t *testing.T) {
 	require.Equal(t, "Intercultural Communication at Work", commFeed.Items[0].Title)
 	require.Equal(t, "https://www.community.tum.de/en/event/5702/", commFeed.Items[0].Link)
 	require.Equal(t, "Online · Webinar — Practical workshop for international careers.", commFeed.Items[0].Description)
-	require.NotNil(t, commFeed.Items[0].PublishedParsed)
+	require.False(t, commFeed.Items[0].Published.IsZero())
 }

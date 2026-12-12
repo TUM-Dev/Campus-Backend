@@ -18,7 +18,7 @@ import (
 	"github.com/TUM-Dev/Campus-Backend/server/model"
 	"github.com/guregu/null"
 	"github.com/microcosm-cc/bluemonday"
-	"github.com/mmcdole/gofeed"
+	"github.com/mmcdole/gofeed/v2"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -106,9 +106,7 @@ func (c *CronService) fetchNewsFeed(feedURL string) (*gofeed.Feed, error) {
 }
 
 func parseNewsFeedContent(baseURL, body string) (*gofeed.Feed, error) {
-	// gofeed initializes translators lazily and is not safe to share between
-	// concurrent jobs. Each parse gets its own parser instance.
-	feed, err := gofeed.NewParser().ParseString(body)
+	feed, err := gofeed.ParseString(body)
 	if err == nil {
 		return feed, nil
 	}
@@ -157,19 +155,19 @@ func parseHTMLNewsFeed(baseURL, body string) (*gofeed.Feed, error) {
 			return
 		}
 		desc := strings.TrimSpace(s.Find("p.c-events-solr-list__item-teaser, p.c-news-solr-list__item-teaser").First().Text())
-		item := &gofeed.Item{
+		item := gofeed.Item{
 			Title:       title,
 			Link:        link,
 			Description: desc,
 		}
 		if dt, ok := s.Find("time[datetime]").First().Attr("datetime"); ok {
 			if parsed, ok := parseFlexibleHTMLTime(dt); ok {
-				item.PublishedParsed = &parsed
+				item.Published = parsed
 			}
 		}
 		if imgSrc, ok := s.Find("img[src]").First().Attr("src"); ok {
 			if fullImg := resolveURL(imgSrc); isHTTPImageURL(fullImg) {
-				item.Image = &gofeed.Image{URL: fullImg}
+				item.Image = gofeed.Image{URL: fullImg}
 			}
 		}
 		feed.Items = append(feed.Items, item)
@@ -197,7 +195,7 @@ func parseHTMLNewsFeed(baseURL, body string) (*gofeed.Feed, error) {
 				desc = meta
 			}
 		}
-		item := &gofeed.Item{
+		item := gofeed.Item{
 			Title:       title,
 			Link:        link,
 			Description: desc,
@@ -207,7 +205,7 @@ func parseHTMLNewsFeed(baseURL, body string) (*gofeed.Feed, error) {
 			dt, _ = s.Find("time[datetime]").First().Attr("datetime")
 		}
 		if parsed, ok := parseFlexibleHTMLTime(dt); ok {
-			item.PublishedParsed = &parsed
+			item.Published = parsed
 		}
 		feed.Items = append(feed.Items, item)
 	})
@@ -227,19 +225,19 @@ func parseHTMLNewsFeed(baseURL, body string) (*gofeed.Feed, error) {
 		teaserSel := s.Find(".teaser-text p").First().Clone()
 		teaserSel.Find(".news-list-morelink").Remove()
 		desc := strings.TrimSpace(teaserSel.Text())
-		item := &gofeed.Item{
+		item := gofeed.Item{
 			Title:       title,
 			Link:        link,
 			Description: desc,
 		}
 		if dt, ok := s.Find("time[datetime]").First().Attr("datetime"); ok {
 			if parsed, ok := parseFlexibleHTMLTime(dt); ok {
-				item.PublishedParsed = &parsed
+				item.Published = parsed
 			}
 		}
 		if imgSrc, ok := s.Find("img[src]").First().Attr("src"); ok {
 			if fullImg := resolveURL(imgSrc); isHTTPImageURL(fullImg) {
-				item.Image = &gofeed.Image{URL: fullImg}
+				item.Image = gofeed.Image{URL: fullImg}
 			}
 		}
 		feed.Items = append(feed.Items, item)
@@ -264,7 +262,7 @@ func parseFlexibleHTMLTime(raw string) (time.Time, bool) {
 		"2006.01.02",
 		"02.01.2006",
 	} {
-		if t, err := time.Parse(layout, raw); err == nil && isValidMySQLDateTime(&t) {
+		if t, err := time.Parse(layout, raw); err == nil && isValidMySQLDateTime(t) {
 			return t, true
 		}
 	}
@@ -311,7 +309,8 @@ func (c *CronService) parseNewsFeed(source model.NewsSource) error {
 	sanitizer := bluemonday.StrictPolicy()
 	var insertErrors []error
 	insertedCount := 0
-	for _, item := range feed.Items {
+	for i := range feed.Items {
+		item := &feed.Items[i]
 		// execute special actions for some sources:
 		if source.Hook.Valid {
 			switch source.Hook.String {
@@ -460,7 +459,7 @@ func (c *CronService) newspreadHook(item *gofeed.Item) {
 	if len(extractedImageSlice) != 0 && len(extractedImageSlice[0]) > 1 {
 		extractedImageURL = extractedImageSlice[0][1]
 	}
-	item.Enclosures = []*gofeed.Enclosure{{URL: extractedImageURL}}
+	item.Enclosures = []gofeed.Enclosure{{URL: extractedImageURL}}
 	item.Description = ""
 }
 
@@ -476,8 +475,8 @@ func (c *CronService) impulsivHook(item *gofeed.Item) {
 	}
 }
 
-func isValidMySQLDateTime(t *time.Time) bool {
-	if t == nil || t.IsZero() {
+func isValidMySQLDateTime(t time.Time) bool {
+	if t.IsZero() {
 		return false
 	}
 	y := t.Year()
@@ -486,18 +485,18 @@ func isValidMySQLDateTime(t *time.Time) bool {
 
 // Atom feeds may only specify updated; some RSS sources omit dates entirely.
 func newsDate(item *gofeed.Item) time.Time {
-	if isValidMySQLDateTime(item.PublishedParsed) {
-		return *item.PublishedParsed
+	if isValidMySQLDateTime(item.Published) {
+		return item.Published
 	}
-	if isValidMySQLDateTime(item.UpdatedParsed) {
-		return *item.UpdatedParsed
+	if isValidMySQLDateTime(item.Updated) {
+		return item.Updated
 	}
 	return time.Now()
 }
 
 func pickNewsImageURL(item *gofeed.Item, hook string) string {
 	for _, enclosure := range item.Enclosures {
-		if enclosure == nil || enclosure.URL == "" {
+		if enclosure.URL == "" {
 			continue
 		}
 		if hasRasterImageExtension(enclosure.URL) || ImageContentTypeRegex.MatchString(enclosure.Type) {
@@ -507,7 +506,7 @@ func pickNewsImageURL(item *gofeed.Item, hook string) string {
 	if hook == NewspreadHook {
 		return ""
 	}
-	if item.Image != nil && isHTTPImageURL(item.Image.URL) {
+	if isHTTPImageURL(item.Image.URL) {
 		return item.Image.URL
 	}
 	for _, snippet := range []string{item.Content, item.Description} {
