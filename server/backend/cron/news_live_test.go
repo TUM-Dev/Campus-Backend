@@ -53,11 +53,11 @@ func TestNewsLiveFeed(t *testing.T) {
 		require.LessOrEqual(t, utf8.RuneCountInString(item.Link), 190, "link exceeds news.link: %s", item.Link)
 		require.LessOrEqual(t, len(item.Title), 255, "title exceeds news.title: %s", item.Title)
 		require.LessOrEqual(t, len(bluemonday.StrictPolicy().Sanitize(item.Description)), 65535, "description exceeds news.description: %s", item.Link)
-		if item.PublishedParsed == nil && item.UpdatedParsed == nil {
+		if item.Published.IsZero() && item.Updated.IsZero() {
 			undated++
 			continue
 		}
-		if date := newsDate(item); date.After(newest) {
+		if date := newsDate(&item); date.After(newest) {
 			newest = date
 		}
 	}
