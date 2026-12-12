@@ -96,13 +96,22 @@ input[type="checkbox"] { accent-color: var(--primary); width: 16px; height: 16px
 .activity-list, .rating-list { display: grid; gap: 1rem; }
 .activity-card, .rating-card { padding: 1.5rem; }
 .activity-heading, .rating-heading { display: flex; align-items: center; gap: 1rem; }
+.activity-heading h2 { margin: .4rem 0 0; overflow-wrap: anywhere; }
+.activity-symbol { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; border-radius: 0; color: var(--muted); background: var(--surface-soft); }
 time { margin-left: auto; text-align: right; color: var(--muted); font-size: .8rem; flex-shrink: 0; }
 time span { display: block; font-size: .75rem; }
+.activity-meta { margin-bottom: 1rem; }
 .table { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: .85rem; }
 th, td { text-align: left; padding: .8rem 1rem; border-bottom: 1px solid var(--border); vertical-align: top; }
 thead th { background: var(--surface-soft); color: var(--muted); font-size: .72rem; font-weight: 600; letter-spacing: .04em; }
 tbody tr:last-child td, tbody tr:last-child th { border-bottom: 0; }
+.diff-table { table-layout: fixed; }
+.diff-table th:first-child { width: 20%; }
+.diff-table td { overflow-wrap: anywhere; }
+.diff-table tbody th { font-size: .8rem; font-weight: 550; }
+.diff-old { color: var(--muted); }
+.diff-new { color: var(--text); font-weight: 600; }
 .directory-navigation { display: flex; gap: .5rem; margin: 1rem 0; padding: .35rem; background: var(--border); width: fit-content; border-radius: 0; }
 .directory-navigation a { padding: .4rem .8rem; border-radius: 0; color: var(--muted); font-weight: 550; }
 .directory-navigation a[aria-current="page"] { background: var(--surface); color: var(--text); }
@@ -157,6 +166,10 @@ dd { margin: 0; overflow-wrap: anywhere; }
   .feed-identity { flex-basis: calc(100% - 54px); }
   .feed-card-heading > .badge { margin-left: 54px; }
   .form-row { grid-template-columns: minmax(0, 1fr); }
+  .activity-heading { flex-wrap: wrap; gap: .7rem; }
+  .activity-heading time { width: calc(100% - 51px); text-align: left; margin-left: 51px; }
+  .activity-heading time span { display: inline; margin-left: .5rem; }
+  .diff-table th:first-child { width: 25%; }
   th, td { padding: .65rem .5rem; }
   .directory-card { grid-template-columns: 6rem minmax(0, 1fr); padding: 1rem; gap: 1rem; }
   .directory-image img, .directory-image-placeholder { height: 6rem; }
