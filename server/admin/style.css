@@ -1,0 +1,83 @@
+:root {
+  color-scheme: light dark;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+  --page: #f6f6f6;
+  --surface: #fff;
+  --surface-soft: #f1f1f1;
+  --text: #252525;
+  --muted: #666;
+  --border: #d5d5d5;
+  --field-border: #767676;
+  --primary: #005db3;
+}
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--text); background: var(--page); }
+a { color: var(--primary); text-decoration: none; }
+a:hover { text-decoration: underline; }
+button, input, select { font: inherit; }
+button, summary { cursor: pointer; }
+a, button, input, select, summary { outline-offset: 4px; }
+:focus-visible { outline: 3px solid var(--primary); }
+h1, h2, p { margin-top: 0; }
+h1 { margin-bottom: 0; font-size: 2rem; line-height: 1.3; letter-spacing: -.04em; font-weight: 700; }
+h2 { margin-bottom: .5rem; font-size: 1.1rem; line-height: 1.4; font-weight: 650; }
+p { margin-bottom: 1rem; }
+small { font-size: .85rem; font-weight: normal; }
+code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .85em; overflow-wrap: anywhere; }
+.muted { color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.icon { width: 20px; height: 20px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.app-header { background: var(--surface); border-top: 4px solid var(--border); border-bottom: 1px solid var(--border); }
+.app-header-inner, .app-nav nav, main { max-width: 1240px; margin: 0 auto; padding-left: 2rem; padding-right: 2rem; }
+.app-header-inner { display: flex; align-items: center; justify-content: space-between; gap: 2rem; min-height: 86px; }
+.brand { display: flex; align-items: center; gap: .9rem; color: var(--text); font-size: 1.05rem; font-weight: 700; line-height: 1.4; }
+.brand:hover { text-decoration: none; }
+.brand small { display: block; color: var(--muted); font-size: .8rem; font-weight: 400; }
+.brand-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 0; border: 1px solid var(--border); color: var(--text); background: var(--surface); font-size: 1.5rem; }
+.account { display: flex; align-items: center; gap: 1.5rem; min-width: 0; }
+.account-identity { display: grid; max-width: 260px; text-align: right; }
+.account-identity small { color: var(--muted); font-size: .75rem; }
+.account-identity span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.app-nav { background: var(--surface); border-bottom: 1px solid var(--border); }
+.app-nav nav { display: flex; gap: 1.8rem; overflow-x: auto; }
+.app-nav a { display: flex; align-items: center; gap: .55rem; flex-shrink: 0; padding: 1rem 0; color: var(--muted); font-weight: 550; border-bottom: 3px solid transparent; }
+.app-nav a:hover { color: var(--primary); text-decoration: none; }
+.app-nav a[aria-current="page"] { color: var(--primary); border-bottom-color: var(--primary); }
+main { padding-top: 1.5rem; padding-bottom: 3rem; }
+.button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 39px; padding: .5rem .9rem; border: 1px solid transparent; border-radius: 0; font-weight: 600; white-space: nowrap; line-height: 1.5; }
+.button:hover { text-decoration: none; filter: brightness(.96); }
+.button-primary { color: #fff; background: var(--primary); }
+.button-secondary { color: var(--text); background: var(--surface); border-color: var(--border); }
+.button-quiet { color: var(--muted); background: var(--surface); border-color: var(--border); }
+.panel, section, .feed-card, .activity-card, .rating-card, .metric-card, .directory-card { background: var(--surface); border: 1px solid var(--border); border-radius: 0; }
+section, .panel { padding: 1.5rem; margin-bottom: 1.5rem; }
+.source-form { display: grid; gap: 1rem; margin-top: 1rem; }
+.form-field { display: grid; gap: .35rem; min-width: 0; }
+.form-field label { font-size: .85rem; font-weight: 600; }
+input:not([type="checkbox"]), select { width: 100%; min-width: 0; height: 41px; padding: .5rem .7rem; border: 1px solid var(--field-border); border-radius: 0; background: var(--surface); color: var(--text); }
+input::placeholder { color: var(--muted); opacity: .8; }
+input:focus, select:focus { border-color: var(--primary); }
+dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .6rem 2rem; font-size: .9rem; }
+dt { color: var(--muted); }
+dd { margin: 0; overflow-wrap: anywhere; }
+@media (prefers-color-scheme: dark) {
+  :root { --page: #181818; --surface: #222; --surface-soft: #2c2c2c; --text: #eee; --muted: #aaa; --border: #444; --field-border: #8a8a8a; --primary: #80baff; }
+  .button-primary { color: #151515; }
+}
+@media (max-width: 600px) {
+  .app-header-inner, .app-nav nav, main { padding-left: 1rem; padding-right: 1rem; }
+  .app-header-inner { gap: 1rem; min-height: 76px; }
+  .brand { font-size: .9rem; gap: .6rem; }
+  .brand-mark { width: 34px; height: 34px; }
+  .account { gap: .5rem; }
+  .account-identity { display: none; }
+  .app-nav nav { gap: 1.3rem; }
+  .app-nav a { font-size: .85rem; }
+  main { padding-top: 1.5rem; }
+  h1 { font-size: 1.7rem; }
+  .feed-card, .activity-card, .rating-card, .panel, section { padding: 1rem; }
+}
+.login-panel { max-width: 420px; margin: 3rem auto; }
+.form-error { font-weight: 600; }
