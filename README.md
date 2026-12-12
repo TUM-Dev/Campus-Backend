@@ -174,7 +174,7 @@ The desired schema is the models plus [`legacy.sql`](server/tools/atlasloader/le
 | `SENTRY_DSN` | | Error reporting via [Sentry](https://sentry.io) |
 | `OMDB_API_KEY` | | Movie metadata from [OMDb](https://omdbapi.com/apikey.aspx) |
 | `SMTP_URL`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | | Sending feedback emails |
-| `ADMIN_BASE_URL`, `ADMIN_PASSWORD_SHA256` | | Enable the `/admin/` dashboard; set both or neither. The HTTPS origin exactly as browsers send it (lowercase, no `:443`, no trailing slash), and the hex SHA-256 of a randomly generated password (`openssl rand -base64 32`). |
+| `ADMIN_BASE_URL`, `ADMIN_OIDC_CLIENT_ID`, `ADMIN_OIDC_CLIENT_SECRET`, `ADMIN_ALLOWED_SUBJECTS` | | Enable the `/admin/` dashboard with TUM Login; set all or none. `ADMIN_BASE_URL` is the HTTPS origin exactly as browsers send it (lowercase, no `:443`, no trailing slash). Callback: `${ADMIN_BASE_URL}/admin/callback`. Subjects are exact `sub` claims. Endpoints default to TUM Login and can be overridden with `ADMIN_OIDC_ISSUER`, `ADMIN_OIDC_AUTH_URL`, `ADMIN_OIDC_TOKEN_URL`, `ADMIN_OIDC_JWKS_URL`. |
 
 The committed `.env` contains only local dev defaults. Put real secrets in `.env.local`, which is gitignored.
 

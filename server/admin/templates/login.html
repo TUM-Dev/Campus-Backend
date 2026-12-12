@@ -1,8 +1,0 @@
-{{define "login"}}{{template "standalone-header" "Sign in"}}
-<section class="panel login-panel"><h1>Sign in</h1>
-{{if .Failed}}<p class="form-error" role="alert">Incorrect password.</p>{{end}}
-<form class="source-form" method="post" action="/admin/login">
-<div class="form-field"><label for="password">Admin password</label><input id="password" name="password" type="password" autocomplete="current-password" required autofocus></div>
-<button class="button button-primary">Sign in</button>
-</form></section>
-</main></body></html>{{end}}
