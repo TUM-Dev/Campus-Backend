@@ -71,7 +71,7 @@
           },
           {
             "name": "weekday",
-            "description": "Optional weekday: 0 (Monday) - 6 (Sunday). Defaults to today in Europe/Berlin when omitted.",
+            "description": "Optional weekday: 0 (Monday) - 6 (Sunday). Defaults to today in Europe/Berlin when omitted.\nSaturday and Sunday return the live head count without typical slots, comparison or lunch suggestions.",
             "in": "query",
             "required": false,
             "type": "integer",
