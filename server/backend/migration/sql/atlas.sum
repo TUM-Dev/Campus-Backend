@@ -1,4 +1,4 @@
-h1:e9mmK4C/4r5ANW6j3LZ+eq6YThHQ07nFEYZRAxLadGk=
+h1:pQl0Tly+mBit4bKjPfZX0bToUSqKYrqAWItrbY3QATc=
 20250412000000_baseline.sql h1:QwCRxB5k5Ax/C4fvAhUMvwoWuqW6DHs9aPpQi/ecKd4=
 20261105185936_student_councils.sql h1:nSG/ObKYmV67DlkOxG5DWJKc5fwaaYHWYPJ71oRGZJU=
 20261106000000_tumonline_status.sql h1:GGiRe3bfnRb60HC+19IIEe05Fevt90SGi4rpXpoCB+Q=
@@ -14,3 +14,4 @@ h1:e9mmK4C/4r5ANW6j3LZ+eq6YThHQ07nFEYZRAxLadGk=
 20261214102151_separate_events.sql h1:cym7EVf+50bIdmnLDnmgRp7rM7pyP3fY20PUU9MVg0E=
 20261214102225_move_event_feeds.sql h1:/sN+JYk8e5i/jNIV/n7fOiMGcPLti316RO2IbDuslGk=
 20261214105921_event_translations.sql h1:XRqQrGfkwcvLe5jVjECKDff6y24qK0BAJohtGVWuOEA=
+20261214110823_feed_languages.sql h1:wsDfGVXDFOQUgg4v1CfdFYslceT6CzdFu2wjjPX2SNo=
