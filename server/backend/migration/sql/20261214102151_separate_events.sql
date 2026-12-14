@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS `events` (
   `organizer` text NULL,
   `published` bool NOT NULL DEFAULT 0,
   `source_id` bigint NULL,
-  `link` varchar(512) NULL,
+  `link` varchar(512) NULL COLLATE utf8mb4_bin,
   `file` bigint NULL,
   `created` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
