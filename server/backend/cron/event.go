@@ -2,6 +2,7 @@ package cron
 
 import (
 	"errors"
+	"net/url"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -10,15 +11,20 @@ import (
 	"github.com/guregu/null"
 	"github.com/microcosm-cc/bluemonday"
 	log "github.com/sirupsen/logrus"
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
 const maxEventLinkRunes = 512
 
 func (c *CronService) importEvent(source model.NewsSource, item *feedItem, sanitizer *bluemonday.Policy) error {
-	// Never substitute the time of import for a missing event start.
-	if item.Link == "" || utf8.RuneCountInString(item.Link) > maxEventLinkRunes || !isValidMySQLDateTime(item.Published) {
-		return errors.New("missing or invalid link or start time")
+	link, err := url.Parse(item.Link)
+	if err != nil || (link.Scheme != "https" && link.Scheme != "http") || link.Hostname() == "" || link.User != nil ||
+		strings.ContainsAny(item.Link, " \t\n\r") || utf8.RuneCountInString(item.Link) > maxEventLinkRunes {
+		return errors.New("invalid event link: expected an absolute HTTP(S) URL with a host and at most 512 characters")
+	}
+	if !isValidMySQLDateTime(item.Published) {
+		return errors.New("missing or invalid event start time")
 	}
 
 	description := item.Description
@@ -47,18 +53,26 @@ func (c *CronService) importEvent(source model.NewsSource, item *feedItem, sanit
 	if end, err := time.Parse(time.RFC1123Z, item.Extensions.Value("", "eventEnd")); err == nil && end.After(event.StartsAt) && isValidMySQLDateTime(end) {
 		event.EndsAt = null.TimeFrom(end)
 	}
+	updates := []string{"title", "description", "starts_at", "ends_at", "date_only", "location"}
 	if imageURL := pickNewsImageURL(&item.Item, source.Hook.String); imageURL != "" {
 		file, err := c.saveImage(imageURL)
 		if err != nil {
 			log.WithError(err).WithField("url", imageURL).Warn("could not save event image")
 		} else {
 			event.FileID = null.IntFrom(file.File)
+			updates = append(updates, "file")
 		}
 	}
 
-	// Update rescheduled events in place. Preserve the ID, publication decision
-	// and organizer across imports. Manual rows never match (source_id IS NULL).
-	return c.db.Omit(clause.Associations).Clauses(clause.OnConflict{
-		DoUpdates: clause.AssignmentColumns([]string{"title", "description", "starts_at", "ends_at", "date_only", "location", "file"}),
-	}).Create(&event).Error
+	// Refresh details without changing visibility or clearing the previous image.
+	return c.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Omit(clause.Associations).Clauses(clause.OnConflict{
+			DoUpdates: clause.AssignmentColumns(updates),
+		}).Create(&event).Error; err != nil {
+			return err
+		}
+		// Mixed feeds can still have a legacy article for this exact URL.
+		// news.link itself is case-insensitive.
+		return tx.Where("src = ? AND link = CAST(? AS BINARY)", source.Source, item.Link).Delete(&model.News{}).Error
+	})
 }
