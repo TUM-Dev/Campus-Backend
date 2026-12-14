@@ -33,7 +33,7 @@ func New(db *gorm.DB) *CampusServer {
 		db:                         db,
 		deviceBuf:                  newDeviceBuffer(),
 		feedbackEmailLastRequestAt: expirable.NewLRU[string, time.Time](4096, nil, feedbackCooldown),
-		newsSourceCache:            expirable.NewLRU[string, []model.NewsSource](1, nil, time.Hour*6),
+		newsSourceCache:            expirable.NewLRU[string, []model.NewsSource](3, nil, time.Hour*6),
 		newsCache:                  expirable.NewLRU[string, []model.News](1024, nil, time.Minute*30),
 		moviesCache:                expirable.NewLRU[string, []model.Movie](1024, nil, time.Minute*30),
 	}

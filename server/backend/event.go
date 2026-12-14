@@ -18,9 +18,12 @@ func (s *CampusServer) ListEvents(ctx context.Context, req *pb.ListEventsRequest
 		return nil, err
 	}
 
-	language := req.GetLanguage()
-	if language != pb.Language_German && language != pb.Language_English {
-		return nil, status.Error(codes.InvalidArgument, "unsupported event language")
+	if req == nil {
+		req = &pb.ListEventsRequest{}
+	}
+	language, err := feedLanguage(req.Language)
+	if err != nil {
+		return nil, err
 	}
 
 	var from time.Time
@@ -42,6 +45,9 @@ func (s *CampusServer) ListEvents(ctx context.Context, req *pb.ListEventsRequest
 	query := s.db.WithContext(ctx).Joins("Source").Joins("File").
 		Where("events.published = ?", true).
 		Where("(events.starts_at >= ? OR events.ends_at > ?)", from, from)
+	if language != "" {
+		query = query.Where("(events.source_id IS NULL OR events.source_id IN (?))", preferredFeedIDs(s.db, language, 0))
+	}
 	if until := req.GetUntil(); until != nil {
 		if !until.IsValid() || !until.AsTime().After(from) {
 			return nil, status.Error(codes.InvalidArgument, "until must be after from")
@@ -58,7 +64,7 @@ func (s *CampusServer) ListEvents(ctx context.Context, req *pb.ListEventsRequest
 	reply := &pb.ListEventsReply{Events: make([]*pb.Event, 0, len(events))}
 	for _, event := range events {
 		preferred, fallback := event.Texts()
-		if language == pb.Language_English {
+		if language == model.FeedEnglish {
 			preferred, fallback = fallback, preferred
 		}
 		text := preferred.WithFallback(fallback)

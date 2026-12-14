@@ -291,7 +291,7 @@ func (s *NewsSuite) TestDateFiltersDoNotShareCacheEntries() {
 	for _, date := range []time.Time{first, second} {
 
 		s.mock.ExpectQuery("SELECT .* FROM `news`").WithArgs(false, date).WillReturnRows(sqlmock.NewRows([]string{"news"}))
-		_, err := server.getNews(context.Background(), 0, 0, date)
+		_, err := server.getNews(context.Background(), 0, 0, date, "")
 
 		require.NoError(s.T(), err)
 	}
