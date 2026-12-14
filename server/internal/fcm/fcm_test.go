@@ -29,9 +29,27 @@ func TestClientSend(t *testing.T) {
 		Data:  map[string]string{"type": "favorite_dish"},
 	})
 	require.NoError(t, err)
+	require.False(t, received.ValidateOnly)
+	require.Empty(t, received.Message.Topic)
 	require.Equal(t, "tok-123", received.Message.Token)
 	require.Equal(t, "Kaiserschmarrn is back!", received.Message.Notification.Title)
 	require.Equal(t, "favorite_dish", received.Message.Data["type"])
+}
+
+func TestValidateAccessNeverDelivers(t *testing.T) {
+	var request map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&request))
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	client := NewClient(srv.Client(), srv.URL)
+	require.NoError(t, client.ValidateAccess(context.Background()))
+	require.Equal(t, true, request["validate_only"])
+	message := request["message"].(map[string]any)
+	require.Equal(t, "campus-backend-validate-only", message["topic"])
+	require.NotContains(t, message, "token")
 }
 
 func TestClientSendReturnsErrorOnNon2xx(t *testing.T) {

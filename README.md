@@ -177,6 +177,42 @@ The desired schema is the models plus [`legacy.sql`](server/tools/atlasloader/le
 
 The committed `.env` contains only local dev defaults. Put real secrets in `.env.local`, which is gitignored.
 
+### Test Firebase Cloud Messaging on the server
+
+The standalone check uses the backend's Firebase client without starting cron jobs,
+connecting to MySQL, or requiring `FCM_ENABLED`. Build from `server/` on the PR branch.
+For an ARM64 server, change `amd64` to `arm64`.
+
+```bash
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /tmp/fcmtest ./tools/fcmtest
+scp /tmp/fcmtest user@server:~/fcmtest
+```
+
+On the server, use the app's Firebase project ID and the existing service account file.
+The account needs [`cloudmessaging.messages.create`](https://firebase.google.com/docs/reference/fcm/rest/v1/projects.messages/send)
+on the target project. The default check sets `validate_only` so Firebase checks the request without delivery.
+
+```bash
+export FIREBASE_PROJECT_ID='your-project-id'
+export GOOGLE_APPLICATION_CREDENTIALS='/path/to/service-account.json'
+~/fcmtest
+```
+
+For a visible test, allow notifications on your own test device, background the app and
+use its FCM registration token from the same Firebase project. In Bash, hide the input
+and pass the token over stdin. FCM acceptance alone does not confirm display on the phone.
+
+```bash
+read -rsp 'Test device FCM token: ' token && printf '\n' && printf '%s\n' "$token" | ~/fcmtest -send
+unset token
+```
+
+A host check does not verify the running container. For scheduled delivery the backend
+container needs `FIREBASE_PROJECT_ID`, `FCM_ENABLED=true` and application default credentials.
+If using a key file, mount it read-only outside the image, readable by the backend user
+(`1000:3000`), and set `GOOGLE_APPLICATION_CREDENTIALS` to its path inside the container.
+The Mensa digest runs on weekdays at 09:30 Berlin time with catch-up until noon.
+
 ## 🤝 Contributing
 
 Contributions are very welcome, whether that's a bug fix, a new scraper or a whole new feature for the apps.

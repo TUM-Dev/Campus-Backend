@@ -46,7 +46,14 @@ func NewFromEnv(ctx context.Context) (*Client, error) {
 	if !Configured() {
 		return nil, nil
 	}
-	project := os.Getenv("FIREBASE_PROJECT_ID")
+	return New(ctx, os.Getenv("FIREBASE_PROJECT_ID"))
+}
+
+// New uses the same application default credentials for cron jobs and one-off tests.
+func New(ctx context.Context, project string) (*Client, error) {
+	if project == "" {
+		return nil, fmt.Errorf("FIREBASE_PROJECT_ID is required")
+	}
 	httpClient, err := google.DefaultClient(ctx, messagingScope)
 	if err != nil {
 		return nil, fmt.Errorf("initializing FCM OAuth client: %w", err)
@@ -62,11 +69,13 @@ func NewClient(httpClient *http.Client, endpoint string) *Client {
 }
 
 type sendRequest struct {
-	Message wireMessage `json:"message"`
+	ValidateOnly bool        `json:"validate_only,omitempty"`
+	Message      wireMessage `json:"message"`
 }
 
 type wireMessage struct {
-	Token        string            `json:"token"`
+	Token        string            `json:"token,omitempty"`
+	Topic        string            `json:"topic,omitempty"`
 	Notification *wireNotification `json:"notification,omitempty"`
 	Data         map[string]string `json:"data,omitempty"`
 }
@@ -94,6 +103,22 @@ func (c *Client) Send(ctx context.Context, msg Message) error {
 			Data: msg.Data,
 		},
 	}
+	return c.post(ctx, payload)
+}
+
+// ValidateAccess checks project permissions without a device token or delivery.
+// The topic is only ever used with FCM's validation flag.
+func (c *Client) ValidateAccess(ctx context.Context) error {
+	return c.post(ctx, sendRequest{
+		ValidateOnly: true,
+		Message: wireMessage{
+			Topic:        "campus-backend-validate-only",
+			Notification: &wireNotification{Title: "Campus App test", Body: "Checking FCM access."},
+		},
+	})
+}
+
+func (c *Client) post(ctx context.Context, payload sendRequest) error {
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return err
