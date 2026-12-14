@@ -74,6 +74,19 @@ func TestEventsMigrationAndGateway(t *testing.T) {
 		}
 		return items
 	}
+	calendars := get("/events/sources", http.StatusOK)
+	require.Len(t, calendars, 2)
+	require.Equal(t, "Calendar", calendars[0]["title"])
+	require.Equal(t, icon.FullExternalUrl(), calendars[0]["iconUrl"])
+	calendarID := calendars[0]["source"].(string)
+	filtered := get("/events?from=2027-01-10T12:00:00Z&source_id="+calendarID, http.StatusOK)
+	require.Len(t, filtered, 1)
+	require.Equal(t, "Talk", filtered[0]["title"])
+	require.Equal(t, calendarID, filtered[0]["sourceId"])
+	get("/events?sourceId=bad", http.StatusBadRequest)
+	get("/events?source_id=0", http.StatusBadRequest)
+	require.Empty(t, get("/events?source_id=999999", http.StatusOK))
+
 	news := get("/news", http.StatusOK)
 	require.Len(t, news, 1)
 	require.Equal(t, "Event recap", news[0]["title"])
@@ -120,4 +133,13 @@ func TestEventsMigrationAndGateway(t *testing.T) {
 	}
 	require.Contains(t, titles, "Today")
 	require.NotContains(t, titles, "Yesterday")
+
+	// A mixed feed becomes discoverable only with a public event.
+	mixed := model.Event{Title: "Seminar", SourceID: null.IntFrom(sources[1].Source), StartsAt: start}
+	require.NoError(t, db.Create(&mixed).Error)
+	require.Len(t, get("/events/sources", http.StatusOK), 2)
+	require.NoError(t, db.Model(&mixed).Update("published", true).Error)
+	calendars = get("/events/sources", http.StatusOK)
+	require.Len(t, calendars, 3)
+	require.Equal(t, "Newsroom", calendars[1]["title"])
 }
