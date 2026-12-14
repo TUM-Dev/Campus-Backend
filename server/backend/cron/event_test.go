@@ -10,6 +10,8 @@ import (
 	"github.com/TUM-Dev/Campus-Backend/server/model"
 	"github.com/TUM-Dev/Campus-Backend/server/utils"
 	"github.com/guregu/null"
+	"github.com/microcosm-cc/bluemonday"
+	"github.com/mmcdole/gofeed/v2"
 	"github.com/stretchr/testify/require"
 )
 
@@ -68,4 +70,69 @@ func TestEventImport(t *testing.T) {
 	require.NoError(t, db.Find(&articles).Error)
 	require.Len(t, articles, 1)
 	require.Equal(t, "Events report", articles[0].Title)
+}
+
+func TestEventLinkValidation(t *testing.T) {
+	service := &CronService{}
+	item := feedItem{Item: gofeed.Item{Published: time.Now()}}
+	for _, link := range []string{"", "not-a-url", "/talk", "javascript:alert(1)", "ftp://example.org/talk", "https:///talk", "https://:443/talk", "https://example.org/" + strings.Repeat("x", 513)} {
+		item.Link = link
+		require.ErrorContains(t, service.importEvent(model.NewsSource{}, &item, nil), "invalid event link", link)
+	}
+	item.Link = "http://example.org/talk"
+	item.Published = time.Time{}
+	require.ErrorContains(t, service.importEvent(model.NewsSource{}, &item, nil), "invalid event start time")
+}
+
+func TestEventRefresh(t *testing.T) {
+	db := utils.SetupTestContainer(t.Context(), t)
+	icon := model.File{Name: "icon.png", Path: "news/sources/"}
+	require.NoError(t, db.Create(&icon).Error)
+	sources := []model.NewsSource{{Title: "Mixed", FileID: icon.File}, {Title: "Other", FileID: icon.File}}
+	require.NoError(t, db.Omit("File").Create(&sources).Error)
+	const link = "https://example.org/Talk"
+	legacy := model.News{Title: "Legacy", Date: time.Now(), NewsSourceID: sources[0].Source, Link: link}
+	require.NoError(t, db.Omit("NewsSource", "File").Create(&legacy).Error)
+	service := New(db)
+	sanitizer := bluemonday.StrictPolicy()
+	item := feedItem{Item: gofeed.Item{Title: "Talk", Link: link, Published: time.Now()}}
+	importItem := func(index int) error { return service.importEvent(sources[index], &item, sanitizer) }
+	require.NoError(t, importItem(1))
+	item.Link = "https://example.org/talk"
+	require.NoError(t, importItem(0))
+	require.NoError(t, db.First(&model.News{}, legacy.News).Error, "only remove an exact source and link match")
+
+	item.Link = link
+	item.Image.URL = "https://example.org/image.jpg"
+	require.NoError(t, importItem(0))
+	var count int64
+	require.NoError(t, db.Model(&model.News{}).Count(&count).Error)
+	require.Zero(t, count)
+	require.NoError(t, db.Model(&model.Event{}).Count(&count).Error)
+	require.EqualValues(t, 3, count)
+	image := func() int64 {
+		t.Helper()
+		var event model.Event
+		require.NoError(t, db.Where("source_id = ? AND link = ?", sources[0].Source, link).First(&event).Error)
+		require.True(t, event.FileID.Valid)
+		return event.FileID.Int64
+	}
+	original := image()
+	item.Image.URL = ""
+	require.NoError(t, importItem(0))
+	require.Equal(t, original, image())
+	require.NoError(t, db.Exec("CREATE TRIGGER reject_file BEFORE INSERT ON files FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'image unavailable'").Error)
+	item.Image.URL = "https://example.org/new.jpg"
+	require.NoError(t, importItem(0))
+	require.Equal(t, original, image())
+	require.NoError(t, db.Exec("DROP TRIGGER reject_file").Error)
+	require.NoError(t, importItem(0))
+	require.NotEqual(t, original, image())
+
+	item.Link = "https://example.org/failure"
+	article := model.News{Title: "Keep me", Date: time.Now(), NewsSourceID: sources[0].Source, Link: item.Link}
+	require.NoError(t, db.Omit("NewsSource", "File").Create(&article).Error)
+	require.NoError(t, db.Exec("CREATE TRIGGER reject_event BEFORE INSERT ON events FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'event unavailable'").Error)
+	require.ErrorContains(t, importItem(0), "event unavailable")
+	require.NoError(t, db.First(&model.News{}, article.News).Error)
 }
