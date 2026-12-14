@@ -43,6 +43,9 @@ func TestGetCanteenBusynessWithMySQL(t *testing.T) {
 		// Upcoming lunch slots: 12:30 (bucket 50, 80%) and 13:15 (bucket 53, 35% -> best upcoming).
 		{CanteenID: "mensa-garching", SampleDate: "2026-11-10", Bucket: 50, Weekday: 1, AvgCount: 800, AvgPercent: 80, SampleCount: 3},
 		{CanteenID: "mensa-garching", SampleDate: "2026-11-10", Bucket: 53, Weekday: 1, AvgCount: 350, AvgPercent: 35, SampleCount: 3},
+		// Previously recorded weekend traffic must not produce lunch recommendations.
+		{CanteenID: "mensa-garching", SampleDate: "2026-11-14", Bucket: 50, Weekday: 5, AvgCount: 20, AvgPercent: 2, SampleCount: 1},
+		{CanteenID: "mensa-garching", SampleDate: "2026-11-15", Bucket: 50, Weekday: 6, AvgCount: 10, AvgPercent: 1, SampleCount: 1},
 	}
 	for _, h := range history {
 		require.NoError(t, db.Create(&h).Error)
@@ -74,6 +77,32 @@ func TestGetCanteenBusynessWithMySQL(t *testing.T) {
 	require.Equal(t, int32(13), reply.BestUpcomingSlot.Hour)
 	require.Equal(t, int32(15), reply.BestUpcomingSlot.Minute)
 	require.InDelta(t, 35.0, reply.BestUpcomingSlot.TypicalPercent, 0.01)
+
+	// Saturday is selected by Berlin time (still Friday in UTC), Sunday explicitly.
+	saturday := time.Date(2026, time.November, 20, 23, 5, 0, 0, time.UTC)
+	sunday := int32(6)
+	for _, tc := range []struct {
+		at      time.Time
+		request *int32
+		want    int32
+	}{
+		{saturday, nil, 5},
+		{now, &sunday, 6},
+	} {
+		weekend, err := server.getCanteenBusynessAt(ctx, &pb.GetCanteenBusynessRequest{CanteenId: "mensa-garching", Weekday: tc.request}, tc.at)
+		require.NoError(t, err)
+		require.Equal(t, tc.want, weekend.Weekday)
+		require.Equal(t, reply.Current, weekend.Current)
+		require.Empty(t, weekend.TypicalSlots)
+		require.False(t, weekend.HasTypicalComparison)
+		require.Nil(t, weekend.BestUpcomingSlot)
+	}
+
+	// A weekday curve can still be requested on a weekend.
+	tuesday := int32(1)
+	weekday, err := server.getCanteenBusynessAt(ctx, &pb.GetCanteenBusynessRequest{CanteenId: "mensa-garching", Weekday: &tuesday}, saturday)
+	require.NoError(t, err)
+	require.NotEmpty(t, weekday.TypicalSlots)
 
 	// Invalid weekday rejected.
 	badDay := int32(7)
