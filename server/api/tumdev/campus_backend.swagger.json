@@ -1,5 +1,4 @@
 {
-"basePath": "/v1",
   "swagger": "2.0",
   "info": {
     "title": "tumdev/campus_backend.proto",
@@ -825,8 +824,7 @@
             "enum": [
               "German",
               "English"
-            ],
-            "default": "German"
+            ]
           },
           {
             "name": "sourceId",
@@ -873,8 +871,7 @@
             "enum": [
               "German",
               "English"
-            ],
-            "default": "German"
+            ]
           }
         ],
         "tags": [
@@ -1156,8 +1153,7 @@
             "enum": [
               "German",
               "English"
-            ],
-            "default": "German"
+            ]
           }
         ],
         "tags": [
@@ -1232,8 +1228,7 @@
             "enum": [
               "German",
               "English"
-            ],
-            "default": "German"
+            ]
           }
         ],
         "tags": [
@@ -2895,5 +2890,6 @@
         }
       }
     }
-  }
+  },
+  "basePath": "/v1"
 }
