@@ -1,0 +1,103 @@
+package backend
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	pb "github.com/TUM-Dev/Campus-Backend/server/api/tumdev"
+	"github.com/TUM-Dev/Campus-Backend/server/model"
+	"github.com/TUM-Dev/Campus-Backend/server/utils"
+	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
+	"github.com/guregu/null"
+	"github.com/stretchr/testify/require"
+)
+
+func TestEventsMigrationAndGateway(t *testing.T) {
+	db := utils.SetupTestContainer(t.Context(), t)
+	icon := model.File{Name: "icon.png", Path: "news/sources/", Downloaded: null.BoolFrom(true)}
+	require.NoError(t, db.Create(&icon).Error)
+	sources := []model.NewsSource{
+		{Title: "Calendar", FileID: icon.File, URL: null.StringFrom("https://www.tum.de/en/events.rss")},
+		{Title: "Newsroom", FileID: icon.File, URL: null.StringFrom("https://chn.tum.de/news-events/newsroom")},
+	}
+	require.NoError(t, db.Omit("File").Create(&sources).Error)
+	start := time.Date(2027, 1, 10, 12, 0, 0, 0, time.UTC)
+	rows := []model.News{
+		{NewsSourceID: sources[0].Source, Title: "Talk", Date: start, Link: "https://example.org/talk", FileID: null.IntFrom(icon.File)},
+		{NewsSourceID: sources[1].Source, Title: "Event recap", Date: start, Link: "https://example.org/news"},
+	}
+	require.NoError(t, db.Omit("NewsSource", "File").Create(&rows).Error)
+
+	// Replay the data migration over existing news as on an upgrade.
+	data, err := os.ReadFile("migration/sql/20261214102225_move_event_feeds.sql")
+	require.NoError(t, err)
+	for stmt := range strings.SplitSeq(string(data), ";") {
+		if strings.TrimSpace(stmt) != "" {
+			require.NoError(t, db.Exec(stmt).Error)
+		}
+	}
+
+	manual := []model.Event{
+		{Title: "Club fair", StartsAt: start.Add(time.Hour), Organizer: null.StringFrom("Chess Club"), Location: null.StringFrom("Garching"), Published: true},
+		{Title: "Draft", StartsAt: start},
+		{Title: "Ongoing", StartsAt: start.Add(-time.Hour), EndsAt: null.TimeFrom(start.Add(time.Hour)), Published: true},
+		{Title: "Ended", StartsAt: start.Add(-time.Hour), EndsAt: null.TimeFrom(start), Published: true},
+		{Title: "Later", StartsAt: start.Add(2 * time.Hour), Published: true},
+	}
+	require.NoError(t, db.Create(&manual).Error)
+	mux := runtime.NewServeMux()
+	require.NoError(t, pb.RegisterCampusHandlerServer(t.Context(), mux, New(db)))
+	get := func(path string, code int) []map[string]any {
+		t.Helper()
+		resp := httptest.NewRecorder()
+		mux.ServeHTTP(resp, httptest.NewRequest(http.MethodGet, path, nil))
+		require.Equal(t, code, resp.Code, resp.Body.String())
+		var items []map[string]any
+		if code == http.StatusOK {
+			require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &items))
+		}
+		return items
+	}
+	news := get("/news", http.StatusOK)
+	require.Len(t, news, 1)
+	require.Equal(t, "Event recap", news[0]["title"])
+	visibleSources := get("/news/sources", http.StatusOK)
+	require.Len(t, visibleSources, 1)
+	require.Equal(t, "Newsroom", visibleSources[0]["title"])
+
+	events := get("/events?from=2027-01-10T12:00:00Z&until=2027-01-10T14:00:00Z", http.StatusOK)
+	require.Len(t, events, 3)
+	require.Equal(t, "Ongoing", events[0]["title"])
+	require.Equal(t, "2027-01-10T13:00:00Z", events[0]["endsAt"])
+	require.Equal(t, "Talk", events[1]["title"])
+	require.Equal(t, "2027-01-10T12:00:00Z", events[1]["startsAt"])
+	require.Equal(t, "Calendar", events[1]["sourceTitle"])
+	require.Equal(t, icon.FullExternalUrl(), events[1]["imageUrl"])
+	require.Equal(t, "Club fair", events[2]["title"])
+	require.Equal(t, "Chess Club", events[2]["organizer"])
+	require.Equal(t, "Garching", events[2]["location"])
+	require.Empty(t, events[2]["sourceId"])
+	require.Empty(t, events[2]["link"])
+	get("/events?from=2027-01-10T12:00:00Z&until=2027-01-10T12:00:00Z", http.StatusBadRequest)
+
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	require.NoError(t, err)
+	y, m, d := time.Now().In(berlin).Date()
+	today := time.Date(y, m, d, 0, 0, 0, 0, berlin)
+	require.NoError(t, db.Create(&[]model.Event{
+		{Title: "Yesterday", StartsAt: today.Add(-time.Hour), Published: true},
+		{Title: "Today", StartsAt: today, DateOnly: true, Published: true},
+	}).Error)
+	defaultEvents := get("/events", http.StatusOK)
+	var titles []string
+	for _, event := range defaultEvents {
+		titles = append(titles, event["title"].(string))
+	}
+	require.Contains(t, titles, "Today")
+	require.NotContains(t, titles, "Yesterday")
+}
