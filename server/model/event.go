@@ -11,26 +11,24 @@ import (
 // source, so feed refreshes cannot overwrite manual events sharing the same link.
 type Event struct {
 	ID int64 `gorm:"column:id;type:bigint;primaryKey;autoIncrement"`
-	// The original columns hold German text for manual listings and the
-	// original wording for feeds and older entries.
 	Title         string      `gorm:"column:title;type:text;not null"`
+	TitleEN       null.String `gorm:"column:title_en;type:text"`
 	Description   string      `gorm:"column:description;type:text;not null"`
+	DescriptionEN null.String `gorm:"column:description_en;type:text"`
 	StartsAt      time.Time   `gorm:"column:starts_at;type:datetime;not null;index:idx_events_published_start,priority:2"`
 	EndsAt        null.Time   `gorm:"column:ends_at;type:datetime"`
 	DateOnly      bool        `gorm:"column:date_only;type:boolean;not null;default:false"`
 	Location      null.String `gorm:"column:location;type:text"`
+	LocationEN    null.String `gorm:"column:location_en;type:text"`
 	Organizer     null.String `gorm:"column:organizer;type:text"`
+	OrganizerEN   null.String `gorm:"column:organizer_en;type:text"`
 	Published     bool        `gorm:"column:published;type:boolean;not null;default:false;index:idx_events_published_start,priority:1"`
 	SourceID      null.Int    `gorm:"column:source_id;type:bigint;uniqueIndex:uni_events_source_link,priority:1"`
 	Source        *NewsSource `gorm:"foreignKey:SourceID;references:Source;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT"`
 	Link          null.String `gorm:"column:link;type:varchar(512);uniqueIndex:uni_events_source_link,priority:2"`
+	LinkEN        null.String `gorm:"column:link_en;type:varchar(512)"`
 	FileID        null.Int    `gorm:"column:file;type:bigint;index:idx_events_file"`
 	File          *File       `gorm:"foreignKey:FileID;references:File;constraint:OnUpdate:CASCADE,OnDelete:SET NULL"`
-	TitleEN       null.String `gorm:"column:title_en;type:text"`
-	DescriptionEN null.String `gorm:"column:description_en;type:text"`
-	LocationEN    null.String `gorm:"column:location_en;type:text"`
-	OrganizerEN   null.String `gorm:"column:organizer_en;type:text"`
-	LinkEN        null.String `gorm:"column:link_en;type:varchar(512)"`
 	Created       time.Time   `gorm:"column:created;type:timestamp;not null;default:current_timestamp()"`
 }
 
