@@ -20,7 +20,7 @@ type Event struct {
 	Published   bool        `gorm:"column:published;type:boolean;not null;default:false;index:idx_events_published_start,priority:1"`
 	SourceID    null.Int    `gorm:"column:source_id;type:bigint;uniqueIndex:uni_events_source_link,priority:1"`
 	Source      *NewsSource `gorm:"foreignKey:SourceID;references:Source;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT"`
-	Link        null.String `gorm:"column:link;type:varchar(512);uniqueIndex:uni_events_source_link,priority:2"`
+	Link        null.String `gorm:"column:link;type:varchar(512) COLLATE utf8mb4_bin;uniqueIndex:uni_events_source_link,priority:2"`
 	FileID      null.Int    `gorm:"column:file;type:bigint;index:idx_events_file"`
 	File        *File       `gorm:"foreignKey:FileID;references:File;constraint:OnUpdate:CASCADE,OnDelete:SET NULL"`
 	Created     time.Time   `gorm:"column:created;type:timestamp;not null;default:current_timestamp()"`
