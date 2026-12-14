@@ -41,7 +41,7 @@ func TestNewsLiveFeed(t *testing.T) {
 
 	links := make(map[string]bool)
 	var newest time.Time
-	var undated, unlinked int
+	var undated, unlinked, events int
 	for _, item := range feed.Items {
 		if item.Link == "" {
 			unlinked++
@@ -49,15 +49,20 @@ func TestNewsLiveFeed(t *testing.T) {
 		}
 		require.False(t, links[item.Link], "duplicate link in feed: %s", item.Link)
 		links[item.Link] = true
-		// Check the production column limits before attempting a batch insert.
-		require.LessOrEqual(t, utf8.RuneCountInString(item.Link), 190, "link exceeds news.link: %s", item.Link)
-		require.LessOrEqual(t, len(item.Title), 255, "title exceeds news.title: %s", item.Title)
-		require.LessOrEqual(t, len(bluemonday.StrictPolicy().Sanitize(item.Description)), 65535, "description exceeds news.description: %s", item.Link)
+		if item.isEvent {
+			events++
+			require.True(t, isValidMySQLDateTime(item.Published), "missing event start: %s", item.Link)
+			require.LessOrEqual(t, utf8.RuneCountInString(item.Link), maxEventLinkRunes)
+		} else {
+			require.LessOrEqual(t, utf8.RuneCountInString(item.Link), maxNewsLinkRunes)
+			require.LessOrEqual(t, len(item.Title), maxNewsTitleBytes)
+		}
+		require.LessOrEqual(t, len(bluemonday.StrictPolicy().Sanitize(item.Description)), maxNewsDescriptionBytes)
 		if item.Published.IsZero() && item.Updated.IsZero() {
 			undated++
 			continue
 		}
-		if date := newsDate(&item); date.After(newest) {
+		if date := newsDate(&item.Item); date.After(newest) {
 			newest = date
 		}
 	}
@@ -88,8 +93,11 @@ func TestNewsLiveFeed(t *testing.T) {
 			require.NoError(t, service.newsCron(job), "import run %d", run)
 			var count int64
 			require.NoError(t, db.Model(&model.News{}).Where("src = ?", source.Source).Count(&count).Error)
-			require.Equal(t, int64(len(links)), count, "import run %d", run)
-			t.Logf("import run %d: %d persisted articles", run, count)
+			require.Equal(t, int64(len(links)-events), count, "import run %d", run)
+			var eventCount int64
+			require.NoError(t, db.Model(&model.Event{}).Where("source_id = ?", source.Source).Count(&eventCount).Error)
+			require.Equal(t, int64(events), eventCount, "import run %d", run)
+			t.Logf("import run %d: %d persisted articles, %d events", run, count, eventCount)
 		}
 		var stored model.NewsSource
 		require.NoError(t, db.First(&stored, source.Source).Error)
