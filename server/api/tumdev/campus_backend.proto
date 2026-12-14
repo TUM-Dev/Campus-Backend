@@ -215,6 +215,14 @@ service Campus {
     option (google.api.http) = {get: "/libraries/{library_id}/busyness"};
   }
 
+  // Dedicated calendars and mixed feeds with published events.
+  rpc ListEventSources(ListEventSourcesRequest) returns (ListEventSourcesReply) {
+    option (google.api.http) = {
+      get: "/events/sources"
+      response_body: "sources"
+    };
+  }
+
   // Published feed and manually curated events, ordered by start time.
   rpc ListEvents(ListEventsRequest) returns (ListEventsReply) {
     option (google.api.http) = {
@@ -971,12 +979,21 @@ message GetLibraryBusynessReply {
   BusynessSlot best_upcoming_slot = 6;
 }
 
+message ListEventSourcesRequest {}
+
+message ListEventSourcesReply {
+  repeated NewsSource sources = 1;
+}
+
 message ListEventsRequest {
   // Include events starting at or after this instant and ongoing events with
   // a known end time. Defaults to the start of today in Europe/Berlin.
   google.protobuf.Timestamp from = 1;
   // Only include events starting before this instant. Defaults to unbounded.
   google.protobuf.Timestamp until = 2;
+  // Limit results to this exact feed from ListEventSources. Omit for all
+  // feeds and manually created events.
+  optional string source_id = 4;
 }
 
 message ListEventsReply {

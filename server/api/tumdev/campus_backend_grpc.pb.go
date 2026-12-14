@@ -51,6 +51,7 @@ const (
 	Campus_ListStudentGroup_FullMethodName         = "/api.Campus/ListStudentGroup"
 	Campus_ListLibraries_FullMethodName            = "/api.Campus/ListLibraries"
 	Campus_GetLibraryBusyness_FullMethodName       = "/api.Campus/GetLibraryBusyness"
+	Campus_ListEventSources_FullMethodName         = "/api.Campus/ListEventSources"
 	Campus_ListEvents_FullMethodName               = "/api.Campus/ListEvents"
 )
 
@@ -108,6 +109,8 @@ type CampusClient interface {
 	ListLibraries(ctx context.Context, in *ListLibrariesRequest, opts ...grpc.CallOption) (*ListLibrariesReply, error)
 	// Returns live library occupancy alongside typical 15-minute weekday busyness curves.
 	GetLibraryBusyness(ctx context.Context, in *GetLibraryBusynessRequest, opts ...grpc.CallOption) (*GetLibraryBusynessReply, error)
+	// Dedicated calendars and mixed feeds with published events.
+	ListEventSources(ctx context.Context, in *ListEventSourcesRequest, opts ...grpc.CallOption) (*ListEventSourcesReply, error)
 	// Published feed and manually curated events, ordered by start time.
 	ListEvents(ctx context.Context, in *ListEventsRequest, opts ...grpc.CallOption) (*ListEventsReply, error)
 }
@@ -434,6 +437,16 @@ func (c *campusClient) GetLibraryBusyness(ctx context.Context, in *GetLibraryBus
 	return out, nil
 }
 
+func (c *campusClient) ListEventSources(ctx context.Context, in *ListEventSourcesRequest, opts ...grpc.CallOption) (*ListEventSourcesReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListEventSourcesReply)
+	err := c.cc.Invoke(ctx, Campus_ListEventSources_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *campusClient) ListEvents(ctx context.Context, in *ListEventsRequest, opts ...grpc.CallOption) (*ListEventsReply, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListEventsReply)
@@ -498,6 +511,8 @@ type CampusServer interface {
 	ListLibraries(context.Context, *ListLibrariesRequest) (*ListLibrariesReply, error)
 	// Returns live library occupancy alongside typical 15-minute weekday busyness curves.
 	GetLibraryBusyness(context.Context, *GetLibraryBusynessRequest) (*GetLibraryBusynessReply, error)
+	// Dedicated calendars and mixed feeds with published events.
+	ListEventSources(context.Context, *ListEventSourcesRequest) (*ListEventSourcesReply, error)
 	// Published feed and manually curated events, ordered by start time.
 	ListEvents(context.Context, *ListEventsRequest) (*ListEventsReply, error)
 	mustEmbedUnimplementedCampusServer()
@@ -602,6 +617,9 @@ func (UnimplementedCampusServer) ListLibraries(context.Context, *ListLibrariesRe
 }
 func (UnimplementedCampusServer) GetLibraryBusyness(context.Context, *GetLibraryBusynessRequest) (*GetLibraryBusynessReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetLibraryBusyness not implemented")
+}
+func (UnimplementedCampusServer) ListEventSources(context.Context, *ListEventSourcesRequest) (*ListEventSourcesReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListEventSources not implemented")
 }
 func (UnimplementedCampusServer) ListEvents(context.Context, *ListEventsRequest) (*ListEventsReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListEvents not implemented")
@@ -1174,6 +1192,24 @@ func _Campus_GetLibraryBusyness_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Campus_ListEventSources_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListEventSourcesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CampusServer).ListEventSources(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Campus_ListEventSources_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CampusServer).ListEventSources(ctx, req.(*ListEventSourcesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Campus_ListEvents_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListEventsRequest)
 	if err := dec(in); err != nil {
@@ -1318,6 +1354,10 @@ var Campus_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetLibraryBusyness",
 			Handler:    _Campus_GetLibraryBusyness_Handler,
+		},
+		{
+			MethodName: "ListEventSources",
+			Handler:    _Campus_ListEventSources_Handler,
 		},
 		{
 			MethodName: "ListEvents",

@@ -815,8 +815,42 @@
             "required": false,
             "type": "string",
             "format": "date-time"
+          },
+          {
+            "name": "sourceId",
+            "description": "Limit results to this exact feed from ListEventSources. Omit for all\nfeeds and manually created events.",
+            "in": "query",
+            "required": false,
+            "type": "string"
           }
         ],
+        "tags": [
+          "Campus"
+        ]
+      }
+    },
+    "/events/sources": {
+      "get": {
+        "summary": "Dedicated calendars and mixed feeds with published events.",
+        "operationId": "Campus_ListEventSources",
+        "responses": {
+          "200": {
+            "description": "",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "$ref": "#/definitions/apiNewsSource"
+              }
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
         "tags": [
           "Campus"
         ]
@@ -2144,6 +2178,18 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        }
+      }
+    },
+    "apiListEventSourcesReply": {
+      "type": "object",
+      "properties": {
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/apiNewsSource"
           }
         }
       }
