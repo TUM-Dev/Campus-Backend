@@ -349,6 +349,39 @@
         ]
       }
     },
+    "/dish/photos": {
+      "post": {
+        "summary": "Returns a paginated photo strip for a dish, ranked by helpful votes and recency.",
+        "operationId": "Campus_ListDishPhotos",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/apiListDishPhotosReply"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/apiListDishPhotosRequest"
+            }
+          }
+        ],
+        "tags": [
+          "Campus"
+        ]
+      }
+    },
     "/dish/rating/allDishTags": {
       "get": {
         "operationId": "Campus_ListNameTags",
@@ -601,6 +634,46 @@
             "required": true,
             "schema": {
               "$ref": "#/definitions/CampusReportDishRatingBody"
+            }
+          }
+        ],
+        "tags": [
+          "Campus"
+        ]
+      }
+    },
+    "/dish/rating/{ratingId}/vote": {
+      "post": {
+        "summary": "Cast or remove a \"helpful\" vote on a dish rating.",
+        "operationId": "Campus_VoteDishRating",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/apiVoteDishRatingReply"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "ratingId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "format": "int64"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/CampusVoteDishRatingBody"
             }
           }
         ],
@@ -990,6 +1063,19 @@
             "required": false,
             "type": "string",
             "format": "date-time"
+          },
+          {
+            "name": "cinema",
+            "description": "optional cinema filter (CINEMA_UNSPECIFIED returns movies from all cinemas)",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "enum": [
+              "CINEMA_UNSPECIFIED",
+              "TU_FILM",
+              "CAMPUSKINO_HEILBRONN"
+            ],
+            "default": "CINEMA_UNSPECIFIED"
           }
         ],
         "tags": [
@@ -1298,6 +1384,15 @@
         }
       }
     },
+    "CampusVoteDishRatingBody": {
+      "type": "object",
+      "properties": {
+        "helpful": {
+          "type": "boolean",
+          "description": "True to cast a helpful vote, false to remove a previously cast vote."
+        }
+      }
+    },
     "CreateFeedbackRequestRecipient": {
       "type": "string",
       "enum": [
@@ -1355,6 +1450,15 @@
           "format": "double"
         }
       }
+    },
+    "apiCinema": {
+      "type": "string",
+      "enum": [
+        "CINEMA_UNSPECIFIED",
+        "TU_FILM",
+        "CAMPUSKINO_HEILBRONN"
+      ],
+      "default": "CINEMA_UNSPECIFIED"
     },
     "apiCoordinate": {
       "type": "object",
@@ -1500,6 +1604,33 @@
       ],
       "default": "IOS"
     },
+    "apiDishPhoto": {
+      "type": "object",
+      "properties": {
+        "ratingId": {
+          "type": "string",
+          "format": "int64"
+        },
+        "imageUrl": {
+          "type": "string"
+        },
+        "points": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "comment": {
+          "type": "string"
+        },
+        "helpfulCount": {
+          "type": "string",
+          "format": "int64"
+        },
+        "visited": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
     "apiDishRatingSummary": {
       "type": "object",
       "properties": {
@@ -1546,6 +1677,9 @@
         "latestImageRatingId": {
           "type": "string",
           "format": "int64"
+        },
+        "latestImageUrl": {
+          "type": "string"
         },
         "soldOut": {
           "type": "boolean"
@@ -1680,6 +1814,15 @@
         "distribution": {
           "$ref": "#/definitions/apiRatingDistribution"
         },
+        "totalMatching": {
+          "type": "string",
+          "format": "int64",
+          "title": "Total ratings matching the active filters (from/to, only_with_images, only_with_comments)"
+        },
+        "hasMore": {
+          "type": "boolean",
+          "title": "True if additional ratings exist beyond offset + len(rating)"
+        },
         "soldOut": {
           "type": "boolean",
           "title": "True if enough distinct devices reported this dish sold out today"
@@ -1716,6 +1859,27 @@
           "type": "integer",
           "format": "int32",
           "title": "Optional Parameter defines how many ratings are queried. If all ratings should be queried, enter \"-1\""
+        },
+        "offset": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Optional pagination offset (0-based)"
+        },
+        "sortBy": {
+          "$ref": "#/definitions/apiRatingSortOrder",
+          "title": "Optional sort order for returned ratings (default: newest first)"
+        },
+        "onlyWithImages": {
+          "type": "boolean",
+          "title": "Optional filter: return only ratings with an attached photo"
+        },
+        "onlyWithComments": {
+          "type": "boolean",
+          "title": "Optional filter: return only ratings with a non-empty comment"
+        },
+        "omitInlineImages": {
+          "type": "boolean",
+          "title": "Optional: omit raw JPEG bytes from SingleRatingReply.image (use image_url instead)"
         },
         "includeUnratedFallback": {
           "type": "boolean",
@@ -1866,6 +2030,15 @@
         },
         "distribution": {
           "$ref": "#/definitions/apiRatingDistribution"
+        },
+        "totalMatching": {
+          "type": "string",
+          "format": "int64",
+          "title": "Total ratings matching the active filters (from/to, only_with_images, only_with_comments)"
+        },
+        "hasMore": {
+          "type": "boolean",
+          "title": "True if additional ratings exist beyond offset + len(rating)"
         }
       }
     },
@@ -1890,6 +2063,27 @@
           "type": "integer",
           "format": "int32",
           "title": "Optional Parameter defines how many ratings are queried. If all ratings should be queried, enter \"-1\""
+        },
+        "offset": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Optional pagination offset (0-based)"
+        },
+        "sortBy": {
+          "$ref": "#/definitions/apiRatingSortOrder",
+          "title": "Optional sort order for returned ratings (default: newest first)"
+        },
+        "onlyWithImages": {
+          "type": "boolean",
+          "title": "Optional filter: return only ratings with an attached photo"
+        },
+        "onlyWithComments": {
+          "type": "boolean",
+          "title": "Optional filter: return only ratings with a non-empty comment"
+        },
+        "omitInlineImages": {
+          "type": "boolean",
+          "title": "Optional: omit raw JPEG bytes from SingleRatingReply.image (use image_url instead)"
         }
       }
     },
@@ -1902,6 +2096,46 @@
             "type": "object",
             "$ref": "#/definitions/apiCanteen"
           }
+        }
+      }
+    },
+    "apiListDishPhotosReply": {
+      "type": "object",
+      "properties": {
+        "photos": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/apiDishPhoto"
+          }
+        },
+        "total": {
+          "type": "string",
+          "format": "int64"
+        },
+        "hasMore": {
+          "type": "boolean"
+        }
+      }
+    },
+    "apiListDishPhotosRequest": {
+      "type": "object",
+      "properties": {
+        "canteenId": {
+          "type": "string"
+        },
+        "dish": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Optional page size (default 12, max 50)"
+        },
+        "offset": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Optional pagination offset (0-based)"
         }
       }
     },
@@ -2107,6 +2341,10 @@
           "type": "string",
           "title": "Where the movie is shown"
         },
+        "cinema": {
+          "$ref": "#/definitions/apiCinema",
+          "title": "Which student cinema screens this movie"
+        },
         "releaseYear": {
           "type": "string",
           "title": "release year of the movie if available, empty otherwise"
@@ -2307,6 +2545,16 @@
         }
       }
     },
+    "apiRatingSortOrder": {
+      "type": "string",
+      "enum": [
+        "RATING_SORT_NEWEST",
+        "RATING_SORT_HIGHEST",
+        "RATING_SORT_LOWEST",
+        "RATING_SORT_HELPFUL"
+      ],
+      "default": "RATING_SORT_NEWEST"
+    },
     "apiRatingTag": {
       "type": "object",
       "properties": {
@@ -2404,7 +2652,7 @@
         "image": {
           "type": "string",
           "format": "byte",
-          "title": "Optional JPEG image in Base64"
+          "title": "Optional JPEG image in Base64 (omitted when omit_inline_images is true)"
         },
         "comment": {
           "type": "string",
@@ -2426,14 +2674,27 @@
           "format": "int64",
           "title": "Unique identifier of the rating"
         },
+        "imageUrl": {
+          "type": "string",
+          "title": "URL to fetch the rating photo over HTTP with caching; empty if no photo attached"
+        },
         "isOwnRating": {
           "type": "boolean",
-          "title": "Field 7 is reserved for image_url.\nTrue if the rating was submitted by the calling device (x-device-id)"
+          "title": "True if the rating was submitted by the calling device (x-device-id)"
         },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
           "title": "Present if the rating was edited after creation"
+        },
+        "helpfulCount": {
+          "type": "string",
+          "format": "int64",
+          "title": "Number of helpful votes on this rating"
+        },
+        "userVoted": {
+          "type": "boolean",
+          "title": "True if the calling device has voted this rating helpful"
         }
       }
     },
@@ -2565,6 +2826,9 @@
           "type": "string",
           "format": "int64"
         },
+        "latestImageUrl": {
+          "type": "string"
+        },
         "soldOut": {
           "type": "boolean"
         },
@@ -2586,6 +2850,18 @@
         "ratingId": {
           "type": "string",
           "format": "int64"
+        }
+      }
+    },
+    "apiVoteDishRatingReply": {
+      "type": "object",
+      "properties": {
+        "helpfulCount": {
+          "type": "string",
+          "format": "int64"
+        },
+        "userVoted": {
+          "type": "boolean"
         }
       }
     },

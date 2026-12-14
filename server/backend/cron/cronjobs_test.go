@@ -115,3 +115,29 @@ func TestCronSchedulerRecoversFromPanic(t *testing.T) {
 	require.True(t, svc.tryMarkRunning(7))
 	require.NoError(t, mock.ExpectationsWereMet())
 }
+
+func TestCronSchedulerSkipsJobClaimedElsewhere(t *testing.T) {
+	db, mock := cronTestDB(t)
+	svc := New(db)
+	var runs atomic.Int32
+	svc.executeOverride = func(model.Crontab) error {
+		runs.Add(1)
+		return nil
+	}
+
+	mock.ExpectQuery("SELECT .* FROM `crontab`").WillReturnRows(
+		sqlmock.NewRows([]string{"cron", "interval", "lastRun", "type", "id"}).
+			AddRow(3, 10, 0, NewsType, nil),
+	)
+	// The row changed since polling, so the conditional update matches nothing.
+	mock.ExpectBegin()
+	mock.ExpectExec("UPDATE `crontab`").WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectCommit()
+
+	svc.pollOnce(context.Background())
+	svc.wg.Wait()
+
+	require.Zero(t, runs.Load())
+	require.True(t, svc.tryMarkRunning(3), "a job that was not claimed must not stay marked as running")
+	require.NoError(t, mock.ExpectationsWereMet())
+}

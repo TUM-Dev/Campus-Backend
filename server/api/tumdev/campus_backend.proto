@@ -84,6 +84,22 @@ service Campus {
     };
   }
 
+  // Cast or remove a "helpful" vote on a dish rating.
+  rpc VoteDishRating(VoteDishRatingRequest) returns (VoteDishRatingReply) {
+    option (google.api.http) = {
+      post: "/dish/rating/{rating_id}/vote"
+      body: "*"
+    };
+  }
+
+  // Returns a paginated photo strip for a dish, ranked by helpful votes and recency.
+  rpc ListDishPhotos(ListDishPhotosRequest) returns (ListDishPhotosReply) {
+    option (google.api.http) = {
+      post: "/dish/photos"
+      body: "*"
+    };
+  }
+
   rpc ListAvailableDishTags(ListAvailableDishTagsRequest) returns (ListAvailableDishTagsReply) {
     option (google.api.http) = {
       get: "/dish/rating/allRatingTags"
@@ -337,6 +353,13 @@ message NewsAlert {
   google.protobuf.Timestamp to = 5;
 }
 
+enum RatingSortOrder {
+  RATING_SORT_NEWEST = 0;
+  RATING_SORT_HIGHEST = 1;
+  RATING_SORT_LOWEST = 2;
+  RATING_SORT_HELPFUL = 3;
+}
+
 message ListCanteenRatingsRequest {
   // canteenId Mandatory Name of the canteen (EAT-API naming scheme "MENSA_GARCHING")
   string canteen_id = 1;
@@ -347,7 +370,18 @@ message ListCanteenRatingsRequest {
 
   // Optional Parameter defines how many ratings are queried. If all ratings should be queried, enter "-1"
   int32 limit = 4;
+  // Optional pagination offset (0-based)
+  int32 offset = 5;
+  // Optional sort order for returned ratings (default: newest first)
+  RatingSortOrder sort_by = 6;
+  // Optional filter: return only ratings with an attached photo
+  bool only_with_images = 7;
+  // Optional filter: return only ratings with a non-empty comment
+  bool only_with_comments = 8;
+  // Optional: omit raw JPEG bytes from SingleRatingReply.image (use image_url instead)
+  bool omit_inline_images = 9;
 }
+
 message RatingDistribution {
   int64 stars_1 = 1;
   int64 stars_2 = 2;
@@ -365,6 +399,10 @@ message ListCanteenRatingsReply {
   repeated RatingTagResult rating_tags = 6;
   int64 rating_count = 7;
   RatingDistribution distribution = 8;
+  // Total ratings matching the active filters (from/to, only_with_images, only_with_comments)
+  int64 total_matching = 9;
+  // True if additional ratings exist beyond offset + len(rating)
+  bool has_more = 10;
 }
 
 message GetDishRatingsRequest {
@@ -379,6 +417,16 @@ message GetDishRatingsRequest {
   google.protobuf.Timestamp to = 4;
   // Optional Parameter defines how many ratings are queried. If all ratings should be queried, enter "-1"
   int32 limit = 5;
+  // Optional pagination offset (0-based)
+  int32 offset = 6;
+  // Optional sort order for returned ratings (default: newest first)
+  RatingSortOrder sort_by = 7;
+  // Optional filter: return only ratings with an attached photo
+  bool only_with_images = 8;
+  // Optional filter: return only ratings with a non-empty comment
+  bool only_with_comments = 9;
+  // Optional: omit raw JPEG bytes from SingleRatingReply.image (use image_url instead)
+  bool omit_inline_images = 10;
   // Optional: when true, returns rating_count=0 with name_tags fallback instead of NotFound if a dish has no direct ratings yet.
   bool include_unrated_fallback = 11;
 }
@@ -398,6 +446,10 @@ message GetDishRatingsReply {
   repeated RatingTagResult name_tags = 7;
   int64 rating_count = 8;
   RatingDistribution distribution = 9;
+  // Total ratings matching the active filters (from/to, only_with_images, only_with_comments)
+  int64 total_matching = 10;
+  // True if additional ratings exist beyond offset + len(rating)
+  bool has_more = 11;
   // True if enough distinct devices reported this dish sold out today
   bool sold_out = 12;
   // Number of distinct devices that reported this dish sold out today
@@ -407,7 +459,7 @@ message GetDishRatingsReply {
 message SingleRatingReply {
   // number in the range 1-5
   int32 points = 1;
-  // Optional JPEG image in Base64
+  // Optional JPEG image in Base64 (omitted when omit_inline_images is true)
   bytes image = 2;
   // Optional comment (max 256 chars)
   string comment = 3;
@@ -415,11 +467,16 @@ message SingleRatingReply {
   google.protobuf.Timestamp visited = 5;
   // Unique identifier of the rating
   int64 rating_id = 6;
-  // Field 7 is reserved for image_url.
+  // URL to fetch the rating photo over HTTP with caching; empty if no photo attached
+  string image_url = 7;
   // True if the rating was submitted by the calling device (x-device-id)
   bool is_own_rating = 8;
   // Present if the rating was edited after creation
   google.protobuf.Timestamp updated_at = 9;
+  // Number of helpful votes on this rating
+  int64 helpful_count = 10;
+  // True if the calling device has voted this rating helpful
+  bool user_voted = 11;
 }
 
 message CreateCanteenRatingReply {
@@ -489,6 +546,41 @@ message ReportDishRatingRequest {
 message ReportDishRatingReply {
   // True if the rating has been hidden after reaching the report threshold
   bool hidden = 1;
+}
+
+message VoteDishRatingRequest {
+  int64 rating_id = 1;
+  // True to cast a helpful vote, false to remove a previously cast vote.
+  bool helpful = 2;
+}
+
+message VoteDishRatingReply {
+  int64 helpful_count = 1;
+  bool user_voted = 2;
+}
+
+message ListDishPhotosRequest {
+  string canteen_id = 1;
+  string dish = 2;
+  // Optional page size (default 12, max 50)
+  int32 limit = 3;
+  // Optional pagination offset (0-based)
+  int32 offset = 4;
+}
+
+message DishPhoto {
+  int64 rating_id = 1;
+  string image_url = 2;
+  int32 points = 3;
+  string comment = 4;
+  int64 helpful_count = 5;
+  google.protobuf.Timestamp visited = 6;
+}
+
+message ListDishPhotosReply {
+  repeated DishPhoto photos = 1;
+  int64 total = 2;
+  bool has_more = 3;
 }
 
 message ListAvailableDishTagsRequest {}
@@ -582,6 +674,7 @@ message DishRatingSummary {
   repeated RatingTagResult rating_tags = 8;
   repeated RatingTagResult name_tags = 9;
   int64 latest_image_rating_id = 10;
+  string latest_image_url = 11;
   bool sold_out = 12;
   int32 sold_out_report_count = 13;
   // eat-api dietary/allergen labels (e.g. "VEGAN", "VEGETARIAN")
@@ -620,6 +713,7 @@ message TopRatedDish {
   double bayesian_score = 4;
   int64 rating_count = 5;
   int64 latest_image_rating_id = 6;
+  string latest_image_url = 7;
   bool sold_out = 8;
   repeated string labels = 9;
   int32 price_student_cents = 10;
@@ -661,11 +755,19 @@ message GetUpdateNoteReply {
   string version_name = 2;
 }
 
+enum Cinema {
+  CINEMA_UNSPECIFIED = 0;
+  TU_FILM = 1;
+  CAMPUSKINO_HEILBRONN = 2;
+}
+
 message ListMoviesRequest {
   // the last Id you have requested. Use -1 to get all movies
   int32 last_id = 1;
   // the oldest time you want to be included in the response
   google.protobuf.Timestamp oldest_date_at = 2;
+  // optional cinema filter (CINEMA_UNSPECIFIED returns movies from all cinemas)
+  Cinema cinema = 3;
 }
 
 message ListMoviesReply {
@@ -683,6 +785,8 @@ message Movie {
   string title = 6;
   // Where the movie is shown
   string location = 18;
+  // Which student cinema screens this movie
+  Cinema cinema = 19;
   // release year of the movie if available, empty otherwise
   string release_year = 7;
   // runtime of the movie if available, empty otherwise

@@ -95,6 +95,7 @@ func main() {
 
 	httpMux.Handle("/", http.RedirectHandler("/swagger/", http.StatusTemporaryRedirect))
 	httpMux.Handle("/files/", http.StripPrefix("/files/", utils.PublicFileServer("/Storage")))
+	httpMux.Handle("/rating-images/", http.StripPrefix("/rating-images/", campusService.RatingImageHandler()))
 	httpMux.Handle("/swagger/", http.FileServer(http.FS(swagfs)))
 
 	// Main GRPC Server
@@ -125,7 +126,7 @@ func main() {
 	if err := pb.RegisterCampusHandlerFromEndpoint(context.Background(), grpcGatewayMux, httpPort, opts); err != nil {
 		log.WithError(err).Fatal("could not RegisterCampusHandlerFromEndpoint")
 	}
-	httpMux.Handle("/v1/", http.StripPrefix("/v1", grpcGatewayMux))
+	httpMux.Handle("/v1/", utils.PublicReadCORS(http.StripPrefix("/v1", grpcGatewayMux)))
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

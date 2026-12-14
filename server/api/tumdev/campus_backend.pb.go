@@ -73,6 +73,107 @@ func (DeviceType) EnumDescriptor() ([]byte, []int) {
 	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{0}
 }
 
+type RatingSortOrder int32
+
+const (
+	RatingSortOrder_RATING_SORT_NEWEST  RatingSortOrder = 0
+	RatingSortOrder_RATING_SORT_HIGHEST RatingSortOrder = 1
+	RatingSortOrder_RATING_SORT_LOWEST  RatingSortOrder = 2
+	RatingSortOrder_RATING_SORT_HELPFUL RatingSortOrder = 3
+)
+
+// Enum value maps for RatingSortOrder.
+var (
+	RatingSortOrder_name = map[int32]string{
+		0: "RATING_SORT_NEWEST",
+		1: "RATING_SORT_HIGHEST",
+		2: "RATING_SORT_LOWEST",
+		3: "RATING_SORT_HELPFUL",
+	}
+	RatingSortOrder_value = map[string]int32{
+		"RATING_SORT_NEWEST":  0,
+		"RATING_SORT_HIGHEST": 1,
+		"RATING_SORT_LOWEST":  2,
+		"RATING_SORT_HELPFUL": 3,
+	}
+)
+
+func (x RatingSortOrder) Enum() *RatingSortOrder {
+	p := new(RatingSortOrder)
+	*p = x
+	return p
+}
+
+func (x RatingSortOrder) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RatingSortOrder) Descriptor() protoreflect.EnumDescriptor {
+	return file_tumdev_campus_backend_proto_enumTypes[1].Descriptor()
+}
+
+func (RatingSortOrder) Type() protoreflect.EnumType {
+	return &file_tumdev_campus_backend_proto_enumTypes[1]
+}
+
+func (x RatingSortOrder) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RatingSortOrder.Descriptor instead.
+func (RatingSortOrder) EnumDescriptor() ([]byte, []int) {
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{1}
+}
+
+type Cinema int32
+
+const (
+	Cinema_CINEMA_UNSPECIFIED   Cinema = 0
+	Cinema_TU_FILM              Cinema = 1
+	Cinema_CAMPUSKINO_HEILBRONN Cinema = 2
+)
+
+// Enum value maps for Cinema.
+var (
+	Cinema_name = map[int32]string{
+		0: "CINEMA_UNSPECIFIED",
+		1: "TU_FILM",
+		2: "CAMPUSKINO_HEILBRONN",
+	}
+	Cinema_value = map[string]int32{
+		"CINEMA_UNSPECIFIED":   0,
+		"TU_FILM":              1,
+		"CAMPUSKINO_HEILBRONN": 2,
+	}
+)
+
+func (x Cinema) Enum() *Cinema {
+	p := new(Cinema)
+	*p = x
+	return p
+}
+
+func (x Cinema) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Cinema) Descriptor() protoreflect.EnumDescriptor {
+	return file_tumdev_campus_backend_proto_enumTypes[2].Descriptor()
+}
+
+func (Cinema) Type() protoreflect.EnumType {
+	return &file_tumdev_campus_backend_proto_enumTypes[2]
+}
+
+func (x Cinema) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use Cinema.Descriptor instead.
+func (Cinema) EnumDescriptor() ([]byte, []int) {
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{2}
+}
+
 type Language int32
 
 const (
@@ -103,11 +204,11 @@ func (x Language) String() string {
 }
 
 func (Language) Descriptor() protoreflect.EnumDescriptor {
-	return file_tumdev_campus_backend_proto_enumTypes[1].Descriptor()
+	return file_tumdev_campus_backend_proto_enumTypes[3].Descriptor()
 }
 
 func (Language) Type() protoreflect.EnumType {
-	return &file_tumdev_campus_backend_proto_enumTypes[1]
+	return &file_tumdev_campus_backend_proto_enumTypes[3]
 }
 
 func (x Language) Number() protoreflect.EnumNumber {
@@ -116,7 +217,7 @@ func (x Language) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Language.Descriptor instead.
 func (Language) EnumDescriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{1}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{3}
 }
 
 type CreateFeedbackRequest_Recipient int32
@@ -151,11 +252,11 @@ func (x CreateFeedbackRequest_Recipient) String() string {
 }
 
 func (CreateFeedbackRequest_Recipient) Descriptor() protoreflect.EnumDescriptor {
-	return file_tumdev_campus_backend_proto_enumTypes[2].Descriptor()
+	return file_tumdev_campus_backend_proto_enumTypes[4].Descriptor()
 }
 
 func (CreateFeedbackRequest_Recipient) Type() protoreflect.EnumType {
-	return &file_tumdev_campus_backend_proto_enumTypes[2]
+	return &file_tumdev_campus_backend_proto_enumTypes[4]
 }
 
 func (x CreateFeedbackRequest_Recipient) Number() protoreflect.EnumNumber {
@@ -164,7 +265,7 @@ func (x CreateFeedbackRequest_Recipient) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CreateFeedbackRequest_Recipient.Descriptor instead.
 func (CreateFeedbackRequest_Recipient) EnumDescriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{61, 0}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{66, 0}
 }
 
 type CreateDeviceRequest struct {
@@ -1187,9 +1288,19 @@ type ListCanteenRatingsRequest struct {
 	// Optional Parameter to define an interval for the ratings (Upper bound)
 	To *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=to,proto3" json:"to,omitempty"`
 	// Optional Parameter defines how many ratings are queried. If all ratings should be queried, enter "-1"
-	Limit         int32 `protobuf:"varint,4,opt,name=limit,proto3" json:"limit,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Limit int32 `protobuf:"varint,4,opt,name=limit,proto3" json:"limit,omitempty"`
+	// Optional pagination offset (0-based)
+	Offset int32 `protobuf:"varint,5,opt,name=offset,proto3" json:"offset,omitempty"`
+	// Optional sort order for returned ratings (default: newest first)
+	SortBy RatingSortOrder `protobuf:"varint,6,opt,name=sort_by,json=sortBy,proto3,enum=api.RatingSortOrder" json:"sort_by,omitempty"`
+	// Optional filter: return only ratings with an attached photo
+	OnlyWithImages bool `protobuf:"varint,7,opt,name=only_with_images,json=onlyWithImages,proto3" json:"only_with_images,omitempty"`
+	// Optional filter: return only ratings with a non-empty comment
+	OnlyWithComments bool `protobuf:"varint,8,opt,name=only_with_comments,json=onlyWithComments,proto3" json:"only_with_comments,omitempty"`
+	// Optional: omit raw JPEG bytes from SingleRatingReply.image (use image_url instead)
+	OmitInlineImages bool `protobuf:"varint,9,opt,name=omit_inline_images,json=omitInlineImages,proto3" json:"omit_inline_images,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ListCanteenRatingsRequest) Reset() {
@@ -1248,6 +1359,41 @@ func (x *ListCanteenRatingsRequest) GetLimit() int32 {
 		return x.Limit
 	}
 	return 0
+}
+
+func (x *ListCanteenRatingsRequest) GetOffset() int32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *ListCanteenRatingsRequest) GetSortBy() RatingSortOrder {
+	if x != nil {
+		return x.SortBy
+	}
+	return RatingSortOrder_RATING_SORT_NEWEST
+}
+
+func (x *ListCanteenRatingsRequest) GetOnlyWithImages() bool {
+	if x != nil {
+		return x.OnlyWithImages
+	}
+	return false
+}
+
+func (x *ListCanteenRatingsRequest) GetOnlyWithComments() bool {
+	if x != nil {
+		return x.OnlyWithComments
+	}
+	return false
+}
+
+func (x *ListCanteenRatingsRequest) GetOmitInlineImages() bool {
+	if x != nil {
+		return x.OmitInlineImages
+	}
+	return false
 }
 
 type RatingDistribution struct {
@@ -1327,15 +1473,19 @@ func (x *RatingDistribution) GetStars_5() int64 {
 }
 
 type ListCanteenRatingsReply struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Rating        []*SingleRatingReply   `protobuf:"bytes,1,rep,name=rating,proto3" json:"rating,omitempty"`
-	Avg           float64                `protobuf:"fixed64,2,opt,name=avg,proto3" json:"avg,omitempty"`
-	Std           float64                `protobuf:"fixed64,3,opt,name=std,proto3" json:"std,omitempty"`
-	Min           int32                  `protobuf:"varint,4,opt,name=min,proto3" json:"min,omitempty"`
-	Max           int32                  `protobuf:"varint,5,opt,name=max,proto3" json:"max,omitempty"`
-	RatingTags    []*RatingTagResult     `protobuf:"bytes,6,rep,name=rating_tags,json=ratingTags,proto3" json:"rating_tags,omitempty"`
-	RatingCount   int64                  `protobuf:"varint,7,opt,name=rating_count,json=ratingCount,proto3" json:"rating_count,omitempty"`
-	Distribution  *RatingDistribution    `protobuf:"bytes,8,opt,name=distribution,proto3" json:"distribution,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Rating       []*SingleRatingReply   `protobuf:"bytes,1,rep,name=rating,proto3" json:"rating,omitempty"`
+	Avg          float64                `protobuf:"fixed64,2,opt,name=avg,proto3" json:"avg,omitempty"`
+	Std          float64                `protobuf:"fixed64,3,opt,name=std,proto3" json:"std,omitempty"`
+	Min          int32                  `protobuf:"varint,4,opt,name=min,proto3" json:"min,omitempty"`
+	Max          int32                  `protobuf:"varint,5,opt,name=max,proto3" json:"max,omitempty"`
+	RatingTags   []*RatingTagResult     `protobuf:"bytes,6,rep,name=rating_tags,json=ratingTags,proto3" json:"rating_tags,omitempty"`
+	RatingCount  int64                  `protobuf:"varint,7,opt,name=rating_count,json=ratingCount,proto3" json:"rating_count,omitempty"`
+	Distribution *RatingDistribution    `protobuf:"bytes,8,opt,name=distribution,proto3" json:"distribution,omitempty"`
+	// Total ratings matching the active filters (from/to, only_with_images, only_with_comments)
+	TotalMatching int64 `protobuf:"varint,9,opt,name=total_matching,json=totalMatching,proto3" json:"total_matching,omitempty"`
+	// True if additional ratings exist beyond offset + len(rating)
+	HasMore       bool `protobuf:"varint,10,opt,name=has_more,json=hasMore,proto3" json:"has_more,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1426,6 +1576,20 @@ func (x *ListCanteenRatingsReply) GetDistribution() *RatingDistribution {
 	return nil
 }
 
+func (x *ListCanteenRatingsReply) GetTotalMatching() int64 {
+	if x != nil {
+		return x.TotalMatching
+	}
+	return 0
+}
+
+func (x *ListCanteenRatingsReply) GetHasMore() bool {
+	if x != nil {
+		return x.HasMore
+	}
+	return false
+}
+
 type GetDishRatingsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Mandatory Name of the canteen (EAT-API naming scheme "MENSA_GARCHING")
@@ -1439,6 +1603,16 @@ type GetDishRatingsRequest struct {
 	To *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=to,proto3" json:"to,omitempty"`
 	// Optional Parameter defines how many ratings are queried. If all ratings should be queried, enter "-1"
 	Limit int32 `protobuf:"varint,5,opt,name=limit,proto3" json:"limit,omitempty"`
+	// Optional pagination offset (0-based)
+	Offset int32 `protobuf:"varint,6,opt,name=offset,proto3" json:"offset,omitempty"`
+	// Optional sort order for returned ratings (default: newest first)
+	SortBy RatingSortOrder `protobuf:"varint,7,opt,name=sort_by,json=sortBy,proto3,enum=api.RatingSortOrder" json:"sort_by,omitempty"`
+	// Optional filter: return only ratings with an attached photo
+	OnlyWithImages bool `protobuf:"varint,8,opt,name=only_with_images,json=onlyWithImages,proto3" json:"only_with_images,omitempty"`
+	// Optional filter: return only ratings with a non-empty comment
+	OnlyWithComments bool `protobuf:"varint,9,opt,name=only_with_comments,json=onlyWithComments,proto3" json:"only_with_comments,omitempty"`
+	// Optional: omit raw JPEG bytes from SingleRatingReply.image (use image_url instead)
+	OmitInlineImages bool `protobuf:"varint,10,opt,name=omit_inline_images,json=omitInlineImages,proto3" json:"omit_inline_images,omitempty"`
 	// Optional: when true, returns rating_count=0 with name_tags fallback instead of NotFound if a dish has no direct ratings yet.
 	IncludeUnratedFallback bool `protobuf:"varint,11,opt,name=include_unrated_fallback,json=includeUnratedFallback,proto3" json:"include_unrated_fallback,omitempty"`
 	unknownFields          protoimpl.UnknownFields
@@ -1510,6 +1684,41 @@ func (x *GetDishRatingsRequest) GetLimit() int32 {
 	return 0
 }
 
+func (x *GetDishRatingsRequest) GetOffset() int32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *GetDishRatingsRequest) GetSortBy() RatingSortOrder {
+	if x != nil {
+		return x.SortBy
+	}
+	return RatingSortOrder_RATING_SORT_NEWEST
+}
+
+func (x *GetDishRatingsRequest) GetOnlyWithImages() bool {
+	if x != nil {
+		return x.OnlyWithImages
+	}
+	return false
+}
+
+func (x *GetDishRatingsRequest) GetOnlyWithComments() bool {
+	if x != nil {
+		return x.OnlyWithComments
+	}
+	return false
+}
+
+func (x *GetDishRatingsRequest) GetOmitInlineImages() bool {
+	if x != nil {
+		return x.OmitInlineImages
+	}
+	return false
+}
+
 func (x *GetDishRatingsRequest) GetIncludeUnratedFallback() bool {
 	if x != nil {
 		return x.IncludeUnratedFallback
@@ -1533,6 +1742,10 @@ type GetDishRatingsReply struct {
 	NameTags     []*RatingTagResult  `protobuf:"bytes,7,rep,name=name_tags,json=nameTags,proto3" json:"name_tags,omitempty"`
 	RatingCount  int64               `protobuf:"varint,8,opt,name=rating_count,json=ratingCount,proto3" json:"rating_count,omitempty"`
 	Distribution *RatingDistribution `protobuf:"bytes,9,opt,name=distribution,proto3" json:"distribution,omitempty"`
+	// Total ratings matching the active filters (from/to, only_with_images, only_with_comments)
+	TotalMatching int64 `protobuf:"varint,10,opt,name=total_matching,json=totalMatching,proto3" json:"total_matching,omitempty"`
+	// True if additional ratings exist beyond offset + len(rating)
+	HasMore bool `protobuf:"varint,11,opt,name=has_more,json=hasMore,proto3" json:"has_more,omitempty"`
 	// True if enough distinct devices reported this dish sold out today
 	SoldOut bool `protobuf:"varint,12,opt,name=sold_out,json=soldOut,proto3" json:"sold_out,omitempty"`
 	// Number of distinct devices that reported this dish sold out today
@@ -1634,6 +1847,20 @@ func (x *GetDishRatingsReply) GetDistribution() *RatingDistribution {
 	return nil
 }
 
+func (x *GetDishRatingsReply) GetTotalMatching() int64 {
+	if x != nil {
+		return x.TotalMatching
+	}
+	return 0
+}
+
+func (x *GetDishRatingsReply) GetHasMore() bool {
+	if x != nil {
+		return x.HasMore
+	}
+	return false
+}
+
 func (x *GetDishRatingsReply) GetSoldOut() bool {
 	if x != nil {
 		return x.SoldOut
@@ -1652,7 +1879,7 @@ type SingleRatingReply struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// number in the range 1-5
 	Points int32 `protobuf:"varint,1,opt,name=points,proto3" json:"points,omitempty"`
-	// Optional JPEG image in Base64
+	// Optional JPEG image in Base64 (omitted when omit_inline_images is true)
 	Image []byte `protobuf:"bytes,2,opt,name=image,proto3" json:"image,omitempty"`
 	// Optional comment (max 256 chars)
 	Comment    string                 `protobuf:"bytes,3,opt,name=comment,proto3" json:"comment,omitempty"`
@@ -1660,11 +1887,16 @@ type SingleRatingReply struct {
 	Visited    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=visited,proto3" json:"visited,omitempty"`
 	// Unique identifier of the rating
 	RatingId int64 `protobuf:"varint,6,opt,name=rating_id,json=ratingId,proto3" json:"rating_id,omitempty"`
-	// Field 7 is reserved for image_url.
+	// URL to fetch the rating photo over HTTP with caching; empty if no photo attached
+	ImageUrl string `protobuf:"bytes,7,opt,name=image_url,json=imageUrl,proto3" json:"image_url,omitempty"`
 	// True if the rating was submitted by the calling device (x-device-id)
 	IsOwnRating bool `protobuf:"varint,8,opt,name=is_own_rating,json=isOwnRating,proto3" json:"is_own_rating,omitempty"`
 	// Present if the rating was edited after creation
-	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// Number of helpful votes on this rating
+	HelpfulCount int64 `protobuf:"varint,10,opt,name=helpful_count,json=helpfulCount,proto3" json:"helpful_count,omitempty"`
+	// True if the calling device has voted this rating helpful
+	UserVoted     bool `protobuf:"varint,11,opt,name=user_voted,json=userVoted,proto3" json:"user_voted,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1741,6 +1973,13 @@ func (x *SingleRatingReply) GetRatingId() int64 {
 	return 0
 }
 
+func (x *SingleRatingReply) GetImageUrl() string {
+	if x != nil {
+		return x.ImageUrl
+	}
+	return ""
+}
+
 func (x *SingleRatingReply) GetIsOwnRating() bool {
 	if x != nil {
 		return x.IsOwnRating
@@ -1753,6 +1992,20 @@ func (x *SingleRatingReply) GetUpdatedAt() *timestamppb.Timestamp {
 		return x.UpdatedAt
 	}
 	return nil
+}
+
+func (x *SingleRatingReply) GetHelpfulCount() int64 {
+	if x != nil {
+		return x.HelpfulCount
+	}
+	return 0
+}
+
+func (x *SingleRatingReply) GetUserVoted() bool {
+	if x != nil {
+		return x.UserVoted
+	}
+	return false
 }
 
 type CreateCanteenRatingReply struct {
@@ -2324,6 +2577,325 @@ func (x *ReportDishRatingReply) GetHidden() bool {
 	return false
 }
 
+type VoteDishRatingRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	RatingId int64                  `protobuf:"varint,1,opt,name=rating_id,json=ratingId,proto3" json:"rating_id,omitempty"`
+	// True to cast a helpful vote, false to remove a previously cast vote.
+	Helpful       bool `protobuf:"varint,2,opt,name=helpful,proto3" json:"helpful,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VoteDishRatingRequest) Reset() {
+	*x = VoteDishRatingRequest{}
+	mi := &file_tumdev_campus_backend_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VoteDishRatingRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VoteDishRatingRequest) ProtoMessage() {}
+
+func (x *VoteDishRatingRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tumdev_campus_backend_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VoteDishRatingRequest.ProtoReflect.Descriptor instead.
+func (*VoteDishRatingRequest) Descriptor() ([]byte, []int) {
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *VoteDishRatingRequest) GetRatingId() int64 {
+	if x != nil {
+		return x.RatingId
+	}
+	return 0
+}
+
+func (x *VoteDishRatingRequest) GetHelpful() bool {
+	if x != nil {
+		return x.Helpful
+	}
+	return false
+}
+
+type VoteDishRatingReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	HelpfulCount  int64                  `protobuf:"varint,1,opt,name=helpful_count,json=helpfulCount,proto3" json:"helpful_count,omitempty"`
+	UserVoted     bool                   `protobuf:"varint,2,opt,name=user_voted,json=userVoted,proto3" json:"user_voted,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VoteDishRatingReply) Reset() {
+	*x = VoteDishRatingReply{}
+	mi := &file_tumdev_campus_backend_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VoteDishRatingReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VoteDishRatingReply) ProtoMessage() {}
+
+func (x *VoteDishRatingReply) ProtoReflect() protoreflect.Message {
+	mi := &file_tumdev_campus_backend_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VoteDishRatingReply.ProtoReflect.Descriptor instead.
+func (*VoteDishRatingReply) Descriptor() ([]byte, []int) {
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *VoteDishRatingReply) GetHelpfulCount() int64 {
+	if x != nil {
+		return x.HelpfulCount
+	}
+	return 0
+}
+
+func (x *VoteDishRatingReply) GetUserVoted() bool {
+	if x != nil {
+		return x.UserVoted
+	}
+	return false
+}
+
+type ListDishPhotosRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	CanteenId string                 `protobuf:"bytes,1,opt,name=canteen_id,json=canteenId,proto3" json:"canteen_id,omitempty"`
+	Dish      string                 `protobuf:"bytes,2,opt,name=dish,proto3" json:"dish,omitempty"`
+	// Optional page size (default 12, max 50)
+	Limit int32 `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
+	// Optional pagination offset (0-based)
+	Offset        int32 `protobuf:"varint,4,opt,name=offset,proto3" json:"offset,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListDishPhotosRequest) Reset() {
+	*x = ListDishPhotosRequest{}
+	mi := &file_tumdev_campus_backend_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDishPhotosRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDishPhotosRequest) ProtoMessage() {}
+
+func (x *ListDishPhotosRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tumdev_campus_backend_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDishPhotosRequest.ProtoReflect.Descriptor instead.
+func (*ListDishPhotosRequest) Descriptor() ([]byte, []int) {
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *ListDishPhotosRequest) GetCanteenId() string {
+	if x != nil {
+		return x.CanteenId
+	}
+	return ""
+}
+
+func (x *ListDishPhotosRequest) GetDish() string {
+	if x != nil {
+		return x.Dish
+	}
+	return ""
+}
+
+func (x *ListDishPhotosRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *ListDishPhotosRequest) GetOffset() int32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+type DishPhoto struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RatingId      int64                  `protobuf:"varint,1,opt,name=rating_id,json=ratingId,proto3" json:"rating_id,omitempty"`
+	ImageUrl      string                 `protobuf:"bytes,2,opt,name=image_url,json=imageUrl,proto3" json:"image_url,omitempty"`
+	Points        int32                  `protobuf:"varint,3,opt,name=points,proto3" json:"points,omitempty"`
+	Comment       string                 `protobuf:"bytes,4,opt,name=comment,proto3" json:"comment,omitempty"`
+	HelpfulCount  int64                  `protobuf:"varint,5,opt,name=helpful_count,json=helpfulCount,proto3" json:"helpful_count,omitempty"`
+	Visited       *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=visited,proto3" json:"visited,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DishPhoto) Reset() {
+	*x = DishPhoto{}
+	mi := &file_tumdev_campus_backend_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DishPhoto) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DishPhoto) ProtoMessage() {}
+
+func (x *DishPhoto) ProtoReflect() protoreflect.Message {
+	mi := &file_tumdev_campus_backend_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DishPhoto.ProtoReflect.Descriptor instead.
+func (*DishPhoto) Descriptor() ([]byte, []int) {
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *DishPhoto) GetRatingId() int64 {
+	if x != nil {
+		return x.RatingId
+	}
+	return 0
+}
+
+func (x *DishPhoto) GetImageUrl() string {
+	if x != nil {
+		return x.ImageUrl
+	}
+	return ""
+}
+
+func (x *DishPhoto) GetPoints() int32 {
+	if x != nil {
+		return x.Points
+	}
+	return 0
+}
+
+func (x *DishPhoto) GetComment() string {
+	if x != nil {
+		return x.Comment
+	}
+	return ""
+}
+
+func (x *DishPhoto) GetHelpfulCount() int64 {
+	if x != nil {
+		return x.HelpfulCount
+	}
+	return 0
+}
+
+func (x *DishPhoto) GetVisited() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Visited
+	}
+	return nil
+}
+
+type ListDishPhotosReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Photos        []*DishPhoto           `protobuf:"bytes,1,rep,name=photos,proto3" json:"photos,omitempty"`
+	Total         int64                  `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
+	HasMore       bool                   `protobuf:"varint,3,opt,name=has_more,json=hasMore,proto3" json:"has_more,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListDishPhotosReply) Reset() {
+	*x = ListDishPhotosReply{}
+	mi := &file_tumdev_campus_backend_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDishPhotosReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDishPhotosReply) ProtoMessage() {}
+
+func (x *ListDishPhotosReply) ProtoReflect() protoreflect.Message {
+	mi := &file_tumdev_campus_backend_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDishPhotosReply.ProtoReflect.Descriptor instead.
+func (*ListDishPhotosReply) Descriptor() ([]byte, []int) {
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *ListDishPhotosReply) GetPhotos() []*DishPhoto {
+	if x != nil {
+		return x.Photos
+	}
+	return nil
+}
+
+func (x *ListDishPhotosReply) GetTotal() int64 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+func (x *ListDishPhotosReply) GetHasMore() bool {
+	if x != nil {
+		return x.HasMore
+	}
+	return false
+}
+
 type ListAvailableDishTagsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -2332,7 +2904,7 @@ type ListAvailableDishTagsRequest struct {
 
 func (x *ListAvailableDishTagsRequest) Reset() {
 	*x = ListAvailableDishTagsRequest{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[32]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2344,7 +2916,7 @@ func (x *ListAvailableDishTagsRequest) String() string {
 func (*ListAvailableDishTagsRequest) ProtoMessage() {}
 
 func (x *ListAvailableDishTagsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[32]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2357,7 +2929,7 @@ func (x *ListAvailableDishTagsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAvailableDishTagsRequest.ProtoReflect.Descriptor instead.
 func (*ListAvailableDishTagsRequest) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{32}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{37}
 }
 
 type ListAvailableDishTagsReply struct {
@@ -2369,7 +2941,7 @@ type ListAvailableDishTagsReply struct {
 
 func (x *ListAvailableDishTagsReply) Reset() {
 	*x = ListAvailableDishTagsReply{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[33]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2381,7 +2953,7 @@ func (x *ListAvailableDishTagsReply) String() string {
 func (*ListAvailableDishTagsReply) ProtoMessage() {}
 
 func (x *ListAvailableDishTagsReply) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[33]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2394,7 +2966,7 @@ func (x *ListAvailableDishTagsReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAvailableDishTagsReply.ProtoReflect.Descriptor instead.
 func (*ListAvailableDishTagsReply) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{33}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ListAvailableDishTagsReply) GetRatingTags() []*TagsOverview {
@@ -2412,7 +2984,7 @@ type ListNameTagsRequest struct {
 
 func (x *ListNameTagsRequest) Reset() {
 	*x = ListNameTagsRequest{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[34]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2424,7 +2996,7 @@ func (x *ListNameTagsRequest) String() string {
 func (*ListNameTagsRequest) ProtoMessage() {}
 
 func (x *ListNameTagsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[34]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2437,7 +3009,7 @@ func (x *ListNameTagsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNameTagsRequest.ProtoReflect.Descriptor instead.
 func (*ListNameTagsRequest) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{34}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{39}
 }
 
 type ListNameTagsReply struct {
@@ -2449,7 +3021,7 @@ type ListNameTagsReply struct {
 
 func (x *ListNameTagsReply) Reset() {
 	*x = ListNameTagsReply{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[35]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2461,7 +3033,7 @@ func (x *ListNameTagsReply) String() string {
 func (*ListNameTagsReply) ProtoMessage() {}
 
 func (x *ListNameTagsReply) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[35]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2474,7 +3046,7 @@ func (x *ListNameTagsReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNameTagsReply.ProtoReflect.Descriptor instead.
 func (*ListNameTagsReply) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{35}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ListNameTagsReply) GetRatingTags() []*TagsOverview {
@@ -2492,7 +3064,7 @@ type ListAvailableCanteenTagsRequest struct {
 
 func (x *ListAvailableCanteenTagsRequest) Reset() {
 	*x = ListAvailableCanteenTagsRequest{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[36]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2504,7 +3076,7 @@ func (x *ListAvailableCanteenTagsRequest) String() string {
 func (*ListAvailableCanteenTagsRequest) ProtoMessage() {}
 
 func (x *ListAvailableCanteenTagsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[36]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2517,7 +3089,7 @@ func (x *ListAvailableCanteenTagsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAvailableCanteenTagsRequest.ProtoReflect.Descriptor instead.
 func (*ListAvailableCanteenTagsRequest) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{36}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{41}
 }
 
 type ListAvailableCanteenTagsReply struct {
@@ -2529,7 +3101,7 @@ type ListAvailableCanteenTagsReply struct {
 
 func (x *ListAvailableCanteenTagsReply) Reset() {
 	*x = ListAvailableCanteenTagsReply{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[37]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2541,7 +3113,7 @@ func (x *ListAvailableCanteenTagsReply) String() string {
 func (*ListAvailableCanteenTagsReply) ProtoMessage() {}
 
 func (x *ListAvailableCanteenTagsReply) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[37]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2554,7 +3126,7 @@ func (x *ListAvailableCanteenTagsReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAvailableCanteenTagsReply.ProtoReflect.Descriptor instead.
 func (*ListAvailableCanteenTagsReply) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{37}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ListAvailableCanteenTagsReply) GetRatingTags() []*TagsOverview {
@@ -2575,7 +3147,7 @@ type TagsOverview struct {
 
 func (x *TagsOverview) Reset() {
 	*x = TagsOverview{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[38]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2587,7 +3159,7 @@ func (x *TagsOverview) String() string {
 func (*TagsOverview) ProtoMessage() {}
 
 func (x *TagsOverview) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[38]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2600,7 +3172,7 @@ func (x *TagsOverview) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TagsOverview.ProtoReflect.Descriptor instead.
 func (*TagsOverview) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{38}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *TagsOverview) GetTagId() int32 {
@@ -2634,7 +3206,7 @@ type RatingTag struct {
 
 func (x *RatingTag) Reset() {
 	*x = RatingTag{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[39]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2646,7 +3218,7 @@ func (x *RatingTag) String() string {
 func (*RatingTag) ProtoMessage() {}
 
 func (x *RatingTag) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[39]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2659,7 +3231,7 @@ func (x *RatingTag) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RatingTag.ProtoReflect.Descriptor instead.
 func (*RatingTag) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{39}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *RatingTag) GetTagId() int64 {
@@ -2686,7 +3258,7 @@ type RatingTagNewRequest struct {
 
 func (x *RatingTagNewRequest) Reset() {
 	*x = RatingTagNewRequest{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[40]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2698,7 +3270,7 @@ func (x *RatingTagNewRequest) String() string {
 func (*RatingTagNewRequest) ProtoMessage() {}
 
 func (x *RatingTagNewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[40]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2711,7 +3283,7 @@ func (x *RatingTagNewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RatingTagNewRequest.ProtoReflect.Descriptor instead.
 func (*RatingTagNewRequest) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{40}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *RatingTagNewRequest) GetTagId() int32 {
@@ -2741,7 +3313,7 @@ type RatingTagResult struct {
 
 func (x *RatingTagResult) Reset() {
 	*x = RatingTagResult{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[41]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2753,7 +3325,7 @@ func (x *RatingTagResult) String() string {
 func (*RatingTagResult) ProtoMessage() {}
 
 func (x *RatingTagResult) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[41]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2766,7 +3338,7 @@ func (x *RatingTagResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RatingTagResult.ProtoReflect.Descriptor instead.
 func (*RatingTagResult) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{41}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *RatingTagResult) GetTagId() int32 {
@@ -2812,7 +3384,7 @@ type ListCanteensRequest struct {
 
 func (x *ListCanteensRequest) Reset() {
 	*x = ListCanteensRequest{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[42]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2824,7 +3396,7 @@ func (x *ListCanteensRequest) String() string {
 func (*ListCanteensRequest) ProtoMessage() {}
 
 func (x *ListCanteensRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[42]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2837,7 +3409,7 @@ func (x *ListCanteensRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCanteensRequest.ProtoReflect.Descriptor instead.
 func (*ListCanteensRequest) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{42}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{47}
 }
 
 type ListCanteensReply struct {
@@ -2849,7 +3421,7 @@ type ListCanteensReply struct {
 
 func (x *ListCanteensReply) Reset() {
 	*x = ListCanteensReply{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[43]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2861,7 +3433,7 @@ func (x *ListCanteensReply) String() string {
 func (*ListCanteensReply) ProtoMessage() {}
 
 func (x *ListCanteensReply) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[43]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2874,7 +3446,7 @@ func (x *ListCanteensReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCanteensReply.ProtoReflect.Descriptor instead.
 func (*ListCanteensReply) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{43}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *ListCanteensReply) GetCanteen() []*Canteen {
@@ -2896,7 +3468,7 @@ type Canteen struct {
 
 func (x *Canteen) Reset() {
 	*x = Canteen{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[44]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2908,7 +3480,7 @@ func (x *Canteen) String() string {
 func (*Canteen) ProtoMessage() {}
 
 func (x *Canteen) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[44]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2921,7 +3493,7 @@ func (x *Canteen) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Canteen.ProtoReflect.Descriptor instead.
 func (*Canteen) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{44}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *Canteen) GetId() string {
@@ -2968,7 +3540,7 @@ type ListDishesRequest struct {
 
 func (x *ListDishesRequest) Reset() {
 	*x = ListDishesRequest{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[45]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2980,7 +3552,7 @@ func (x *ListDishesRequest) String() string {
 func (*ListDishesRequest) ProtoMessage() {}
 
 func (x *ListDishesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[45]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2993,7 +3565,7 @@ func (x *ListDishesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDishesRequest.ProtoReflect.Descriptor instead.
 func (*ListDishesRequest) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{45}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *ListDishesRequest) GetCanteenId() string {
@@ -3033,7 +3605,7 @@ type ListDishesReply struct {
 
 func (x *ListDishesReply) Reset() {
 	*x = ListDishesReply{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[46]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3045,7 +3617,7 @@ func (x *ListDishesReply) String() string {
 func (*ListDishesReply) ProtoMessage() {}
 
 func (x *ListDishesReply) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[46]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3058,7 +3630,7 @@ func (x *ListDishesReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDishesReply.ProtoReflect.Descriptor instead.
 func (*ListDishesReply) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{46}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *ListDishesReply) GetDish() []string {
@@ -3087,7 +3659,7 @@ type ListDishRatingSummariesRequest struct {
 
 func (x *ListDishRatingSummariesRequest) Reset() {
 	*x = ListDishRatingSummariesRequest{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[47]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3099,7 +3671,7 @@ func (x *ListDishRatingSummariesRequest) String() string {
 func (*ListDishRatingSummariesRequest) ProtoMessage() {}
 
 func (x *ListDishRatingSummariesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[47]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3112,7 +3684,7 @@ func (x *ListDishRatingSummariesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDishRatingSummariesRequest.ProtoReflect.Descriptor instead.
 func (*ListDishRatingSummariesRequest) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{47}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *ListDishRatingSummariesRequest) GetCanteenId() string {
@@ -3176,6 +3748,7 @@ type DishRatingSummary struct {
 	RatingTags          []*RatingTagResult     `protobuf:"bytes,8,rep,name=rating_tags,json=ratingTags,proto3" json:"rating_tags,omitempty"`
 	NameTags            []*RatingTagResult     `protobuf:"bytes,9,rep,name=name_tags,json=nameTags,proto3" json:"name_tags,omitempty"`
 	LatestImageRatingId int64                  `protobuf:"varint,10,opt,name=latest_image_rating_id,json=latestImageRatingId,proto3" json:"latest_image_rating_id,omitempty"`
+	LatestImageUrl      string                 `protobuf:"bytes,11,opt,name=latest_image_url,json=latestImageUrl,proto3" json:"latest_image_url,omitempty"`
 	SoldOut             bool                   `protobuf:"varint,12,opt,name=sold_out,json=soldOut,proto3" json:"sold_out,omitempty"`
 	SoldOutReportCount  int32                  `protobuf:"varint,13,opt,name=sold_out_report_count,json=soldOutReportCount,proto3" json:"sold_out_report_count,omitempty"`
 	// eat-api dietary/allergen labels (e.g. "VEGAN", "VEGETARIAN")
@@ -3188,7 +3761,7 @@ type DishRatingSummary struct {
 
 func (x *DishRatingSummary) Reset() {
 	*x = DishRatingSummary{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[48]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3200,7 +3773,7 @@ func (x *DishRatingSummary) String() string {
 func (*DishRatingSummary) ProtoMessage() {}
 
 func (x *DishRatingSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[48]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3213,7 +3786,7 @@ func (x *DishRatingSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DishRatingSummary.ProtoReflect.Descriptor instead.
 func (*DishRatingSummary) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{48}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *DishRatingSummary) GetDish() string {
@@ -3286,6 +3859,13 @@ func (x *DishRatingSummary) GetLatestImageRatingId() int64 {
 	return 0
 }
 
+func (x *DishRatingSummary) GetLatestImageUrl() string {
+	if x != nil {
+		return x.LatestImageUrl
+	}
+	return ""
+}
+
 func (x *DishRatingSummary) GetSoldOut() bool {
 	if x != nil {
 		return x.SoldOut
@@ -3323,7 +3903,7 @@ type ListDishRatingSummariesReply struct {
 
 func (x *ListDishRatingSummariesReply) Reset() {
 	*x = ListDishRatingSummariesReply{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[49]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3335,7 +3915,7 @@ func (x *ListDishRatingSummariesReply) String() string {
 func (*ListDishRatingSummariesReply) ProtoMessage() {}
 
 func (x *ListDishRatingSummariesReply) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[49]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3348,7 +3928,7 @@ func (x *ListDishRatingSummariesReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDishRatingSummariesReply.ProtoReflect.Descriptor instead.
 func (*ListDishRatingSummariesReply) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{49}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *ListDishRatingSummariesReply) GetSummaries() []*DishRatingSummary {
@@ -3382,7 +3962,7 @@ type ListTopRatedDishesRequest struct {
 
 func (x *ListTopRatedDishesRequest) Reset() {
 	*x = ListTopRatedDishesRequest{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[50]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3394,7 +3974,7 @@ func (x *ListTopRatedDishesRequest) String() string {
 func (*ListTopRatedDishesRequest) ProtoMessage() {}
 
 func (x *ListTopRatedDishesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[50]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3407,7 +3987,7 @@ func (x *ListTopRatedDishesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTopRatedDishesRequest.ProtoReflect.Descriptor instead.
 func (*ListTopRatedDishesRequest) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{50}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *ListTopRatedDishesRequest) GetYear() int32 {
@@ -3474,6 +4054,7 @@ type TopRatedDish struct {
 	BayesianScore       float64                `protobuf:"fixed64,4,opt,name=bayesian_score,json=bayesianScore,proto3" json:"bayesian_score,omitempty"`
 	RatingCount         int64                  `protobuf:"varint,5,opt,name=rating_count,json=ratingCount,proto3" json:"rating_count,omitempty"`
 	LatestImageRatingId int64                  `protobuf:"varint,6,opt,name=latest_image_rating_id,json=latestImageRatingId,proto3" json:"latest_image_rating_id,omitempty"`
+	LatestImageUrl      string                 `protobuf:"bytes,7,opt,name=latest_image_url,json=latestImageUrl,proto3" json:"latest_image_url,omitempty"`
 	SoldOut             bool                   `protobuf:"varint,8,opt,name=sold_out,json=soldOut,proto3" json:"sold_out,omitempty"`
 	Labels              []string               `protobuf:"bytes,9,rep,name=labels,proto3" json:"labels,omitempty"`
 	PriceStudentCents   int32                  `protobuf:"varint,10,opt,name=price_student_cents,json=priceStudentCents,proto3" json:"price_student_cents,omitempty"`
@@ -3483,7 +4064,7 @@ type TopRatedDish struct {
 
 func (x *TopRatedDish) Reset() {
 	*x = TopRatedDish{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[51]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3495,7 +4076,7 @@ func (x *TopRatedDish) String() string {
 func (*TopRatedDish) ProtoMessage() {}
 
 func (x *TopRatedDish) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[51]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3508,7 +4089,7 @@ func (x *TopRatedDish) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TopRatedDish.ProtoReflect.Descriptor instead.
 func (*TopRatedDish) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{51}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *TopRatedDish) GetCanteenId() string {
@@ -3553,6 +4134,13 @@ func (x *TopRatedDish) GetLatestImageRatingId() int64 {
 	return 0
 }
 
+func (x *TopRatedDish) GetLatestImageUrl() string {
+	if x != nil {
+		return x.LatestImageUrl
+	}
+	return ""
+}
+
 func (x *TopRatedDish) GetSoldOut() bool {
 	if x != nil {
 		return x.SoldOut
@@ -3583,7 +4171,7 @@ type ListTopRatedDishesReply struct {
 
 func (x *ListTopRatedDishesReply) Reset() {
 	*x = ListTopRatedDishesReply{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[52]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3595,7 +4183,7 @@ func (x *ListTopRatedDishesReply) String() string {
 func (*ListTopRatedDishesReply) ProtoMessage() {}
 
 func (x *ListTopRatedDishesReply) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[52]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3608,7 +4196,7 @@ func (x *ListTopRatedDishesReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTopRatedDishesReply.ProtoReflect.Descriptor instead.
 func (*ListTopRatedDishesReply) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{52}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *ListTopRatedDishesReply) GetDishes() []*TopRatedDish {
@@ -3628,7 +4216,7 @@ type ReportDishSoldOutRequest struct {
 
 func (x *ReportDishSoldOutRequest) Reset() {
 	*x = ReportDishSoldOutRequest{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[53]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3640,7 +4228,7 @@ func (x *ReportDishSoldOutRequest) String() string {
 func (*ReportDishSoldOutRequest) ProtoMessage() {}
 
 func (x *ReportDishSoldOutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[53]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3653,7 +4241,7 @@ func (x *ReportDishSoldOutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportDishSoldOutRequest.ProtoReflect.Descriptor instead.
 func (*ReportDishSoldOutRequest) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{53}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *ReportDishSoldOutRequest) GetCanteenId() string {
@@ -3681,7 +4269,7 @@ type ReportDishSoldOutReply struct {
 
 func (x *ReportDishSoldOutReply) Reset() {
 	*x = ReportDishSoldOutReply{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[54]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3693,7 +4281,7 @@ func (x *ReportDishSoldOutReply) String() string {
 func (*ReportDishSoldOutReply) ProtoMessage() {}
 
 func (x *ReportDishSoldOutReply) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[54]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3706,7 +4294,7 @@ func (x *ReportDishSoldOutReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportDishSoldOutReply.ProtoReflect.Descriptor instead.
 func (*ReportDishSoldOutReply) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{54}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *ReportDishSoldOutReply) GetReportCount() int32 {
@@ -3747,7 +4335,7 @@ type RoomInformationElement struct {
 
 func (x *RoomInformationElement) Reset() {
 	*x = RoomInformationElement{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[55]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3759,7 +4347,7 @@ func (x *RoomInformationElement) String() string {
 func (*RoomInformationElement) ProtoMessage() {}
 
 func (x *RoomInformationElement) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[55]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3772,7 +4360,7 @@ func (x *RoomInformationElement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoomInformationElement.ProtoReflect.Descriptor instead.
 func (*RoomInformationElement) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{55}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *RoomInformationElement) GetRoomId() int32 {
@@ -3847,7 +4435,7 @@ type GetUpdateNoteRequest struct {
 
 func (x *GetUpdateNoteRequest) Reset() {
 	*x = GetUpdateNoteRequest{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[56]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3859,7 +4447,7 @@ func (x *GetUpdateNoteRequest) String() string {
 func (*GetUpdateNoteRequest) ProtoMessage() {}
 
 func (x *GetUpdateNoteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[56]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3872,7 +4460,7 @@ func (x *GetUpdateNoteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUpdateNoteRequest.ProtoReflect.Descriptor instead.
 func (*GetUpdateNoteRequest) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{56}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *GetUpdateNoteRequest) GetVersion() int64 {
@@ -3892,7 +4480,7 @@ type GetUpdateNoteReply struct {
 
 func (x *GetUpdateNoteReply) Reset() {
 	*x = GetUpdateNoteReply{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[57]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3904,7 +4492,7 @@ func (x *GetUpdateNoteReply) String() string {
 func (*GetUpdateNoteReply) ProtoMessage() {}
 
 func (x *GetUpdateNoteReply) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[57]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3917,7 +4505,7 @@ func (x *GetUpdateNoteReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUpdateNoteReply.ProtoReflect.Descriptor instead.
 func (*GetUpdateNoteReply) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{57}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *GetUpdateNoteReply) GetMessage() string {
@@ -3939,14 +4527,16 @@ type ListMoviesRequest struct {
 	// the last Id you have requested. Use -1 to get all movies
 	LastId int32 `protobuf:"varint,1,opt,name=last_id,json=lastId,proto3" json:"last_id,omitempty"`
 	// the oldest time you want to be included in the response
-	OldestDateAt  *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=oldest_date_at,json=oldestDateAt,proto3" json:"oldest_date_at,omitempty"`
+	OldestDateAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=oldest_date_at,json=oldestDateAt,proto3" json:"oldest_date_at,omitempty"`
+	// optional cinema filter (CINEMA_UNSPECIFIED returns movies from all cinemas)
+	Cinema        Cinema `protobuf:"varint,3,opt,name=cinema,proto3,enum=api.Cinema" json:"cinema,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListMoviesRequest) Reset() {
 	*x = ListMoviesRequest{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[58]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3958,7 +4548,7 @@ func (x *ListMoviesRequest) String() string {
 func (*ListMoviesRequest) ProtoMessage() {}
 
 func (x *ListMoviesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[58]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3971,7 +4561,7 @@ func (x *ListMoviesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMoviesRequest.ProtoReflect.Descriptor instead.
 func (*ListMoviesRequest) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{58}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *ListMoviesRequest) GetLastId() int32 {
@@ -3988,6 +4578,13 @@ func (x *ListMoviesRequest) GetOldestDateAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *ListMoviesRequest) GetCinema() Cinema {
+	if x != nil {
+		return x.Cinema
+	}
+	return Cinema_CINEMA_UNSPECIFIED
+}
+
 type ListMoviesReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Movies        []*Movie               `protobuf:"bytes,1,rep,name=movies,proto3" json:"movies,omitempty"`
@@ -3997,7 +4594,7 @@ type ListMoviesReply struct {
 
 func (x *ListMoviesReply) Reset() {
 	*x = ListMoviesReply{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[59]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4009,7 +4606,7 @@ func (x *ListMoviesReply) String() string {
 func (*ListMoviesReply) ProtoMessage() {}
 
 func (x *ListMoviesReply) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[59]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4022,7 +4619,7 @@ func (x *ListMoviesReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMoviesReply.ProtoReflect.Descriptor instead.
 func (*ListMoviesReply) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{59}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *ListMoviesReply) GetMovies() []*Movie {
@@ -4044,6 +4641,8 @@ type Movie struct {
 	Title string `protobuf:"bytes,6,opt,name=title,proto3" json:"title,omitempty"`
 	// Where the movie is shown
 	Location string `protobuf:"bytes,18,opt,name=location,proto3" json:"location,omitempty"`
+	// Which student cinema screens this movie
+	Cinema Cinema `protobuf:"varint,19,opt,name=cinema,proto3,enum=api.Cinema" json:"cinema,omitempty"`
 	// release year of the movie if available, empty otherwise
 	ReleaseYear string `protobuf:"bytes,7,opt,name=release_year,json=releaseYear,proto3" json:"release_year,omitempty"`
 	// runtime of the movie if available, empty otherwise
@@ -4072,7 +4671,7 @@ type Movie struct {
 
 func (x *Movie) Reset() {
 	*x = Movie{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[60]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4084,7 +4683,7 @@ func (x *Movie) String() string {
 func (*Movie) ProtoMessage() {}
 
 func (x *Movie) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[60]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4097,7 +4696,7 @@ func (x *Movie) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Movie.ProtoReflect.Descriptor instead.
 func (*Movie) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{60}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *Movie) GetMovieId() int64 {
@@ -4133,6 +4732,13 @@ func (x *Movie) GetLocation() string {
 		return x.Location
 	}
 	return ""
+}
+
+func (x *Movie) GetCinema() Cinema {
+	if x != nil {
+		return x.Cinema
+	}
+	return Cinema_CINEMA_UNSPECIFIED
 }
 
 func (x *Movie) GetReleaseYear() string {
@@ -4238,7 +4844,7 @@ type CreateFeedbackRequest struct {
 
 func (x *CreateFeedbackRequest) Reset() {
 	*x = CreateFeedbackRequest{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[61]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4250,7 +4856,7 @@ func (x *CreateFeedbackRequest) String() string {
 func (*CreateFeedbackRequest) ProtoMessage() {}
 
 func (x *CreateFeedbackRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[61]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4263,7 +4869,7 @@ func (x *CreateFeedbackRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateFeedbackRequest.ProtoReflect.Descriptor instead.
 func (*CreateFeedbackRequest) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{61}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *CreateFeedbackRequest) GetRecipient() CreateFeedbackRequest_Recipient {
@@ -4332,7 +4938,7 @@ type Coordinate struct {
 
 func (x *Coordinate) Reset() {
 	*x = Coordinate{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[62]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4344,7 +4950,7 @@ func (x *Coordinate) String() string {
 func (*Coordinate) ProtoMessage() {}
 
 func (x *Coordinate) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[62]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4357,7 +4963,7 @@ func (x *Coordinate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Coordinate.ProtoReflect.Descriptor instead.
 func (*Coordinate) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{62}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *Coordinate) GetLatitude() float64 {
@@ -4382,7 +4988,7 @@ type CreateFeedbackReply struct {
 
 func (x *CreateFeedbackReply) Reset() {
 	*x = CreateFeedbackReply{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[63]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4394,7 +5000,7 @@ func (x *CreateFeedbackReply) String() string {
 func (*CreateFeedbackReply) ProtoMessage() {}
 
 func (x *CreateFeedbackReply) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[63]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4407,7 +5013,7 @@ func (x *CreateFeedbackReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateFeedbackReply.ProtoReflect.Descriptor instead.
 func (*CreateFeedbackReply) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{63}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{68}
 }
 
 type CreateFeedbackImageReply struct {
@@ -4419,7 +5025,7 @@ type CreateFeedbackImageReply struct {
 
 func (x *CreateFeedbackImageReply) Reset() {
 	*x = CreateFeedbackImageReply{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[64]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4431,7 +5037,7 @@ func (x *CreateFeedbackImageReply) String() string {
 func (*CreateFeedbackImageReply) ProtoMessage() {}
 
 func (x *CreateFeedbackImageReply) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[64]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4444,7 +5050,7 @@ func (x *CreateFeedbackImageReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateFeedbackImageReply.ProtoReflect.Descriptor instead.
 func (*CreateFeedbackImageReply) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{64}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *CreateFeedbackImageReply) GetStatus() string {
@@ -4464,7 +5070,7 @@ type CreateFeedbackImageRequest struct {
 
 func (x *CreateFeedbackImageRequest) Reset() {
 	*x = CreateFeedbackImageRequest{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[65]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4476,7 +5082,7 @@ func (x *CreateFeedbackImageRequest) String() string {
 func (*CreateFeedbackImageRequest) ProtoMessage() {}
 
 func (x *CreateFeedbackImageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[65]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4489,7 +5095,7 @@ func (x *CreateFeedbackImageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateFeedbackImageRequest.ProtoReflect.Descriptor instead.
 func (*CreateFeedbackImageRequest) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{65}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *CreateFeedbackImageRequest) GetId() int32 {
@@ -4515,7 +5121,7 @@ type GetMemberRequest struct {
 
 func (x *GetMemberRequest) Reset() {
 	*x = GetMemberRequest{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[66]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4527,7 +5133,7 @@ func (x *GetMemberRequest) String() string {
 func (*GetMemberRequest) ProtoMessage() {}
 
 func (x *GetMemberRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[66]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4540,7 +5146,7 @@ func (x *GetMemberRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMemberRequest.ProtoReflect.Descriptor instead.
 func (*GetMemberRequest) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{66}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *GetMemberRequest) GetLrzId() string {
@@ -4561,7 +5167,7 @@ type GetMemberReply struct {
 
 func (x *GetMemberReply) Reset() {
 	*x = GetMemberReply{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[67]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4573,7 +5179,7 @@ func (x *GetMemberReply) String() string {
 func (*GetMemberReply) ProtoMessage() {}
 
 func (x *GetMemberReply) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[67]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4586,7 +5192,7 @@ func (x *GetMemberReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMemberReply.ProtoReflect.Descriptor instead.
 func (*GetMemberReply) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{67}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *GetMemberReply) GetLrzId() string {
@@ -4623,7 +5229,7 @@ type GetUploadStatusReply struct {
 
 func (x *GetUploadStatusReply) Reset() {
 	*x = GetUploadStatusReply{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[68]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4635,7 +5241,7 @@ func (x *GetUploadStatusReply) String() string {
 func (*GetUploadStatusReply) ProtoMessage() {}
 
 func (x *GetUploadStatusReply) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[68]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4648,7 +5254,7 @@ func (x *GetUploadStatusReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUploadStatusReply.ProtoReflect.Descriptor instead.
 func (*GetUploadStatusReply) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{68}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *GetUploadStatusReply) GetFcmToken() string {
@@ -4696,7 +5302,7 @@ type GetCanteenHeadCountRequest struct {
 
 func (x *GetCanteenHeadCountRequest) Reset() {
 	*x = GetCanteenHeadCountRequest{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[69]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4708,7 +5314,7 @@ func (x *GetCanteenHeadCountRequest) String() string {
 func (*GetCanteenHeadCountRequest) ProtoMessage() {}
 
 func (x *GetCanteenHeadCountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[69]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4721,7 +5327,7 @@ func (x *GetCanteenHeadCountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCanteenHeadCountRequest.ProtoReflect.Descriptor instead.
 func (*GetCanteenHeadCountRequest) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{69}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *GetCanteenHeadCountRequest) GetCanteenId() string {
@@ -4747,7 +5353,7 @@ type GetCanteenHeadCountReply struct {
 
 func (x *GetCanteenHeadCountReply) Reset() {
 	*x = GetCanteenHeadCountReply{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[70]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4759,7 +5365,7 @@ func (x *GetCanteenHeadCountReply) String() string {
 func (*GetCanteenHeadCountReply) ProtoMessage() {}
 
 func (x *GetCanteenHeadCountReply) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[70]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4772,7 +5378,7 @@ func (x *GetCanteenHeadCountReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCanteenHeadCountReply.ProtoReflect.Descriptor instead.
 func (*GetCanteenHeadCountReply) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{70}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *GetCanteenHeadCountReply) GetCount() uint32 {
@@ -4815,7 +5421,7 @@ type GetCanteenBusynessRequest struct {
 
 func (x *GetCanteenBusynessRequest) Reset() {
 	*x = GetCanteenBusynessRequest{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[71]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4827,7 +5433,7 @@ func (x *GetCanteenBusynessRequest) String() string {
 func (*GetCanteenBusynessRequest) ProtoMessage() {}
 
 func (x *GetCanteenBusynessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[71]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4840,7 +5446,7 @@ func (x *GetCanteenBusynessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCanteenBusynessRequest.ProtoReflect.Descriptor instead.
 func (*GetCanteenBusynessRequest) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{71}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *GetCanteenBusynessRequest) GetCanteenId() string {
@@ -4875,7 +5481,7 @@ type BusynessSlot struct {
 
 func (x *BusynessSlot) Reset() {
 	*x = BusynessSlot{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[72]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4887,7 +5493,7 @@ func (x *BusynessSlot) String() string {
 func (*BusynessSlot) ProtoMessage() {}
 
 func (x *BusynessSlot) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[72]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4900,7 +5506,7 @@ func (x *BusynessSlot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BusynessSlot.ProtoReflect.Descriptor instead.
 func (*BusynessSlot) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{72}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *BusynessSlot) GetHour() int32 {
@@ -4958,7 +5564,7 @@ type GetCanteenBusynessReply struct {
 
 func (x *GetCanteenBusynessReply) Reset() {
 	*x = GetCanteenBusynessReply{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[73]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4970,7 +5576,7 @@ func (x *GetCanteenBusynessReply) String() string {
 func (*GetCanteenBusynessReply) ProtoMessage() {}
 
 func (x *GetCanteenBusynessReply) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[73]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4983,7 +5589,7 @@ func (x *GetCanteenBusynessReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCanteenBusynessReply.ProtoReflect.Descriptor instead.
 func (*GetCanteenBusynessReply) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{73}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *GetCanteenBusynessReply) GetCurrent() *GetCanteenHeadCountReply {
@@ -5039,7 +5645,7 @@ type ListStudentClubRequest struct {
 
 func (x *ListStudentClubRequest) Reset() {
 	*x = ListStudentClubRequest{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[74]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5051,7 +5657,7 @@ func (x *ListStudentClubRequest) String() string {
 func (*ListStudentClubRequest) ProtoMessage() {}
 
 func (x *ListStudentClubRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[74]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5064,7 +5670,7 @@ func (x *ListStudentClubRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStudentClubRequest.ProtoReflect.Descriptor instead.
 func (*ListStudentClubRequest) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{74}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *ListStudentClubRequest) GetLanguage() Language {
@@ -5083,7 +5689,7 @@ type ListStudentClubReply struct {
 
 func (x *ListStudentClubReply) Reset() {
 	*x = ListStudentClubReply{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[75]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5095,7 +5701,7 @@ func (x *ListStudentClubReply) String() string {
 func (*ListStudentClubReply) ProtoMessage() {}
 
 func (x *ListStudentClubReply) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[75]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5108,7 +5714,7 @@ func (x *ListStudentClubReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStudentClubReply.ProtoReflect.Descriptor instead.
 func (*ListStudentClubReply) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{75}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *ListStudentClubReply) GetCollections() []*StudentClubCollection {
@@ -5134,7 +5740,7 @@ type StudentClub struct {
 
 func (x *StudentClub) Reset() {
 	*x = StudentClub{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[76]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5146,7 +5752,7 @@ func (x *StudentClub) String() string {
 func (*StudentClub) ProtoMessage() {}
 
 func (x *StudentClub) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[76]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5159,7 +5765,7 @@ func (x *StudentClub) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StudentClub.ProtoReflect.Descriptor instead.
 func (*StudentClub) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{76}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *StudentClub) GetName() string {
@@ -5204,7 +5810,7 @@ type StudentClubCollection struct {
 
 func (x *StudentClubCollection) Reset() {
 	*x = StudentClubCollection{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[77]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5216,7 +5822,7 @@ func (x *StudentClubCollection) String() string {
 func (*StudentClubCollection) ProtoMessage() {}
 
 func (x *StudentClubCollection) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[77]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5229,7 +5835,7 @@ func (x *StudentClubCollection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StudentClubCollection.ProtoReflect.Descriptor instead.
 func (*StudentClubCollection) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{77}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *StudentClubCollection) GetTitle() string {
@@ -5271,7 +5877,7 @@ type ListStudentGroupRequest struct {
 
 func (x *ListStudentGroupRequest) Reset() {
 	*x = ListStudentGroupRequest{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[78]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5283,7 +5889,7 @@ func (x *ListStudentGroupRequest) String() string {
 func (*ListStudentGroupRequest) ProtoMessage() {}
 
 func (x *ListStudentGroupRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[78]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5296,7 +5902,7 @@ func (x *ListStudentGroupRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStudentGroupRequest.ProtoReflect.Descriptor instead.
 func (*ListStudentGroupRequest) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{78}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *ListStudentGroupRequest) GetLanguage() Language {
@@ -5316,7 +5922,7 @@ type ListStudentGroupReply struct {
 
 func (x *ListStudentGroupReply) Reset() {
 	*x = ListStudentGroupReply{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[79]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5328,7 +5934,7 @@ func (x *ListStudentGroupReply) String() string {
 func (*ListStudentGroupReply) ProtoMessage() {}
 
 func (x *ListStudentGroupReply) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[79]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5341,7 +5947,7 @@ func (x *ListStudentGroupReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStudentGroupReply.ProtoReflect.Descriptor instead.
 func (*ListStudentGroupReply) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{79}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *ListStudentGroupReply) GetStudentClubs() []*StudentClubCollection {
@@ -5374,7 +5980,7 @@ type StudentCouncil struct {
 
 func (x *StudentCouncil) Reset() {
 	*x = StudentCouncil{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[80]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5386,7 +5992,7 @@ func (x *StudentCouncil) String() string {
 func (*StudentCouncil) ProtoMessage() {}
 
 func (x *StudentCouncil) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[80]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5399,7 +6005,7 @@ func (x *StudentCouncil) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StudentCouncil.ProtoReflect.Descriptor instead.
 func (*StudentCouncil) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{80}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *StudentCouncil) GetName() string {
@@ -5445,7 +6051,7 @@ type StudentCouncilCollection struct {
 
 func (x *StudentCouncilCollection) Reset() {
 	*x = StudentCouncilCollection{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[81]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5457,7 +6063,7 @@ func (x *StudentCouncilCollection) String() string {
 func (*StudentCouncilCollection) ProtoMessage() {}
 
 func (x *StudentCouncilCollection) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[81]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5470,7 +6076,7 @@ func (x *StudentCouncilCollection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StudentCouncilCollection.ProtoReflect.Descriptor instead.
 func (*StudentCouncilCollection) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{81}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *StudentCouncilCollection) GetTitle() string {
@@ -5511,7 +6117,7 @@ type ListLibrariesRequest struct {
 
 func (x *ListLibrariesRequest) Reset() {
 	*x = ListLibrariesRequest{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[82]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5523,7 +6129,7 @@ func (x *ListLibrariesRequest) String() string {
 func (*ListLibrariesRequest) ProtoMessage() {}
 
 func (x *ListLibrariesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[82]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5536,7 +6142,7 @@ func (x *ListLibrariesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListLibrariesRequest.ProtoReflect.Descriptor instead.
 func (*ListLibrariesRequest) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{82}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *ListLibrariesRequest) GetCampus() string {
@@ -5562,7 +6168,7 @@ type LibraryOccupancy struct {
 
 func (x *LibraryOccupancy) Reset() {
 	*x = LibraryOccupancy{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[83]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5574,7 +6180,7 @@ func (x *LibraryOccupancy) String() string {
 func (*LibraryOccupancy) ProtoMessage() {}
 
 func (x *LibraryOccupancy) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[83]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5587,7 +6193,7 @@ func (x *LibraryOccupancy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LibraryOccupancy.ProtoReflect.Descriptor instead.
 func (*LibraryOccupancy) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{83}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *LibraryOccupancy) GetLibraryId() string {
@@ -5648,7 +6254,7 @@ type ListLibrariesReply struct {
 
 func (x *ListLibrariesReply) Reset() {
 	*x = ListLibrariesReply{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[84]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5660,7 +6266,7 @@ func (x *ListLibrariesReply) String() string {
 func (*ListLibrariesReply) ProtoMessage() {}
 
 func (x *ListLibrariesReply) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[84]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5673,7 +6279,7 @@ func (x *ListLibrariesReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListLibrariesReply.ProtoReflect.Descriptor instead.
 func (*ListLibrariesReply) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{84}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *ListLibrariesReply) GetLibraries() []*LibraryOccupancy {
@@ -5694,7 +6300,7 @@ type GetLibraryBusynessRequest struct {
 
 func (x *GetLibraryBusynessRequest) Reset() {
 	*x = GetLibraryBusynessRequest{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[85]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5706,7 +6312,7 @@ func (x *GetLibraryBusynessRequest) String() string {
 func (*GetLibraryBusynessRequest) ProtoMessage() {}
 
 func (x *GetLibraryBusynessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[85]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5719,7 +6325,7 @@ func (x *GetLibraryBusynessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetLibraryBusynessRequest.ProtoReflect.Descriptor instead.
 func (*GetLibraryBusynessRequest) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{85}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *GetLibraryBusynessRequest) GetLibraryId() string {
@@ -5751,7 +6357,7 @@ type GetLibraryBusynessReply struct {
 
 func (x *GetLibraryBusynessReply) Reset() {
 	*x = GetLibraryBusynessReply{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[86]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5763,7 +6369,7 @@ func (x *GetLibraryBusynessReply) String() string {
 func (*GetLibraryBusynessReply) ProtoMessage() {}
 
 func (x *GetLibraryBusynessReply) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[86]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5776,7 +6382,7 @@ func (x *GetLibraryBusynessReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetLibraryBusynessReply.ProtoReflect.Descriptor instead.
 func (*GetLibraryBusynessReply) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{86}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *GetLibraryBusynessReply) GetCurrent() *LibraryOccupancy {
@@ -5902,19 +6508,24 @@ const file_tumdev_campus_backend_proto_rawDesc = "" +
 	"\x04link\x18\x02 \x01(\tR\x04link\x124\n" +
 	"\acreated\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\acreated\x12.\n" +
 	"\x04from\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x04from\x12*\n" +
-	"\x02to\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x02to\"\xac\x01\n" +
+	"\x02to\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x02to\"\xf9\x02\n" +
 	"\x19ListCanteenRatingsRequest\x12\x1d\n" +
 	"\n" +
 	"canteen_id\x18\x01 \x01(\tR\tcanteenId\x12.\n" +
 	"\x04from\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04from\x12*\n" +
 	"\x02to\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x02to\x12\x14\n" +
-	"\x05limit\x18\x04 \x01(\x05R\x05limit\"\x91\x01\n" +
+	"\x05limit\x18\x04 \x01(\x05R\x05limit\x12\x16\n" +
+	"\x06offset\x18\x05 \x01(\x05R\x06offset\x12-\n" +
+	"\asort_by\x18\x06 \x01(\x0e2\x14.api.RatingSortOrderR\x06sortBy\x12(\n" +
+	"\x10only_with_images\x18\a \x01(\bR\x0eonlyWithImages\x12,\n" +
+	"\x12only_with_comments\x18\b \x01(\bR\x10onlyWithComments\x12,\n" +
+	"\x12omit_inline_images\x18\t \x01(\bR\x10omitInlineImages\"\x91\x01\n" +
 	"\x12RatingDistribution\x12\x17\n" +
 	"\astars_1\x18\x01 \x01(\x03R\x06stars1\x12\x17\n" +
 	"\astars_2\x18\x02 \x01(\x03R\x06stars2\x12\x17\n" +
 	"\astars_3\x18\x03 \x01(\x03R\x06stars3\x12\x17\n" +
 	"\astars_4\x18\x04 \x01(\x03R\x06stars4\x12\x17\n" +
-	"\astars_5\x18\x05 \x01(\x03R\x06stars5\"\xa8\x02\n" +
+	"\astars_5\x18\x05 \x01(\x03R\x06stars5\"\xea\x02\n" +
 	"\x17ListCanteenRatingsReply\x12.\n" +
 	"\x06rating\x18\x01 \x03(\v2\x16.api.SingleRatingReplyR\x06rating\x12\x10\n" +
 	"\x03avg\x18\x02 \x01(\x01R\x03avg\x12\x10\n" +
@@ -5924,15 +6535,24 @@ const file_tumdev_campus_backend_proto_rawDesc = "" +
 	"\vrating_tags\x18\x06 \x03(\v2\x14.api.RatingTagResultR\n" +
 	"ratingTags\x12!\n" +
 	"\frating_count\x18\a \x01(\x03R\vratingCount\x12;\n" +
-	"\fdistribution\x18\b \x01(\v2\x17.api.RatingDistributionR\fdistribution\"\xf6\x01\n" +
+	"\fdistribution\x18\b \x01(\v2\x17.api.RatingDistributionR\fdistribution\x12%\n" +
+	"\x0etotal_matching\x18\t \x01(\x03R\rtotalMatching\x12\x19\n" +
+	"\bhas_more\x18\n" +
+	" \x01(\bR\ahasMore\"\xc3\x03\n" +
 	"\x15GetDishRatingsRequest\x12\x1d\n" +
 	"\n" +
 	"canteen_id\x18\x01 \x01(\tR\tcanteenId\x12\x12\n" +
 	"\x04dish\x18\x02 \x01(\tR\x04dish\x12.\n" +
 	"\x04from\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x04from\x12*\n" +
 	"\x02to\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02to\x12\x14\n" +
-	"\x05limit\x18\x05 \x01(\x05R\x05limit\x128\n" +
-	"\x18include_unrated_fallback\x18\v \x01(\bR\x16includeUnratedFallback\"\xa5\x03\n" +
+	"\x05limit\x18\x05 \x01(\x05R\x05limit\x12\x16\n" +
+	"\x06offset\x18\x06 \x01(\x05R\x06offset\x12-\n" +
+	"\asort_by\x18\a \x01(\x0e2\x14.api.RatingSortOrderR\x06sortBy\x12(\n" +
+	"\x10only_with_images\x18\b \x01(\bR\x0eonlyWithImages\x12,\n" +
+	"\x12only_with_comments\x18\t \x01(\bR\x10onlyWithComments\x12,\n" +
+	"\x12omit_inline_images\x18\n" +
+	" \x01(\bR\x10omitInlineImages\x128\n" +
+	"\x18include_unrated_fallback\x18\v \x01(\bR\x16includeUnratedFallback\"\xe7\x03\n" +
 	"\x13GetDishRatingsReply\x12.\n" +
 	"\x06rating\x18\x01 \x03(\v2\x16.api.SingleRatingReplyR\x06rating\x12\x10\n" +
 	"\x03avg\x18\x02 \x01(\x01R\x03avg\x12\x10\n" +
@@ -5943,9 +6563,12 @@ const file_tumdev_campus_backend_proto_rawDesc = "" +
 	"ratingTags\x121\n" +
 	"\tname_tags\x18\a \x03(\v2\x14.api.RatingTagResultR\bnameTags\x12!\n" +
 	"\frating_count\x18\b \x01(\x03R\vratingCount\x12;\n" +
-	"\fdistribution\x18\t \x01(\v2\x17.api.RatingDistributionR\fdistribution\x12\x19\n" +
+	"\fdistribution\x18\t \x01(\v2\x17.api.RatingDistributionR\fdistribution\x12%\n" +
+	"\x0etotal_matching\x18\n" +
+	" \x01(\x03R\rtotalMatching\x12\x19\n" +
+	"\bhas_more\x18\v \x01(\bR\ahasMore\x12\x19\n" +
 	"\bsold_out\x18\f \x01(\bR\asoldOut\x121\n" +
-	"\x15sold_out_report_count\x18\r \x01(\x05R\x12soldOutReportCount\"\xc8\x02\n" +
+	"\x15sold_out_report_count\x18\r \x01(\x05R\x12soldOutReportCount\"\xa9\x03\n" +
 	"\x11SingleRatingReply\x12\x16\n" +
 	"\x06points\x18\x01 \x01(\x05R\x06points\x12\x14\n" +
 	"\x05image\x18\x02 \x01(\fR\x05image\x12\x18\n" +
@@ -5953,10 +6576,15 @@ const file_tumdev_campus_backend_proto_rawDesc = "" +
 	"\vrating_tags\x18\x04 \x03(\v2\x18.api.RatingTagNewRequestR\n" +
 	"ratingTags\x124\n" +
 	"\avisited\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\avisited\x12\x1b\n" +
-	"\trating_id\x18\x06 \x01(\x03R\bratingId\x12\"\n" +
+	"\trating_id\x18\x06 \x01(\x03R\bratingId\x12\x1b\n" +
+	"\timage_url\x18\a \x01(\tR\bimageUrl\x12\"\n" +
 	"\ris_own_rating\x18\b \x01(\bR\visOwnRating\x129\n" +
 	"\n" +
-	"updated_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"7\n" +
+	"updated_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12#\n" +
+	"\rhelpful_count\x18\n" +
+	" \x01(\x03R\fhelpfulCount\x12\x1d\n" +
+	"\n" +
+	"user_voted\x18\v \x01(\bR\tuserVoted\"7\n" +
 	"\x18CreateCanteenRatingReply\x12\x1b\n" +
 	"\trating_id\x18\x01 \x01(\x03R\bratingId\"\xb4\x01\n" +
 	"\x1aCreateCanteenRatingRequest\x12\x16\n" +
@@ -5995,7 +6623,31 @@ const file_tumdev_campus_backend_proto_rawDesc = "" +
 	"\trating_id\x18\x01 \x01(\x03R\bratingId\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"/\n" +
 	"\x15ReportDishRatingReply\x12\x16\n" +
-	"\x06hidden\x18\x01 \x01(\bR\x06hidden\"\x1e\n" +
+	"\x06hidden\x18\x01 \x01(\bR\x06hidden\"N\n" +
+	"\x15VoteDishRatingRequest\x12\x1b\n" +
+	"\trating_id\x18\x01 \x01(\x03R\bratingId\x12\x18\n" +
+	"\ahelpful\x18\x02 \x01(\bR\ahelpful\"Y\n" +
+	"\x13VoteDishRatingReply\x12#\n" +
+	"\rhelpful_count\x18\x01 \x01(\x03R\fhelpfulCount\x12\x1d\n" +
+	"\n" +
+	"user_voted\x18\x02 \x01(\bR\tuserVoted\"x\n" +
+	"\x15ListDishPhotosRequest\x12\x1d\n" +
+	"\n" +
+	"canteen_id\x18\x01 \x01(\tR\tcanteenId\x12\x12\n" +
+	"\x04dish\x18\x02 \x01(\tR\x04dish\x12\x14\n" +
+	"\x05limit\x18\x03 \x01(\x05R\x05limit\x12\x16\n" +
+	"\x06offset\x18\x04 \x01(\x05R\x06offset\"\xd2\x01\n" +
+	"\tDishPhoto\x12\x1b\n" +
+	"\trating_id\x18\x01 \x01(\x03R\bratingId\x12\x1b\n" +
+	"\timage_url\x18\x02 \x01(\tR\bimageUrl\x12\x16\n" +
+	"\x06points\x18\x03 \x01(\x05R\x06points\x12\x18\n" +
+	"\acomment\x18\x04 \x01(\tR\acomment\x12#\n" +
+	"\rhelpful_count\x18\x05 \x01(\x03R\fhelpfulCount\x124\n" +
+	"\avisited\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\avisited\"n\n" +
+	"\x13ListDishPhotosReply\x12&\n" +
+	"\x06photos\x18\x01 \x03(\v2\x0e.api.DishPhotoR\x06photos\x12\x14\n" +
+	"\x05total\x18\x02 \x01(\x03R\x05total\x12\x19\n" +
+	"\bhas_more\x18\x03 \x01(\bR\ahasMore\"\x1e\n" +
 	"\x1cListAvailableDishTagsRequest\"P\n" +
 	"\x1aListAvailableDishTagsReply\x122\n" +
 	"\vrating_tags\x18\x01 \x03(\v2\x11.api.TagsOverviewR\n" +
@@ -6048,7 +6700,7 @@ const file_tumdev_campus_backend_proto_rawDesc = "" +
 	"\x03day\x18\x04 \x01(\x05R\x03day\x12\x16\n" +
 	"\x06dishes\x18\x05 \x03(\tR\x06dishes\x12.\n" +
 	"\x04from\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x04from\x12*\n" +
-	"\x02to\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x02to\"\x84\x04\n" +
+	"\x02to\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x02to\"\xae\x04\n" +
 	"\x11DishRatingSummary\x12\x12\n" +
 	"\x04dish\x18\x01 \x01(\tR\x04dish\x12\x10\n" +
 	"\x03avg\x18\x02 \x01(\x01R\x03avg\x12\x10\n" +
@@ -6061,7 +6713,8 @@ const file_tumdev_campus_backend_proto_rawDesc = "" +
 	"ratingTags\x121\n" +
 	"\tname_tags\x18\t \x03(\v2\x14.api.RatingTagResultR\bnameTags\x123\n" +
 	"\x16latest_image_rating_id\x18\n" +
-	" \x01(\x03R\x13latestImageRatingId\x12\x19\n" +
+	" \x01(\x03R\x13latestImageRatingId\x12(\n" +
+	"\x10latest_image_url\x18\v \x01(\tR\x0elatestImageUrl\x12\x19\n" +
 	"\bsold_out\x18\f \x01(\bR\asoldOut\x121\n" +
 	"\x15sold_out_report_count\x18\r \x01(\x05R\x12soldOutReportCount\x12\x16\n" +
 	"\x06labels\x18\x0e \x03(\tR\x06labels\x12.\n" +
@@ -6078,7 +6731,7 @@ const file_tumdev_campus_backend_proto_rawDesc = "" +
 	"\vmin_ratings\x18\x06 \x01(\x05R\n" +
 	"minRatings\x12'\n" +
 	"\x0frequired_labels\x18\a \x03(\tR\x0erequiredLabels\x125\n" +
-	"\x17max_price_student_cents\x18\b \x01(\x05R\x14maxPriceStudentCents\"\xb5\x02\n" +
+	"\x17max_price_student_cents\x18\b \x01(\x05R\x14maxPriceStudentCents\"\xdf\x02\n" +
 	"\fTopRatedDish\x12\x1d\n" +
 	"\n" +
 	"canteen_id\x18\x01 \x01(\tR\tcanteenId\x12\x12\n" +
@@ -6086,7 +6739,8 @@ const file_tumdev_campus_backend_proto_rawDesc = "" +
 	"\x03avg\x18\x03 \x01(\x01R\x03avg\x12%\n" +
 	"\x0ebayesian_score\x18\x04 \x01(\x01R\rbayesianScore\x12!\n" +
 	"\frating_count\x18\x05 \x01(\x03R\vratingCount\x123\n" +
-	"\x16latest_image_rating_id\x18\x06 \x01(\x03R\x13latestImageRatingId\x12\x19\n" +
+	"\x16latest_image_rating_id\x18\x06 \x01(\x03R\x13latestImageRatingId\x12(\n" +
+	"\x10latest_image_url\x18\a \x01(\tR\x0elatestImageUrl\x12\x19\n" +
 	"\bsold_out\x18\b \x01(\bR\asoldOut\x12\x16\n" +
 	"\x06labels\x18\t \x03(\tR\x06labels\x12.\n" +
 	"\x13price_student_cents\x18\n" +
@@ -6116,19 +6770,21 @@ const file_tumdev_campus_backend_proto_rawDesc = "" +
 	"\aversion\x18\x01 \x01(\x03R\aversion\"Q\n" +
 	"\x12GetUpdateNoteReply\x12\x18\n" +
 	"\amessage\x18\x01 \x01(\tR\amessage\x12!\n" +
-	"\fversion_name\x18\x02 \x01(\tR\vversionName\"n\n" +
+	"\fversion_name\x18\x02 \x01(\tR\vversionName\"\x93\x01\n" +
 	"\x11ListMoviesRequest\x12\x17\n" +
 	"\alast_id\x18\x01 \x01(\x05R\x06lastId\x12@\n" +
-	"\x0eoldest_date_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\foldestDateAt\"5\n" +
+	"\x0eoldest_date_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\foldestDateAt\x12#\n" +
+	"\x06cinema\x18\x03 \x01(\x0e2\v.api.CinemaR\x06cinema\"5\n" +
 	"\x0fListMoviesReply\x12\"\n" +
 	"\x06movies\x18\x01 \x03(\v2\n" +
-	".api.MovieR\x06movies\"\xa7\x04\n" +
+	".api.MovieR\x06movies\"\xcc\x04\n" +
 	"\x05Movie\x12\x19\n" +
 	"\bmovie_id\x18\x03 \x01(\x03R\amovieId\x12.\n" +
 	"\x04date\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x04date\x124\n" +
 	"\acreated\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\acreated\x12\x14\n" +
 	"\x05title\x18\x06 \x01(\tR\x05title\x12\x1a\n" +
-	"\blocation\x18\x12 \x01(\tR\blocation\x12!\n" +
+	"\blocation\x18\x12 \x01(\tR\blocation\x12#\n" +
+	"\x06cinema\x18\x13 \x01(\x0e2\v.api.CinemaR\x06cinema\x12!\n" +
 	"\frelease_year\x18\a \x01(\tR\vreleaseYear\x12\x18\n" +
 	"\aruntime\x18\b \x01(\tR\aruntime\x12\x14\n" +
 	"\x05genre\x18\t \x01(\tR\x05genre\x12\x1a\n" +
@@ -6283,11 +6939,20 @@ const file_tumdev_campus_backend_proto_rawDesc = "" +
 	"DeviceType\x12\a\n" +
 	"\x03IOS\x10\x00\x12\v\n" +
 	"\aANDROID\x10\x01\x12\v\n" +
-	"\aWINDOWS\x10\x02*#\n" +
+	"\aWINDOWS\x10\x02*s\n" +
+	"\x0fRatingSortOrder\x12\x16\n" +
+	"\x12RATING_SORT_NEWEST\x10\x00\x12\x17\n" +
+	"\x13RATING_SORT_HIGHEST\x10\x01\x12\x16\n" +
+	"\x12RATING_SORT_LOWEST\x10\x02\x12\x17\n" +
+	"\x13RATING_SORT_HELPFUL\x10\x03*G\n" +
+	"\x06Cinema\x12\x16\n" +
+	"\x12CINEMA_UNSPECIFIED\x10\x00\x12\v\n" +
+	"\aTU_FILM\x10\x01\x12\x18\n" +
+	"\x14CAMPUSKINO_HEILBRONN\x10\x02*#\n" +
 	"\bLanguage\x12\n" +
 	"\n" +
 	"\x06German\x10\x00\x12\v\n" +
-	"\aEnglish\x10\x012\xda\x1a\n" +
+	"\aEnglish\x10\x012\xad\x1c\n" +
 	"\x06Campus\x12d\n" +
 	"\x0eListNewsAlerts\x12\x1a.api.ListNewsAlertsRequest\x1a\x18.api.ListNewsAlertsReply\"\x1c\x82\xd3\xe4\x93\x02\x16b\x06alerts\x12\f/news/alerts\x12i\n" +
 	"\x0fListNewsSources\x12\x1b.api.ListNewsSourcesRequest\x1a\x19.api.ListNewsSourcesReply\"\x1e\x82\xd3\xe4\x93\x02\x18b\asources\x12\r/news/sources\x12I\n" +
@@ -6298,7 +6963,9 @@ const file_tumdev_campus_backend_proto_rawDesc = "" +
 	"\x10CreateDishRating\x12\x1c.api.CreateDishRatingRequest\x1a\x1a.api.CreateDishRatingReply\"\x1b\x82\xd3\xe4\x93\x02\x15:\x01*\"\x10/dish/rating/new\x12q\n" +
 	"\x10UpdateDishRating\x12\x1c.api.UpdateDishRatingRequest\x1a\x1a.api.UpdateDishRatingReply\"#\x82\xd3\xe4\x93\x02\x1d:\x01*\x1a\x18/dish/rating/{rating_id}\x12n\n" +
 	"\x10DeleteDishRating\x12\x1c.api.DeleteDishRatingRequest\x1a\x1a.api.DeleteDishRatingReply\" \x82\xd3\xe4\x93\x02\x1a*\x18/dish/rating/{rating_id}\x12x\n" +
-	"\x10ReportDishRating\x12\x1c.api.ReportDishRatingRequest\x1a\x1a.api.ReportDishRatingReply\"*\x82\xd3\xe4\x93\x02$:\x01*\"\x1f/dish/rating/{rating_id}/report\x12\x8c\x01\n" +
+	"\x10ReportDishRating\x12\x1c.api.ReportDishRatingRequest\x1a\x1a.api.ReportDishRatingReply\"*\x82\xd3\xe4\x93\x02$:\x01*\"\x1f/dish/rating/{rating_id}/report\x12p\n" +
+	"\x0eVoteDishRating\x12\x1a.api.VoteDishRatingRequest\x1a\x18.api.VoteDishRatingReply\"(\x82\xd3\xe4\x93\x02\":\x01*\"\x1d/dish/rating/{rating_id}/vote\x12_\n" +
+	"\x0eListDishPhotos\x12\x1a.api.ListDishPhotosRequest\x1a\x18.api.ListDishPhotosReply\"\x17\x82\xd3\xe4\x93\x02\x11:\x01*\"\f/dish/photos\x12\x8c\x01\n" +
 	"\x15ListAvailableDishTags\x12!.api.ListAvailableDishTagsRequest\x1a\x1f.api.ListAvailableDishTagsReply\"/\x82\xd3\xe4\x93\x02)b\vrating_tags\x12\x1a/dish/rating/allRatingTags\x12o\n" +
 	"\fListNameTags\x12\x18.api.ListNameTagsRequest\x1a\x16.api.ListNameTagsReply\"-\x82\xd3\xe4\x93\x02'b\vrating_tags\x12\x18/dish/rating/allDishTags\x12\x98\x01\n" +
 	"\x18ListAvailableCanteenTags\x12$.api.ListAvailableCanteenTagsRequest\x1a\".api.ListAvailableCanteenTagsReply\"2\x82\xd3\xe4\x93\x02,b\vrating_tags\x12\x1d/canteen/rating/allRatingTags\x12g\n" +
@@ -6338,232 +7005,249 @@ func file_tumdev_campus_backend_proto_rawDescGZIP() []byte {
 	return file_tumdev_campus_backend_proto_rawDescData
 }
 
-var file_tumdev_campus_backend_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_tumdev_campus_backend_proto_msgTypes = make([]protoimpl.MessageInfo, 87)
+var file_tumdev_campus_backend_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_tumdev_campus_backend_proto_msgTypes = make([]protoimpl.MessageInfo, 92)
 var file_tumdev_campus_backend_proto_goTypes = []any{
 	(DeviceType)(0),                         // 0: api.DeviceType
-	(Language)(0),                           // 1: api.Language
-	(CreateFeedbackRequest_Recipient)(0),    // 2: api.CreateFeedbackRequest.Recipient
-	(*CreateDeviceRequest)(nil),             // 3: api.CreateDeviceRequest
-	(*CreateDeviceReply)(nil),               // 4: api.CreateDeviceReply
-	(*DeleteDeviceRequest)(nil),             // 5: api.DeleteDeviceRequest
-	(*DeleteDeviceReply)(nil),               // 6: api.DeleteDeviceReply
-	(*GetPushPreferencesRequest)(nil),       // 7: api.GetPushPreferencesRequest
-	(*PushPreferences)(nil),                 // 8: api.PushPreferences
-	(*UpdatePushPreferencesRequest)(nil),    // 9: api.UpdatePushPreferencesRequest
-	(*News)(nil),                            // 10: api.News
-	(*ListNewsReply)(nil),                   // 11: api.ListNewsReply
-	(*ListNewsRequest)(nil),                 // 12: api.ListNewsRequest
-	(*ListNewsSourcesRequest)(nil),          // 13: api.ListNewsSourcesRequest
-	(*ListNewsSourcesReply)(nil),            // 14: api.ListNewsSourcesReply
-	(*NewsSource)(nil),                      // 15: api.NewsSource
-	(*ListNewsAlertsRequest)(nil),           // 16: api.ListNewsAlertsRequest
-	(*ListNewsAlertsReply)(nil),             // 17: api.ListNewsAlertsReply
-	(*NewsAlert)(nil),                       // 18: api.NewsAlert
-	(*ListCanteenRatingsRequest)(nil),       // 19: api.ListCanteenRatingsRequest
-	(*RatingDistribution)(nil),              // 20: api.RatingDistribution
-	(*ListCanteenRatingsReply)(nil),         // 21: api.ListCanteenRatingsReply
-	(*GetDishRatingsRequest)(nil),           // 22: api.GetDishRatingsRequest
-	(*GetDishRatingsReply)(nil),             // 23: api.GetDishRatingsReply
-	(*SingleRatingReply)(nil),               // 24: api.SingleRatingReply
-	(*CreateCanteenRatingReply)(nil),        // 25: api.CreateCanteenRatingReply
-	(*CreateCanteenRatingRequest)(nil),      // 26: api.CreateCanteenRatingRequest
-	(*CreateDishRatingReply)(nil),           // 27: api.CreateDishRatingReply
-	(*CreateDishRatingRequest)(nil),         // 28: api.CreateDishRatingRequest
-	(*UpdateDishRatingRequest)(nil),         // 29: api.UpdateDishRatingRequest
-	(*UpdateDishRatingReply)(nil),           // 30: api.UpdateDishRatingReply
-	(*DeleteDishRatingRequest)(nil),         // 31: api.DeleteDishRatingRequest
-	(*DeleteDishRatingReply)(nil),           // 32: api.DeleteDishRatingReply
-	(*ReportDishRatingRequest)(nil),         // 33: api.ReportDishRatingRequest
-	(*ReportDishRatingReply)(nil),           // 34: api.ReportDishRatingReply
-	(*ListAvailableDishTagsRequest)(nil),    // 35: api.ListAvailableDishTagsRequest
-	(*ListAvailableDishTagsReply)(nil),      // 36: api.ListAvailableDishTagsReply
-	(*ListNameTagsRequest)(nil),             // 37: api.ListNameTagsRequest
-	(*ListNameTagsReply)(nil),               // 38: api.ListNameTagsReply
-	(*ListAvailableCanteenTagsRequest)(nil), // 39: api.ListAvailableCanteenTagsRequest
-	(*ListAvailableCanteenTagsReply)(nil),   // 40: api.ListAvailableCanteenTagsReply
-	(*TagsOverview)(nil),                    // 41: api.TagsOverview
-	(*RatingTag)(nil),                       // 42: api.RatingTag
-	(*RatingTagNewRequest)(nil),             // 43: api.RatingTagNewRequest
-	(*RatingTagResult)(nil),                 // 44: api.RatingTagResult
-	(*ListCanteensRequest)(nil),             // 45: api.ListCanteensRequest
-	(*ListCanteensReply)(nil),               // 46: api.ListCanteensReply
-	(*Canteen)(nil),                         // 47: api.Canteen
-	(*ListDishesRequest)(nil),               // 48: api.ListDishesRequest
-	(*ListDishesReply)(nil),                 // 49: api.ListDishesReply
-	(*ListDishRatingSummariesRequest)(nil),  // 50: api.ListDishRatingSummariesRequest
-	(*DishRatingSummary)(nil),               // 51: api.DishRatingSummary
-	(*ListDishRatingSummariesReply)(nil),    // 52: api.ListDishRatingSummariesReply
-	(*ListTopRatedDishesRequest)(nil),       // 53: api.ListTopRatedDishesRequest
-	(*TopRatedDish)(nil),                    // 54: api.TopRatedDish
-	(*ListTopRatedDishesReply)(nil),         // 55: api.ListTopRatedDishesReply
-	(*ReportDishSoldOutRequest)(nil),        // 56: api.ReportDishSoldOutRequest
-	(*ReportDishSoldOutReply)(nil),          // 57: api.ReportDishSoldOutReply
-	(*RoomInformationElement)(nil),          // 58: api.RoomInformationElement
-	(*GetUpdateNoteRequest)(nil),            // 59: api.GetUpdateNoteRequest
-	(*GetUpdateNoteReply)(nil),              // 60: api.GetUpdateNoteReply
-	(*ListMoviesRequest)(nil),               // 61: api.ListMoviesRequest
-	(*ListMoviesReply)(nil),                 // 62: api.ListMoviesReply
-	(*Movie)(nil),                           // 63: api.Movie
-	(*CreateFeedbackRequest)(nil),           // 64: api.CreateFeedbackRequest
-	(*Coordinate)(nil),                      // 65: api.Coordinate
-	(*CreateFeedbackReply)(nil),             // 66: api.CreateFeedbackReply
-	(*CreateFeedbackImageReply)(nil),        // 67: api.CreateFeedbackImageReply
-	(*CreateFeedbackImageRequest)(nil),      // 68: api.CreateFeedbackImageRequest
-	(*GetMemberRequest)(nil),                // 69: api.GetMemberRequest
-	(*GetMemberReply)(nil),                  // 70: api.GetMemberReply
-	(*GetUploadStatusReply)(nil),            // 71: api.GetUploadStatusReply
-	(*GetCanteenHeadCountRequest)(nil),      // 72: api.GetCanteenHeadCountRequest
-	(*GetCanteenHeadCountReply)(nil),        // 73: api.GetCanteenHeadCountReply
-	(*GetCanteenBusynessRequest)(nil),       // 74: api.GetCanteenBusynessRequest
-	(*BusynessSlot)(nil),                    // 75: api.BusynessSlot
-	(*GetCanteenBusynessReply)(nil),         // 76: api.GetCanteenBusynessReply
-	(*ListStudentClubRequest)(nil),          // 77: api.ListStudentClubRequest
-	(*ListStudentClubReply)(nil),            // 78: api.ListStudentClubReply
-	(*StudentClub)(nil),                     // 79: api.StudentClub
-	(*StudentClubCollection)(nil),           // 80: api.StudentClubCollection
-	(*ListStudentGroupRequest)(nil),         // 81: api.ListStudentGroupRequest
-	(*ListStudentGroupReply)(nil),           // 82: api.ListStudentGroupReply
-	(*StudentCouncil)(nil),                  // 83: api.StudentCouncil
-	(*StudentCouncilCollection)(nil),        // 84: api.StudentCouncilCollection
-	(*ListLibrariesRequest)(nil),            // 85: api.ListLibrariesRequest
-	(*LibraryOccupancy)(nil),                // 86: api.LibraryOccupancy
-	(*ListLibrariesReply)(nil),              // 87: api.ListLibrariesReply
-	(*GetLibraryBusynessRequest)(nil),       // 88: api.GetLibraryBusynessRequest
-	(*GetLibraryBusynessReply)(nil),         // 89: api.GetLibraryBusynessReply
-	(*timestamppb.Timestamp)(nil),           // 90: google.protobuf.Timestamp
+	(RatingSortOrder)(0),                    // 1: api.RatingSortOrder
+	(Cinema)(0),                             // 2: api.Cinema
+	(Language)(0),                           // 3: api.Language
+	(CreateFeedbackRequest_Recipient)(0),    // 4: api.CreateFeedbackRequest.Recipient
+	(*CreateDeviceRequest)(nil),             // 5: api.CreateDeviceRequest
+	(*CreateDeviceReply)(nil),               // 6: api.CreateDeviceReply
+	(*DeleteDeviceRequest)(nil),             // 7: api.DeleteDeviceRequest
+	(*DeleteDeviceReply)(nil),               // 8: api.DeleteDeviceReply
+	(*GetPushPreferencesRequest)(nil),       // 9: api.GetPushPreferencesRequest
+	(*PushPreferences)(nil),                 // 10: api.PushPreferences
+	(*UpdatePushPreferencesRequest)(nil),    // 11: api.UpdatePushPreferencesRequest
+	(*News)(nil),                            // 12: api.News
+	(*ListNewsReply)(nil),                   // 13: api.ListNewsReply
+	(*ListNewsRequest)(nil),                 // 14: api.ListNewsRequest
+	(*ListNewsSourcesRequest)(nil),          // 15: api.ListNewsSourcesRequest
+	(*ListNewsSourcesReply)(nil),            // 16: api.ListNewsSourcesReply
+	(*NewsSource)(nil),                      // 17: api.NewsSource
+	(*ListNewsAlertsRequest)(nil),           // 18: api.ListNewsAlertsRequest
+	(*ListNewsAlertsReply)(nil),             // 19: api.ListNewsAlertsReply
+	(*NewsAlert)(nil),                       // 20: api.NewsAlert
+	(*ListCanteenRatingsRequest)(nil),       // 21: api.ListCanteenRatingsRequest
+	(*RatingDistribution)(nil),              // 22: api.RatingDistribution
+	(*ListCanteenRatingsReply)(nil),         // 23: api.ListCanteenRatingsReply
+	(*GetDishRatingsRequest)(nil),           // 24: api.GetDishRatingsRequest
+	(*GetDishRatingsReply)(nil),             // 25: api.GetDishRatingsReply
+	(*SingleRatingReply)(nil),               // 26: api.SingleRatingReply
+	(*CreateCanteenRatingReply)(nil),        // 27: api.CreateCanteenRatingReply
+	(*CreateCanteenRatingRequest)(nil),      // 28: api.CreateCanteenRatingRequest
+	(*CreateDishRatingReply)(nil),           // 29: api.CreateDishRatingReply
+	(*CreateDishRatingRequest)(nil),         // 30: api.CreateDishRatingRequest
+	(*UpdateDishRatingRequest)(nil),         // 31: api.UpdateDishRatingRequest
+	(*UpdateDishRatingReply)(nil),           // 32: api.UpdateDishRatingReply
+	(*DeleteDishRatingRequest)(nil),         // 33: api.DeleteDishRatingRequest
+	(*DeleteDishRatingReply)(nil),           // 34: api.DeleteDishRatingReply
+	(*ReportDishRatingRequest)(nil),         // 35: api.ReportDishRatingRequest
+	(*ReportDishRatingReply)(nil),           // 36: api.ReportDishRatingReply
+	(*VoteDishRatingRequest)(nil),           // 37: api.VoteDishRatingRequest
+	(*VoteDishRatingReply)(nil),             // 38: api.VoteDishRatingReply
+	(*ListDishPhotosRequest)(nil),           // 39: api.ListDishPhotosRequest
+	(*DishPhoto)(nil),                       // 40: api.DishPhoto
+	(*ListDishPhotosReply)(nil),             // 41: api.ListDishPhotosReply
+	(*ListAvailableDishTagsRequest)(nil),    // 42: api.ListAvailableDishTagsRequest
+	(*ListAvailableDishTagsReply)(nil),      // 43: api.ListAvailableDishTagsReply
+	(*ListNameTagsRequest)(nil),             // 44: api.ListNameTagsRequest
+	(*ListNameTagsReply)(nil),               // 45: api.ListNameTagsReply
+	(*ListAvailableCanteenTagsRequest)(nil), // 46: api.ListAvailableCanteenTagsRequest
+	(*ListAvailableCanteenTagsReply)(nil),   // 47: api.ListAvailableCanteenTagsReply
+	(*TagsOverview)(nil),                    // 48: api.TagsOverview
+	(*RatingTag)(nil),                       // 49: api.RatingTag
+	(*RatingTagNewRequest)(nil),             // 50: api.RatingTagNewRequest
+	(*RatingTagResult)(nil),                 // 51: api.RatingTagResult
+	(*ListCanteensRequest)(nil),             // 52: api.ListCanteensRequest
+	(*ListCanteensReply)(nil),               // 53: api.ListCanteensReply
+	(*Canteen)(nil),                         // 54: api.Canteen
+	(*ListDishesRequest)(nil),               // 55: api.ListDishesRequest
+	(*ListDishesReply)(nil),                 // 56: api.ListDishesReply
+	(*ListDishRatingSummariesRequest)(nil),  // 57: api.ListDishRatingSummariesRequest
+	(*DishRatingSummary)(nil),               // 58: api.DishRatingSummary
+	(*ListDishRatingSummariesReply)(nil),    // 59: api.ListDishRatingSummariesReply
+	(*ListTopRatedDishesRequest)(nil),       // 60: api.ListTopRatedDishesRequest
+	(*TopRatedDish)(nil),                    // 61: api.TopRatedDish
+	(*ListTopRatedDishesReply)(nil),         // 62: api.ListTopRatedDishesReply
+	(*ReportDishSoldOutRequest)(nil),        // 63: api.ReportDishSoldOutRequest
+	(*ReportDishSoldOutReply)(nil),          // 64: api.ReportDishSoldOutReply
+	(*RoomInformationElement)(nil),          // 65: api.RoomInformationElement
+	(*GetUpdateNoteRequest)(nil),            // 66: api.GetUpdateNoteRequest
+	(*GetUpdateNoteReply)(nil),              // 67: api.GetUpdateNoteReply
+	(*ListMoviesRequest)(nil),               // 68: api.ListMoviesRequest
+	(*ListMoviesReply)(nil),                 // 69: api.ListMoviesReply
+	(*Movie)(nil),                           // 70: api.Movie
+	(*CreateFeedbackRequest)(nil),           // 71: api.CreateFeedbackRequest
+	(*Coordinate)(nil),                      // 72: api.Coordinate
+	(*CreateFeedbackReply)(nil),             // 73: api.CreateFeedbackReply
+	(*CreateFeedbackImageReply)(nil),        // 74: api.CreateFeedbackImageReply
+	(*CreateFeedbackImageRequest)(nil),      // 75: api.CreateFeedbackImageRequest
+	(*GetMemberRequest)(nil),                // 76: api.GetMemberRequest
+	(*GetMemberReply)(nil),                  // 77: api.GetMemberReply
+	(*GetUploadStatusReply)(nil),            // 78: api.GetUploadStatusReply
+	(*GetCanteenHeadCountRequest)(nil),      // 79: api.GetCanteenHeadCountRequest
+	(*GetCanteenHeadCountReply)(nil),        // 80: api.GetCanteenHeadCountReply
+	(*GetCanteenBusynessRequest)(nil),       // 81: api.GetCanteenBusynessRequest
+	(*BusynessSlot)(nil),                    // 82: api.BusynessSlot
+	(*GetCanteenBusynessReply)(nil),         // 83: api.GetCanteenBusynessReply
+	(*ListStudentClubRequest)(nil),          // 84: api.ListStudentClubRequest
+	(*ListStudentClubReply)(nil),            // 85: api.ListStudentClubReply
+	(*StudentClub)(nil),                     // 86: api.StudentClub
+	(*StudentClubCollection)(nil),           // 87: api.StudentClubCollection
+	(*ListStudentGroupRequest)(nil),         // 88: api.ListStudentGroupRequest
+	(*ListStudentGroupReply)(nil),           // 89: api.ListStudentGroupReply
+	(*StudentCouncil)(nil),                  // 90: api.StudentCouncil
+	(*StudentCouncilCollection)(nil),        // 91: api.StudentCouncilCollection
+	(*ListLibrariesRequest)(nil),            // 92: api.ListLibrariesRequest
+	(*LibraryOccupancy)(nil),                // 93: api.LibraryOccupancy
+	(*ListLibrariesReply)(nil),              // 94: api.ListLibrariesReply
+	(*GetLibraryBusynessRequest)(nil),       // 95: api.GetLibraryBusynessRequest
+	(*GetLibraryBusynessReply)(nil),         // 96: api.GetLibraryBusynessReply
+	(*timestamppb.Timestamp)(nil),           // 97: google.protobuf.Timestamp
 }
 var file_tumdev_campus_backend_proto_depIdxs = []int32{
-	0,  // 0: api.CreateDeviceRequest.device_type:type_name -> api.DeviceType
-	0,  // 1: api.DeleteDeviceRequest.device_type:type_name -> api.DeviceType
-	1,  // 2: api.PushPreferences.language:type_name -> api.Language
-	1,  // 3: api.UpdatePushPreferencesRequest.language:type_name -> api.Language
-	90, // 4: api.News.created:type_name -> google.protobuf.Timestamp
-	90, // 5: api.News.date:type_name -> google.protobuf.Timestamp
-	10, // 6: api.ListNewsReply.news:type_name -> api.News
-	90, // 7: api.ListNewsRequest.oldest_date_at:type_name -> google.protobuf.Timestamp
-	15, // 8: api.ListNewsSourcesReply.sources:type_name -> api.NewsSource
-	18, // 9: api.ListNewsAlertsReply.alerts:type_name -> api.NewsAlert
-	90, // 10: api.NewsAlert.created:type_name -> google.protobuf.Timestamp
-	90, // 11: api.NewsAlert.from:type_name -> google.protobuf.Timestamp
-	90, // 12: api.NewsAlert.to:type_name -> google.protobuf.Timestamp
-	90, // 13: api.ListCanteenRatingsRequest.from:type_name -> google.protobuf.Timestamp
-	90, // 14: api.ListCanteenRatingsRequest.to:type_name -> google.protobuf.Timestamp
-	24, // 15: api.ListCanteenRatingsReply.rating:type_name -> api.SingleRatingReply
-	44, // 16: api.ListCanteenRatingsReply.rating_tags:type_name -> api.RatingTagResult
-	20, // 17: api.ListCanteenRatingsReply.distribution:type_name -> api.RatingDistribution
-	90, // 18: api.GetDishRatingsRequest.from:type_name -> google.protobuf.Timestamp
-	90, // 19: api.GetDishRatingsRequest.to:type_name -> google.protobuf.Timestamp
-	24, // 20: api.GetDishRatingsReply.rating:type_name -> api.SingleRatingReply
-	44, // 21: api.GetDishRatingsReply.rating_tags:type_name -> api.RatingTagResult
-	44, // 22: api.GetDishRatingsReply.name_tags:type_name -> api.RatingTagResult
-	20, // 23: api.GetDishRatingsReply.distribution:type_name -> api.RatingDistribution
-	43, // 24: api.SingleRatingReply.rating_tags:type_name -> api.RatingTagNewRequest
-	90, // 25: api.SingleRatingReply.visited:type_name -> google.protobuf.Timestamp
-	90, // 26: api.SingleRatingReply.updated_at:type_name -> google.protobuf.Timestamp
-	42, // 27: api.CreateCanteenRatingRequest.rating_tags:type_name -> api.RatingTag
-	42, // 28: api.CreateDishRatingRequest.rating_tags:type_name -> api.RatingTag
-	42, // 29: api.UpdateDishRatingRequest.rating_tags:type_name -> api.RatingTag
-	41, // 30: api.ListAvailableDishTagsReply.rating_tags:type_name -> api.TagsOverview
-	41, // 31: api.ListNameTagsReply.rating_tags:type_name -> api.TagsOverview
-	41, // 32: api.ListAvailableCanteenTagsReply.rating_tags:type_name -> api.TagsOverview
-	47, // 33: api.ListCanteensReply.canteen:type_name -> api.Canteen
-	90, // 34: api.ListDishRatingSummariesRequest.from:type_name -> google.protobuf.Timestamp
-	90, // 35: api.ListDishRatingSummariesRequest.to:type_name -> google.protobuf.Timestamp
-	20, // 36: api.DishRatingSummary.distribution:type_name -> api.RatingDistribution
-	44, // 37: api.DishRatingSummary.rating_tags:type_name -> api.RatingTagResult
-	44, // 38: api.DishRatingSummary.name_tags:type_name -> api.RatingTagResult
-	51, // 39: api.ListDishRatingSummariesReply.summaries:type_name -> api.DishRatingSummary
-	54, // 40: api.ListTopRatedDishesReply.dishes:type_name -> api.TopRatedDish
-	90, // 41: api.ListMoviesRequest.oldest_date_at:type_name -> google.protobuf.Timestamp
-	63, // 42: api.ListMoviesReply.movies:type_name -> api.Movie
-	90, // 43: api.Movie.date:type_name -> google.protobuf.Timestamp
-	90, // 44: api.Movie.created:type_name -> google.protobuf.Timestamp
-	2,  // 45: api.CreateFeedbackRequest.recipient:type_name -> api.CreateFeedbackRequest.Recipient
-	65, // 46: api.CreateFeedbackRequest.location:type_name -> api.Coordinate
-	90, // 47: api.GetCanteenHeadCountReply.timestamp:type_name -> google.protobuf.Timestamp
-	73, // 48: api.GetCanteenBusynessReply.current:type_name -> api.GetCanteenHeadCountReply
-	75, // 49: api.GetCanteenBusynessReply.typical_slots:type_name -> api.BusynessSlot
-	75, // 50: api.GetCanteenBusynessReply.best_upcoming_slot:type_name -> api.BusynessSlot
-	1,  // 51: api.ListStudentClubRequest.language:type_name -> api.Language
-	80, // 52: api.ListStudentClubReply.collections:type_name -> api.StudentClubCollection
-	79, // 53: api.StudentClubCollection.clubs:type_name -> api.StudentClub
-	1,  // 54: api.ListStudentGroupRequest.language:type_name -> api.Language
-	80, // 55: api.ListStudentGroupReply.student_clubs:type_name -> api.StudentClubCollection
-	84, // 56: api.ListStudentGroupReply.student_councils:type_name -> api.StudentCouncilCollection
-	83, // 57: api.StudentCouncilCollection.councils:type_name -> api.StudentCouncil
-	90, // 58: api.LibraryOccupancy.timestamp:type_name -> google.protobuf.Timestamp
-	86, // 59: api.ListLibrariesReply.libraries:type_name -> api.LibraryOccupancy
-	86, // 60: api.GetLibraryBusynessReply.current:type_name -> api.LibraryOccupancy
-	75, // 61: api.GetLibraryBusynessReply.typical_slots:type_name -> api.BusynessSlot
-	75, // 62: api.GetLibraryBusynessReply.best_upcoming_slot:type_name -> api.BusynessSlot
-	16, // 63: api.Campus.ListNewsAlerts:input_type -> api.ListNewsAlertsRequest
-	13, // 64: api.Campus.ListNewsSources:input_type -> api.ListNewsSourcesRequest
-	12, // 65: api.Campus.ListNews:input_type -> api.ListNewsRequest
-	19, // 66: api.Campus.ListCanteenRatings:input_type -> api.ListCanteenRatingsRequest
-	22, // 67: api.Campus.GetDishRatings:input_type -> api.GetDishRatingsRequest
-	26, // 68: api.Campus.CreateCanteenRating:input_type -> api.CreateCanteenRatingRequest
-	28, // 69: api.Campus.CreateDishRating:input_type -> api.CreateDishRatingRequest
-	29, // 70: api.Campus.UpdateDishRating:input_type -> api.UpdateDishRatingRequest
-	31, // 71: api.Campus.DeleteDishRating:input_type -> api.DeleteDishRatingRequest
-	33, // 72: api.Campus.ReportDishRating:input_type -> api.ReportDishRatingRequest
-	35, // 73: api.Campus.ListAvailableDishTags:input_type -> api.ListAvailableDishTagsRequest
-	37, // 74: api.Campus.ListNameTags:input_type -> api.ListNameTagsRequest
-	39, // 75: api.Campus.ListAvailableCanteenTags:input_type -> api.ListAvailableCanteenTagsRequest
-	45, // 76: api.Campus.ListCanteens:input_type -> api.ListCanteensRequest
-	48, // 77: api.Campus.ListDishes:input_type -> api.ListDishesRequest
-	50, // 78: api.Campus.ListDishRatingSummaries:input_type -> api.ListDishRatingSummariesRequest
-	53, // 79: api.Campus.ListTopRatedDishes:input_type -> api.ListTopRatedDishesRequest
-	56, // 80: api.Campus.ReportDishSoldOut:input_type -> api.ReportDishSoldOutRequest
-	59, // 81: api.Campus.GetUpdateNote:input_type -> api.GetUpdateNoteRequest
-	61, // 82: api.Campus.ListMovies:input_type -> api.ListMoviesRequest
-	64, // 83: api.Campus.CreateFeedback:input_type -> api.CreateFeedbackRequest
-	72, // 84: api.Campus.GetCanteenHeadCount:input_type -> api.GetCanteenHeadCountRequest
-	74, // 85: api.Campus.GetCanteenBusyness:input_type -> api.GetCanteenBusynessRequest
-	3,  // 86: api.Campus.CreateDevice:input_type -> api.CreateDeviceRequest
-	5,  // 87: api.Campus.DeleteDevice:input_type -> api.DeleteDeviceRequest
-	7,  // 88: api.Campus.GetPushPreferences:input_type -> api.GetPushPreferencesRequest
-	9,  // 89: api.Campus.UpdatePushPreferences:input_type -> api.UpdatePushPreferencesRequest
-	77, // 90: api.Campus.ListStudentClub:input_type -> api.ListStudentClubRequest
-	81, // 91: api.Campus.ListStudentGroup:input_type -> api.ListStudentGroupRequest
-	85, // 92: api.Campus.ListLibraries:input_type -> api.ListLibrariesRequest
-	88, // 93: api.Campus.GetLibraryBusyness:input_type -> api.GetLibraryBusynessRequest
-	17, // 94: api.Campus.ListNewsAlerts:output_type -> api.ListNewsAlertsReply
-	14, // 95: api.Campus.ListNewsSources:output_type -> api.ListNewsSourcesReply
-	11, // 96: api.Campus.ListNews:output_type -> api.ListNewsReply
-	21, // 97: api.Campus.ListCanteenRatings:output_type -> api.ListCanteenRatingsReply
-	23, // 98: api.Campus.GetDishRatings:output_type -> api.GetDishRatingsReply
-	25, // 99: api.Campus.CreateCanteenRating:output_type -> api.CreateCanteenRatingReply
-	27, // 100: api.Campus.CreateDishRating:output_type -> api.CreateDishRatingReply
-	30, // 101: api.Campus.UpdateDishRating:output_type -> api.UpdateDishRatingReply
-	32, // 102: api.Campus.DeleteDishRating:output_type -> api.DeleteDishRatingReply
-	34, // 103: api.Campus.ReportDishRating:output_type -> api.ReportDishRatingReply
-	36, // 104: api.Campus.ListAvailableDishTags:output_type -> api.ListAvailableDishTagsReply
-	38, // 105: api.Campus.ListNameTags:output_type -> api.ListNameTagsReply
-	40, // 106: api.Campus.ListAvailableCanteenTags:output_type -> api.ListAvailableCanteenTagsReply
-	46, // 107: api.Campus.ListCanteens:output_type -> api.ListCanteensReply
-	49, // 108: api.Campus.ListDishes:output_type -> api.ListDishesReply
-	52, // 109: api.Campus.ListDishRatingSummaries:output_type -> api.ListDishRatingSummariesReply
-	55, // 110: api.Campus.ListTopRatedDishes:output_type -> api.ListTopRatedDishesReply
-	57, // 111: api.Campus.ReportDishSoldOut:output_type -> api.ReportDishSoldOutReply
-	60, // 112: api.Campus.GetUpdateNote:output_type -> api.GetUpdateNoteReply
-	62, // 113: api.Campus.ListMovies:output_type -> api.ListMoviesReply
-	66, // 114: api.Campus.CreateFeedback:output_type -> api.CreateFeedbackReply
-	73, // 115: api.Campus.GetCanteenHeadCount:output_type -> api.GetCanteenHeadCountReply
-	76, // 116: api.Campus.GetCanteenBusyness:output_type -> api.GetCanteenBusynessReply
-	4,  // 117: api.Campus.CreateDevice:output_type -> api.CreateDeviceReply
-	6,  // 118: api.Campus.DeleteDevice:output_type -> api.DeleteDeviceReply
-	8,  // 119: api.Campus.GetPushPreferences:output_type -> api.PushPreferences
-	8,  // 120: api.Campus.UpdatePushPreferences:output_type -> api.PushPreferences
-	78, // 121: api.Campus.ListStudentClub:output_type -> api.ListStudentClubReply
-	82, // 122: api.Campus.ListStudentGroup:output_type -> api.ListStudentGroupReply
-	87, // 123: api.Campus.ListLibraries:output_type -> api.ListLibrariesReply
-	89, // 124: api.Campus.GetLibraryBusyness:output_type -> api.GetLibraryBusynessReply
-	94, // [94:125] is the sub-list for method output_type
-	63, // [63:94] is the sub-list for method input_type
-	63, // [63:63] is the sub-list for extension type_name
-	63, // [63:63] is the sub-list for extension extendee
-	0,  // [0:63] is the sub-list for field type_name
+	0,   // 0: api.CreateDeviceRequest.device_type:type_name -> api.DeviceType
+	0,   // 1: api.DeleteDeviceRequest.device_type:type_name -> api.DeviceType
+	3,   // 2: api.PushPreferences.language:type_name -> api.Language
+	3,   // 3: api.UpdatePushPreferencesRequest.language:type_name -> api.Language
+	97,  // 4: api.News.created:type_name -> google.protobuf.Timestamp
+	97,  // 5: api.News.date:type_name -> google.protobuf.Timestamp
+	12,  // 6: api.ListNewsReply.news:type_name -> api.News
+	97,  // 7: api.ListNewsRequest.oldest_date_at:type_name -> google.protobuf.Timestamp
+	17,  // 8: api.ListNewsSourcesReply.sources:type_name -> api.NewsSource
+	20,  // 9: api.ListNewsAlertsReply.alerts:type_name -> api.NewsAlert
+	97,  // 10: api.NewsAlert.created:type_name -> google.protobuf.Timestamp
+	97,  // 11: api.NewsAlert.from:type_name -> google.protobuf.Timestamp
+	97,  // 12: api.NewsAlert.to:type_name -> google.protobuf.Timestamp
+	97,  // 13: api.ListCanteenRatingsRequest.from:type_name -> google.protobuf.Timestamp
+	97,  // 14: api.ListCanteenRatingsRequest.to:type_name -> google.protobuf.Timestamp
+	1,   // 15: api.ListCanteenRatingsRequest.sort_by:type_name -> api.RatingSortOrder
+	26,  // 16: api.ListCanteenRatingsReply.rating:type_name -> api.SingleRatingReply
+	51,  // 17: api.ListCanteenRatingsReply.rating_tags:type_name -> api.RatingTagResult
+	22,  // 18: api.ListCanteenRatingsReply.distribution:type_name -> api.RatingDistribution
+	97,  // 19: api.GetDishRatingsRequest.from:type_name -> google.protobuf.Timestamp
+	97,  // 20: api.GetDishRatingsRequest.to:type_name -> google.protobuf.Timestamp
+	1,   // 21: api.GetDishRatingsRequest.sort_by:type_name -> api.RatingSortOrder
+	26,  // 22: api.GetDishRatingsReply.rating:type_name -> api.SingleRatingReply
+	51,  // 23: api.GetDishRatingsReply.rating_tags:type_name -> api.RatingTagResult
+	51,  // 24: api.GetDishRatingsReply.name_tags:type_name -> api.RatingTagResult
+	22,  // 25: api.GetDishRatingsReply.distribution:type_name -> api.RatingDistribution
+	50,  // 26: api.SingleRatingReply.rating_tags:type_name -> api.RatingTagNewRequest
+	97,  // 27: api.SingleRatingReply.visited:type_name -> google.protobuf.Timestamp
+	97,  // 28: api.SingleRatingReply.updated_at:type_name -> google.protobuf.Timestamp
+	49,  // 29: api.CreateCanteenRatingRequest.rating_tags:type_name -> api.RatingTag
+	49,  // 30: api.CreateDishRatingRequest.rating_tags:type_name -> api.RatingTag
+	49,  // 31: api.UpdateDishRatingRequest.rating_tags:type_name -> api.RatingTag
+	97,  // 32: api.DishPhoto.visited:type_name -> google.protobuf.Timestamp
+	40,  // 33: api.ListDishPhotosReply.photos:type_name -> api.DishPhoto
+	48,  // 34: api.ListAvailableDishTagsReply.rating_tags:type_name -> api.TagsOverview
+	48,  // 35: api.ListNameTagsReply.rating_tags:type_name -> api.TagsOverview
+	48,  // 36: api.ListAvailableCanteenTagsReply.rating_tags:type_name -> api.TagsOverview
+	54,  // 37: api.ListCanteensReply.canteen:type_name -> api.Canteen
+	97,  // 38: api.ListDishRatingSummariesRequest.from:type_name -> google.protobuf.Timestamp
+	97,  // 39: api.ListDishRatingSummariesRequest.to:type_name -> google.protobuf.Timestamp
+	22,  // 40: api.DishRatingSummary.distribution:type_name -> api.RatingDistribution
+	51,  // 41: api.DishRatingSummary.rating_tags:type_name -> api.RatingTagResult
+	51,  // 42: api.DishRatingSummary.name_tags:type_name -> api.RatingTagResult
+	58,  // 43: api.ListDishRatingSummariesReply.summaries:type_name -> api.DishRatingSummary
+	61,  // 44: api.ListTopRatedDishesReply.dishes:type_name -> api.TopRatedDish
+	97,  // 45: api.ListMoviesRequest.oldest_date_at:type_name -> google.protobuf.Timestamp
+	2,   // 46: api.ListMoviesRequest.cinema:type_name -> api.Cinema
+	70,  // 47: api.ListMoviesReply.movies:type_name -> api.Movie
+	97,  // 48: api.Movie.date:type_name -> google.protobuf.Timestamp
+	97,  // 49: api.Movie.created:type_name -> google.protobuf.Timestamp
+	2,   // 50: api.Movie.cinema:type_name -> api.Cinema
+	4,   // 51: api.CreateFeedbackRequest.recipient:type_name -> api.CreateFeedbackRequest.Recipient
+	72,  // 52: api.CreateFeedbackRequest.location:type_name -> api.Coordinate
+	97,  // 53: api.GetCanteenHeadCountReply.timestamp:type_name -> google.protobuf.Timestamp
+	80,  // 54: api.GetCanteenBusynessReply.current:type_name -> api.GetCanteenHeadCountReply
+	82,  // 55: api.GetCanteenBusynessReply.typical_slots:type_name -> api.BusynessSlot
+	82,  // 56: api.GetCanteenBusynessReply.best_upcoming_slot:type_name -> api.BusynessSlot
+	3,   // 57: api.ListStudentClubRequest.language:type_name -> api.Language
+	87,  // 58: api.ListStudentClubReply.collections:type_name -> api.StudentClubCollection
+	86,  // 59: api.StudentClubCollection.clubs:type_name -> api.StudentClub
+	3,   // 60: api.ListStudentGroupRequest.language:type_name -> api.Language
+	87,  // 61: api.ListStudentGroupReply.student_clubs:type_name -> api.StudentClubCollection
+	91,  // 62: api.ListStudentGroupReply.student_councils:type_name -> api.StudentCouncilCollection
+	90,  // 63: api.StudentCouncilCollection.councils:type_name -> api.StudentCouncil
+	97,  // 64: api.LibraryOccupancy.timestamp:type_name -> google.protobuf.Timestamp
+	93,  // 65: api.ListLibrariesReply.libraries:type_name -> api.LibraryOccupancy
+	93,  // 66: api.GetLibraryBusynessReply.current:type_name -> api.LibraryOccupancy
+	82,  // 67: api.GetLibraryBusynessReply.typical_slots:type_name -> api.BusynessSlot
+	82,  // 68: api.GetLibraryBusynessReply.best_upcoming_slot:type_name -> api.BusynessSlot
+	18,  // 69: api.Campus.ListNewsAlerts:input_type -> api.ListNewsAlertsRequest
+	15,  // 70: api.Campus.ListNewsSources:input_type -> api.ListNewsSourcesRequest
+	14,  // 71: api.Campus.ListNews:input_type -> api.ListNewsRequest
+	21,  // 72: api.Campus.ListCanteenRatings:input_type -> api.ListCanteenRatingsRequest
+	24,  // 73: api.Campus.GetDishRatings:input_type -> api.GetDishRatingsRequest
+	28,  // 74: api.Campus.CreateCanteenRating:input_type -> api.CreateCanteenRatingRequest
+	30,  // 75: api.Campus.CreateDishRating:input_type -> api.CreateDishRatingRequest
+	31,  // 76: api.Campus.UpdateDishRating:input_type -> api.UpdateDishRatingRequest
+	33,  // 77: api.Campus.DeleteDishRating:input_type -> api.DeleteDishRatingRequest
+	35,  // 78: api.Campus.ReportDishRating:input_type -> api.ReportDishRatingRequest
+	37,  // 79: api.Campus.VoteDishRating:input_type -> api.VoteDishRatingRequest
+	39,  // 80: api.Campus.ListDishPhotos:input_type -> api.ListDishPhotosRequest
+	42,  // 81: api.Campus.ListAvailableDishTags:input_type -> api.ListAvailableDishTagsRequest
+	44,  // 82: api.Campus.ListNameTags:input_type -> api.ListNameTagsRequest
+	46,  // 83: api.Campus.ListAvailableCanteenTags:input_type -> api.ListAvailableCanteenTagsRequest
+	52,  // 84: api.Campus.ListCanteens:input_type -> api.ListCanteensRequest
+	55,  // 85: api.Campus.ListDishes:input_type -> api.ListDishesRequest
+	57,  // 86: api.Campus.ListDishRatingSummaries:input_type -> api.ListDishRatingSummariesRequest
+	60,  // 87: api.Campus.ListTopRatedDishes:input_type -> api.ListTopRatedDishesRequest
+	63,  // 88: api.Campus.ReportDishSoldOut:input_type -> api.ReportDishSoldOutRequest
+	66,  // 89: api.Campus.GetUpdateNote:input_type -> api.GetUpdateNoteRequest
+	68,  // 90: api.Campus.ListMovies:input_type -> api.ListMoviesRequest
+	71,  // 91: api.Campus.CreateFeedback:input_type -> api.CreateFeedbackRequest
+	79,  // 92: api.Campus.GetCanteenHeadCount:input_type -> api.GetCanteenHeadCountRequest
+	81,  // 93: api.Campus.GetCanteenBusyness:input_type -> api.GetCanteenBusynessRequest
+	5,   // 94: api.Campus.CreateDevice:input_type -> api.CreateDeviceRequest
+	7,   // 95: api.Campus.DeleteDevice:input_type -> api.DeleteDeviceRequest
+	9,   // 96: api.Campus.GetPushPreferences:input_type -> api.GetPushPreferencesRequest
+	11,  // 97: api.Campus.UpdatePushPreferences:input_type -> api.UpdatePushPreferencesRequest
+	84,  // 98: api.Campus.ListStudentClub:input_type -> api.ListStudentClubRequest
+	88,  // 99: api.Campus.ListStudentGroup:input_type -> api.ListStudentGroupRequest
+	92,  // 100: api.Campus.ListLibraries:input_type -> api.ListLibrariesRequest
+	95,  // 101: api.Campus.GetLibraryBusyness:input_type -> api.GetLibraryBusynessRequest
+	19,  // 102: api.Campus.ListNewsAlerts:output_type -> api.ListNewsAlertsReply
+	16,  // 103: api.Campus.ListNewsSources:output_type -> api.ListNewsSourcesReply
+	13,  // 104: api.Campus.ListNews:output_type -> api.ListNewsReply
+	23,  // 105: api.Campus.ListCanteenRatings:output_type -> api.ListCanteenRatingsReply
+	25,  // 106: api.Campus.GetDishRatings:output_type -> api.GetDishRatingsReply
+	27,  // 107: api.Campus.CreateCanteenRating:output_type -> api.CreateCanteenRatingReply
+	29,  // 108: api.Campus.CreateDishRating:output_type -> api.CreateDishRatingReply
+	32,  // 109: api.Campus.UpdateDishRating:output_type -> api.UpdateDishRatingReply
+	34,  // 110: api.Campus.DeleteDishRating:output_type -> api.DeleteDishRatingReply
+	36,  // 111: api.Campus.ReportDishRating:output_type -> api.ReportDishRatingReply
+	38,  // 112: api.Campus.VoteDishRating:output_type -> api.VoteDishRatingReply
+	41,  // 113: api.Campus.ListDishPhotos:output_type -> api.ListDishPhotosReply
+	43,  // 114: api.Campus.ListAvailableDishTags:output_type -> api.ListAvailableDishTagsReply
+	45,  // 115: api.Campus.ListNameTags:output_type -> api.ListNameTagsReply
+	47,  // 116: api.Campus.ListAvailableCanteenTags:output_type -> api.ListAvailableCanteenTagsReply
+	53,  // 117: api.Campus.ListCanteens:output_type -> api.ListCanteensReply
+	56,  // 118: api.Campus.ListDishes:output_type -> api.ListDishesReply
+	59,  // 119: api.Campus.ListDishRatingSummaries:output_type -> api.ListDishRatingSummariesReply
+	62,  // 120: api.Campus.ListTopRatedDishes:output_type -> api.ListTopRatedDishesReply
+	64,  // 121: api.Campus.ReportDishSoldOut:output_type -> api.ReportDishSoldOutReply
+	67,  // 122: api.Campus.GetUpdateNote:output_type -> api.GetUpdateNoteReply
+	69,  // 123: api.Campus.ListMovies:output_type -> api.ListMoviesReply
+	73,  // 124: api.Campus.CreateFeedback:output_type -> api.CreateFeedbackReply
+	80,  // 125: api.Campus.GetCanteenHeadCount:output_type -> api.GetCanteenHeadCountReply
+	83,  // 126: api.Campus.GetCanteenBusyness:output_type -> api.GetCanteenBusynessReply
+	6,   // 127: api.Campus.CreateDevice:output_type -> api.CreateDeviceReply
+	8,   // 128: api.Campus.DeleteDevice:output_type -> api.DeleteDeviceReply
+	10,  // 129: api.Campus.GetPushPreferences:output_type -> api.PushPreferences
+	10,  // 130: api.Campus.UpdatePushPreferences:output_type -> api.PushPreferences
+	85,  // 131: api.Campus.ListStudentClub:output_type -> api.ListStudentClubReply
+	89,  // 132: api.Campus.ListStudentGroup:output_type -> api.ListStudentGroupReply
+	94,  // 133: api.Campus.ListLibraries:output_type -> api.ListLibrariesReply
+	96,  // 134: api.Campus.GetLibraryBusyness:output_type -> api.GetLibraryBusynessReply
+	102, // [102:135] is the sub-list for method output_type
+	69,  // [69:102] is the sub-list for method input_type
+	69,  // [69:69] is the sub-list for extension type_name
+	69,  // [69:69] is the sub-list for extension extendee
+	0,   // [0:69] is the sub-list for field type_name
 }
 
 func init() { file_tumdev_campus_backend_proto_init() }
@@ -6571,19 +7255,19 @@ func file_tumdev_campus_backend_proto_init() {
 	if File_tumdev_campus_backend_proto != nil {
 		return
 	}
-	file_tumdev_campus_backend_proto_msgTypes[71].OneofWrappers = []any{}
-	file_tumdev_campus_backend_proto_msgTypes[74].OneofWrappers = []any{}
 	file_tumdev_campus_backend_proto_msgTypes[76].OneofWrappers = []any{}
-	file_tumdev_campus_backend_proto_msgTypes[78].OneofWrappers = []any{}
-	file_tumdev_campus_backend_proto_msgTypes[80].OneofWrappers = []any{}
+	file_tumdev_campus_backend_proto_msgTypes[79].OneofWrappers = []any{}
+	file_tumdev_campus_backend_proto_msgTypes[81].OneofWrappers = []any{}
+	file_tumdev_campus_backend_proto_msgTypes[83].OneofWrappers = []any{}
 	file_tumdev_campus_backend_proto_msgTypes[85].OneofWrappers = []any{}
+	file_tumdev_campus_backend_proto_msgTypes[90].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tumdev_campus_backend_proto_rawDesc), len(file_tumdev_campus_backend_proto_rawDesc)),
-			NumEnums:      3,
-			NumMessages:   87,
+			NumEnums:      5,
+			NumMessages:   92,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

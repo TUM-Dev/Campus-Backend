@@ -14,12 +14,19 @@ import (
 )
 
 func (s *CampusServer) ListMovies(ctx context.Context, req *pb.ListMoviesRequest) (*pb.ListMoviesReply, error) {
-	movies, err := s.getMovies(ctx, req.LastId, req.OldestDateAt.AsTime())
+	if err := s.checkDevice(ctx); err != nil {
+		return nil, err
+	}
+	movies, err := s.getMovies(ctx, req.LastId, req.OldestDateAt.AsTime(), req.Cinema)
 	if err != nil {
 		return nil, err
 	}
 	var movieResponse []*pb.Movie
 	for _, movie := range movies {
+		cinema := movieCinema(movie)
+		if req.Cinema != pb.Cinema_CINEMA_UNSPECIFIED && cinema != req.Cinema {
+			continue
+		}
 		movieResponse = append(movieResponse, &pb.Movie{
 			MovieId:                  movie.Id,
 			Date:                     timestamppb.New(movie.Date),
@@ -32,10 +39,12 @@ func (s *CampusServer) ListMovies(ctx context.Context, req *pb.ListMoviesRequest
 			Actors:                   movie.Actors.String,
 			ImdbRating:               movie.ImdbRating.String,
 			Description:              movie.Description,
+			TrailerUrl:               movie.Trailer.String,
 			CoverUrl:                 movie.File.FullExternalUrl(),
 			CoverId:                  movie.File.File,
 			AdditionalInformationUrl: movie.Link,
 			Location:                 movie.Location.String,
+			Cinema:                   cinema,
 		})
 	}
 	return &pb.ListMoviesReply{
@@ -43,10 +52,21 @@ func (s *CampusServer) ListMovies(ctx context.Context, req *pb.ListMoviesRequest
 	}, nil
 }
 
-func (s *CampusServer) getMovies(ctx context.Context, lastID int32, oldestDateAt time.Time) ([]model.Movie, error) {
+func movieCinema(movie model.Movie) pb.Cinema {
+	if movie.IsCampuskinoHeilbronn() {
+		return pb.Cinema_CAMPUSKINO_HEILBRONN
+	}
+	return pb.Cinema_TU_FILM
+}
+
+func (s *CampusServer) getMovies(ctx context.Context, lastID int32, oldestDateAt time.Time, cinema pb.Cinema) ([]model.Movie, error) {
 	cacheKey := fmt.Sprintf("%d-%d", lastID, oldestDateAt.UnixNano())
 	if movies, ok := s.moviesCache.Get(cacheKey); ok {
-		return movies, nil
+		if cinema != pb.Cinema_CINEMA_UNSPECIFIED && !hasMovieForCinema(movies, cinema) {
+			s.moviesCache.Remove(cacheKey)
+		} else {
+			return movies, nil
+		}
 	}
 	var movies []model.Movie
 	tx := s.db.WithContext(ctx).
@@ -59,6 +79,17 @@ func (s *CampusServer) getMovies(ctx context.Context, lastID int32, oldestDateAt
 		log.WithError(err).Error("Error while fetching movies from database")
 		return nil, status.Error(codes.Internal, "Error while fetching movies from database")
 	}
-	s.moviesCache.Add(cacheKey, movies)
+	if len(movies) > 0 && (cinema == pb.Cinema_CINEMA_UNSPECIFIED || hasMovieForCinema(movies, cinema)) {
+		s.moviesCache.Add(cacheKey, movies)
+	}
 	return movies, nil
+}
+
+func hasMovieForCinema(movies []model.Movie, cinema pb.Cinema) bool {
+	for _, m := range movies {
+		if movieCinema(m) == cinema {
+			return true
+		}
+	}
+	return false
 }
