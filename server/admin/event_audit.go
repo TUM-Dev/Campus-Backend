@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 
@@ -13,17 +14,15 @@ import (
 // Store only the editable fields and publication state in history. Calendar
 // values use Berlin wall time, as displayed in the editor.
 type eventInput struct {
-	ID          int64  `json:"id"`
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	Organizer   string `json:"organizer"`
-	Location    string `json:"location"`
-	Link        string `json:"link"`
-	StartDate   string `json:"start_date"`
-	StartTime   string `json:"start_time"`
-	EndDate     string `json:"end_date"`
-	EndTime     string `json:"end_time"`
-	Published   bool   `json:"published"`
+	ID int64 `json:"id"`
+	// Keep original fields at the top level so historical audit JSON still decodes.
+	model.EventText
+	English   model.EventText `json:"english"`
+	StartDate string          `json:"start_date"`
+	StartTime string          `json:"start_time"`
+	EndDate   string          `json:"end_date"`
+	EndTime   string          `json:"end_time"`
+	Published bool            `json:"published"`
 }
 
 type eventAuditDetails struct {
@@ -56,13 +55,13 @@ func eventAuditView(entry model.AdminAudit) auditEntry {
 	}
 	var details eventAuditDetails
 	if err := json.Unmarshal([]byte(entry.Details), &details); err != nil || entry.SourceID.Valid ||
-		view.ActionLabel == "" || details.After.ID != entry.EventID.Int64 || details.After.Title == "" {
+		view.ActionLabel == "" || details.After.ID != entry.EventID.Int64 || (details.After.Title == "" && details.After.English.Title == "") {
 		log.WithField("audit_id", entry.ID).Error("invalid event change details")
 		view.InvalidDetails = true
 		return view
 	}
 	before, after := details.Before, details.After
-	view.Title = after.Title
+	view.Title = cmp.Or(after.Title, after.English.Title)
 	visibility := func(published bool) string {
 		if published {
 			return "Published"
@@ -70,16 +69,30 @@ func eventAuditView(entry model.AdminAudit) auditEntry {
 		return "Unpublished"
 	}
 	view.addChanges([]auditChange{
-		{"Title", before.Title, after.Title},
 		{"Publication", visibility(before.Published), visibility(after.Published)},
 		{"Start date", before.StartDate, after.StartDate},
 		{"Start time", before.StartTime, after.StartTime},
 		{"End date", before.EndDate, after.EndDate},
 		{"End time", before.EndTime, after.EndTime},
-		{"Organizer", before.Organizer, after.Organizer},
-		{"Location", before.Location, after.Location},
-		{"Description", before.Description, after.Description},
-		{"Link", before.Link, after.Link},
 	})
+	for _, text := range []struct {
+		language      string
+		before, after model.EventText
+	}{
+		{"DE", before.EventText, after.EventText},
+		{"EN", before.English, after.English},
+	} {
+		if text.before == (model.EventText{}) && text.after == (model.EventText{}) {
+			continue
+		}
+		suffix := " (" + text.language + ")"
+		view.addChanges([]auditChange{
+			{"Title" + suffix, text.before.Title, text.after.Title},
+			{"Organizer" + suffix, text.before.Organizer, text.after.Organizer},
+			{"Location" + suffix, text.before.Location, text.after.Location},
+			{"Description" + suffix, text.before.Description, text.after.Description},
+			{"Link" + suffix, text.before.Link, text.after.Link},
+		})
+	}
 	return view
 }

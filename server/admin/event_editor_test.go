@@ -152,16 +152,100 @@ func TestAdminEventValidation(t *testing.T) {
 	require.NoError(t, err)
 	for _, input := range []eventInput{
 		{StartDate: "2030-01-02"},
-		{Title: "Talk", StartDate: "2030-02-30"},
-		{Title: "Talk", StartDate: "2027-03-28", StartTime: "02:30"},
-		{Title: "Talk", StartDate: "2030-01-02", EndTime: "13:00"},
-		{Title: "Talk", StartDate: "2030-01-02", StartTime: "14:00", EndTime: "13:00"},
-		{Title: "Talk", StartDate: "2030-01-02", StartTime: "14:00", EndDate: "2030-01-03"},
-		{Title: "Talk", StartDate: "2030-01-02", Link: "javascript:alert(1)"},
-		{Title: "Talk", StartDate: "2030-01-02", Link: "https://admin:secret@example.org"},
-		{Title: "Talk", StartDate: "2030-01-02", Link: "https://example.org/" + strings.Repeat("x", 512)},
+		{EventText: model.EventText{Title: "Talk"}, StartDate: "2030-02-30"},
+		{EventText: model.EventText{Title: "Talk"}, StartDate: "2027-03-28", StartTime: "02:30"},
+		{EventText: model.EventText{Title: "Talk"}, StartDate: "2030-01-02", EndTime: "13:00"},
+		{EventText: model.EventText{Title: "Talk"}, StartDate: "2030-01-02", StartTime: "14:00", EndTime: "13:00"},
+		{EventText: model.EventText{Title: "Talk"}, StartDate: "2030-01-02", StartTime: "14:00", EndDate: "2030-01-03"},
+		{English: model.EventText{Title: "Talk", Link: "javascript:alert(1)"}, StartDate: "2030-01-02"},
+		{EventText: model.EventText{Title: "Talk", Link: "https://admin:secret@example.org"}, StartDate: "2030-01-02"},
+		{English: model.EventText{Title: "Talk", Link: "https://example.org/" + strings.Repeat("x", 512)}, StartDate: "2030-01-02"},
 	} {
 		_, err := input.event(zone)
 		require.Error(t, err)
 	}
+}
+
+func TestBilingualEventEditor(t *testing.T) {
+	db := utils.SetupTestContainer(t.Context(), t)
+	cfg := testConfig(t)
+	handler, err := newHandler(db, cron.New(db), "test", cfg)
+	require.NoError(t, err)
+	cookie, session := signIn(t, db, handler, cfg)
+	form := url.Values{
+		"csrf": {session.CSRFToken}, "action": {"preview"}, "start_date": {"2031-02-01"},
+		"title_en": {"Movie night"}, "description_en": {"  A film & discussion.  "},
+		"location": {"Hörsaal 1"}, "organizer_en": {"Film club"}, "link_en": {"https://example.org/en"},
+	}
+	path := "/admin/events/new"
+	request := func(code int) *goquery.Document {
+		t.Helper()
+		resp := adminRequest(handler, http.MethodPost, path, form, cookie)
+		require.Equal(t, code, resp.Code)
+		if code == http.StatusSeeOther {
+			path = resp.Header().Get("Location")
+			resp = adminRequest(handler, http.MethodGet, path, nil, cookie)
+			require.Equal(t, http.StatusOK, resp.Code)
+		}
+		doc, err := goquery.NewDocumentFromReader(resp.Body)
+		require.NoError(t, err)
+		return doc
+	}
+
+	// Large UTF-8 form values expand beyond the default request limit.
+	form.Set("description", strings.Repeat("ü", 10000))
+	form.Set("description_en", strings.Repeat("é", 10000))
+	request(http.StatusOK)
+	form.Del("description")
+	form.Set("description_en", "  A film & discussion.  ")
+
+	doc := request(http.StatusOK)
+	require.Empty(t, doc.Find("#title").AttrOr("value", ""))
+	require.Equal(t, "Movie night", doc.Find(".event-preview [lang=de] h2").Text())
+	require.Contains(t, doc.Find(".event-preview [lang=en]").Text(), "Hörsaal 1")
+	form.Set("action", "publish")
+	doc = request(http.StatusSeeOther)
+	require.Empty(t, doc.Find("#title").AttrOr("value", ""))
+	require.Equal(t, "Movie night", doc.Find("#title_en").AttrOr("value", ""))
+	require.Equal(t, "A film & discussion.", doc.Find("#description_en").Text())
+	require.Empty(t, doc.Find("#description").Text())
+	require.Contains(t, adminRequest(handler, http.MethodGet, "/admin/events?period=all", nil, cookie).Body.String(), "Movie night")
+
+	form.Set("revision", doc.Find("input[name=revision]").AttrOr("value", ""))
+	form.Set("title", "Filmabend")
+	form.Set("description", "Film und Gespräch")
+	form.Set("location_en", "Lecture hall 1")
+	form.Set("description_en", "Film and discussion")
+	doc = request(http.StatusSeeOther)
+	require.Equal(t, "Filmabend", doc.Find(".event-preview [lang=de] h2").Text())
+	require.Equal(t, "Movie night", doc.Find(".event-preview [lang=en] h2").Text())
+	require.Contains(t, doc.Find(".event-preview [lang=en]").Text(), "Lecture hall 1")
+	api := backend.New(db)
+	public := func(language pb.Language) *pb.Event {
+		t.Helper()
+		reply, err := api.ListEvents(metadata.NewIncomingContext(t.Context(), metadata.MD{}), &pb.ListEventsRequest{
+			Language: &language, From: timestamppb.New(time.Unix(0, 0)),
+		})
+		require.NoError(t, err)
+		require.Len(t, reply.Events, 1)
+		return reply.Events[0]
+	}
+	de, en := public(pb.Language_German), public(pb.Language_English)
+	require.Equal(t, de.Id, en.Id)
+	require.Equal(t, "Film und Gespräch", de.Description)
+	require.Equal(t, "Film and discussion", en.Description)
+	require.Equal(t, "Film club", de.Organizer)
+	require.Equal(t, "https://example.org/en", de.Link)
+	form.Set("revision", doc.Find("input[name=revision]").AttrOr("value", ""))
+	form.Del("description_en")
+	form.Del("link_en")
+	request(http.StatusSeeOther)
+	request(http.StatusConflict)
+	en = public(pb.Language_English)
+	require.Equal(t, "Film und Gespräch", en.Description)
+	require.Empty(t, en.Link)
+	history := adminRequest(handler, http.MethodGet, "/admin/audit", nil, cookie).Body.String()
+	require.Contains(t, history, "Description (EN)")
+	require.Contains(t, history, "Title (DE)")
+	require.NotContains(t, history, "Details unavailable")
 }

@@ -11,7 +11,7 @@ import (
 
 func TestEventAudit(t *testing.T) {
 	db := utils.SetupTestContainer(t.Context(), t)
-	before := eventInput{ID: 42, Title: "Club fair"}
+	before := eventInput{ID: 42, EventText: model.EventText{Title: "Club fair"}}
 	after := before
 	after.Published = true
 	require.NoError(t, recordEventChange(db, "editor", "event.update", before, after))

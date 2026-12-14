@@ -26,10 +26,10 @@ type eventView struct {
 
 func (s *server) eventInput(event model.Event) eventInput {
 	start := event.StartsAt.In(s.eventZone)
+	german, english := event.Texts()
 	input := eventInput{
-		ID: event.ID, Title: event.Title, Description: event.Description, Published: event.Published,
-		Organizer: event.Organizer.String, Location: event.Location.String, Link: event.Link.String,
-		StartDate: start.Format(time.DateOnly),
+		ID: event.ID, Published: event.Published, StartDate: start.Format(time.DateOnly),
+		EventText: german, English: english,
 	}
 	if !event.DateOnly {
 		input.StartTime = start.Format("15:04")
@@ -48,6 +48,10 @@ func (s *server) eventView(event model.Event) eventView {
 		Month: start.Format("Jan"), Day: start.Format("02"), When: start.Format("Mon, 2 Jan 2006"),
 		ImageURL: localImageURL(event.File),
 	}
+	// Fall back for display only. Preserve empty inputs for editing and audit history.
+	german, english := view.EventText, view.English
+	view.EventText = german.WithFallback(english)
+	view.English = english.WithFallback(german)
 	if event.Source != nil {
 		view.Source = event.Source.Title
 	}
