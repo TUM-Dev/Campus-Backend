@@ -69,7 +69,7 @@ func TestAdminFeedEditing(t *testing.T) {
 	})
 	t.Run("invalid feed configuration is rejected", func(t *testing.T) {
 		for _, test := range []struct{ key, value string }{
-			{"url", "http://example.com/rss"}, {"url", "https://user:secret@example.com/rss"},
+			{"events_only", "invalid"}, {"url", "http://example.com/rss"}, {"url", "https://user:secret@example.com/rss"},
 			{"url", "javascript:alert(1)"}, {"icon", "0"}, {"interval", "4294967296"},
 		} {
 			invalid := url.Values{}
@@ -138,6 +138,7 @@ func TestAdminFeedEditing(t *testing.T) {
 	t.Run("new disabled feed does not inherit the GORM enabled default", func(t *testing.T) {
 		form.Set("id", "0")
 		form.Set("title", "Disabled new feed")
+		form.Set("events_only", "on")
 		form.Del("enabled")
 		require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost, "/admin/feeds", form, cookie).Code)
 		var created model.NewsSource
@@ -146,6 +147,20 @@ func TestAdminFeedEditing(t *testing.T) {
 		require.NoError(t, db.Where("type = ? AND id = ?", cron.NewsType, created.Source).First(&schedule).Error)
 		require.Zero(t, schedule.Interval)
 		require.False(t, created.Hook.Valid)
+		require.True(t, created.EventsOnly)
+		page := adminRequest(handler, http.MethodGet, "/admin/feeds", nil, cookie)
+		require.Contains(t, page.Body.String(), `name="events_only" type="checkbox" checked`)
+
+		form.Del("events_only")
+		form.Set("id", strconv.FormatInt(created.Source, 10))
+		require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost, "/admin/feeds", form, cookie).Code)
+		require.NoError(t, db.First(&created, created.Source).Error)
+		require.False(t, created.EventsOnly)
+		history := adminRequest(handler, http.MethodGet, "/admin/audit", nil, cookie)
+		require.Contains(t, history.Body.String(), "Feed type")
+		require.Contains(t, history.Body.String(), "Events only")
+		require.Contains(t, history.Body.String(), "News and mixed")
+		form.Set("id", "0")
 	})
 	t.Run("audit failure rolls back the source and schedule", func(t *testing.T) {
 		var schedulesBefore int64

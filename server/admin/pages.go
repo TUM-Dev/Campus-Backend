@@ -204,7 +204,7 @@ func (s *server) feeds(w http.ResponseWriter, r *http.Request, session model.Adm
 		http.Error(w, "Too many icons for the feed editor.", http.StatusConflict)
 		return
 	}
-	data := feedsPage{page: basePage("News feeds", "feeds", session), pagination: paging, Icons: icons}
+	data := feedsPage{page: basePage("News and event feeds", "feeds", session), pagination: paging, Icons: icons}
 	ids := make([]int64, 0, len(sources))
 	for _, source := range sources {
 		ids = append(ids, source.Source)
@@ -240,11 +240,12 @@ func (s *server) feeds(w http.ResponseWriter, r *http.Request, session model.Adm
 }
 
 type feedInput struct {
-	ID       int64  `json:"id"`
-	Title    string `json:"title"`
-	URL      string `json:"url"`
-	IconID   int64  `json:"icon_id"`
-	Interval int32  `json:"interval"`
+	ID         int64  `json:"id"`
+	Title      string `json:"title"`
+	URL        string `json:"url"`
+	IconID     int64  `json:"icon_id"`
+	Interval   int32  `json:"interval"`
+	EventsOnly bool   `json:"events_only"`
 }
 
 type feedAuditDetails struct {
@@ -300,7 +301,11 @@ func parseFeed(r *http.Request) (feedInput, error) {
 	default:
 		return feedInput{}, fmt.Errorf("invalid import enabled value")
 	}
-	return feedInput{ID: id, Title: title, URL: feedURL, IconID: icon, Interval: int32(interval)}, nil
+	eventsOnly := r.PostForm.Get("events_only")
+	if eventsOnly != "" && eventsOnly != "on" {
+		return feedInput{}, fmt.Errorf("invalid events only value")
+	}
+	return feedInput{ID: id, Title: title, URL: feedURL, IconID: icon, Interval: int32(interval), EventsOnly: eventsOnly == "on"}, nil
 }
 
 // sourceIconCondition matches the files the feed editor offers as icons: icons of existing
@@ -338,20 +343,20 @@ func (s *server) saveFeed(w http.ResponseWriter, r *http.Request, session model.
 		if len(jobs) > 1 {
 			return errMultipleSchedules
 		}
-		before := feedInput{ID: source.Source, Title: source.Title, URL: source.URL.String, IconID: source.FileID}
+		before := feedInput{ID: source.Source, Title: source.Title, URL: source.URL.String, IconID: source.FileID, EventsOnly: source.EventsOnly}
 		if len(jobs) == 1 {
 			before.Interval = jobs[0].Interval
 		}
 		action := "feed.update"
 		if input.ID == 0 {
 			action = "feed.create"
-			source = model.NewsSource{Title: input.Title, URL: null.StringFrom(input.URL), FileID: input.IconID}
+			source = model.NewsSource{Title: input.Title, URL: null.StringFrom(input.URL), FileID: input.IconID, EventsOnly: input.EventsOnly}
 			if err := tx.Omit(clause.Associations).Create(&source).Error; err != nil {
 				return err
 			}
 			input.ID = source.Source
 		} else if err := tx.Model(&source).Updates(map[string]any{
-			"title": input.Title, "url": input.URL, "icon": input.IconID,
+			"title": input.Title, "url": input.URL, "icon": input.IconID, "events_only": input.EventsOnly,
 		}).Error; err != nil {
 			return err
 		}
@@ -515,9 +520,16 @@ func auditView(entry model.AdminAudit) auditEntry {
 		}
 		return "Paused"
 	}
+	feedType := func(eventsOnly bool) string {
+		if eventsOnly {
+			return "Events only"
+		}
+		return "News and mixed"
+	}
 	changes := []auditChange{
 		{"Title", details.Before.Title, details.After.Title},
 		{"Feed URL", details.Before.URL, details.After.URL},
+		{"Feed type", feedType(details.Before.EventsOnly), feedType(details.After.EventsOnly)},
 		{"Icon", fmt.Sprintf("File #%d", details.Before.IconID), fmt.Sprintf("File #%d", details.After.IconID)},
 		{"Imports", state(details.Before.Interval), state(details.After.Interval)},
 		{"Import interval", intervalLabel(details.Before.Interval), intervalLabel(details.After.Interval)},
