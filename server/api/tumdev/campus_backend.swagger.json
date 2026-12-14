@@ -815,6 +815,18 @@
             "required": false,
             "type": "string",
             "format": "date-time"
+          },
+          {
+            "name": "language",
+            "description": "Preferred event text language. Defaults to German. Missing fields fall\nback to the other language. Imported entries keep their original text.",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "enum": [
+              "German",
+              "English"
+            ],
+            "default": "German"
           }
         ],
         "tags": [

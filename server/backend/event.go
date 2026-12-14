@@ -18,6 +18,11 @@ func (s *CampusServer) ListEvents(ctx context.Context, req *pb.ListEventsRequest
 		return nil, err
 	}
 
+	language := req.GetLanguage()
+	if language != pb.Language_German && language != pb.Language_English {
+		return nil, status.Error(codes.InvalidArgument, "unsupported event language")
+	}
+
 	var from time.Time
 	if ts := req.GetFrom(); ts != nil {
 		if !ts.IsValid() || ts.AsTime().Year() < 1000 {
@@ -52,15 +57,20 @@ func (s *CampusServer) ListEvents(ctx context.Context, req *pb.ListEventsRequest
 
 	reply := &pb.ListEventsReply{Events: make([]*pb.Event, 0, len(events))}
 	for _, event := range events {
+		preferred, fallback := event.Texts()
+		if language == pb.Language_English {
+			preferred, fallback = fallback, preferred
+		}
+		text := preferred.WithFallback(fallback)
 		item := &pb.Event{
 			Id:          event.ID,
-			Title:       event.Title,
-			Description: event.Description,
+			Title:       text.Title,
+			Description: text.Description,
 			StartsAt:    timestamppb.New(event.StartsAt),
 			DateOnly:    event.DateOnly,
-			Location:    event.Location.String,
-			Organizer:   event.Organizer.String,
-			Link:        event.Link.String,
+			Location:    text.Location,
+			Organizer:   text.Organizer,
+			Link:        text.Link,
 		}
 		if event.EndsAt.Valid {
 			item.EndsAt = timestamppb.New(event.EndsAt.Time)

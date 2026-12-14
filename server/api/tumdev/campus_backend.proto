@@ -977,6 +977,9 @@ message ListEventsRequest {
   google.protobuf.Timestamp from = 1;
   // Only include events starting before this instant. Defaults to unbounded.
   google.protobuf.Timestamp until = 2;
+  // Preferred event text language. Defaults to German. Missing fields fall
+  // back to the other language. Imported entries keep their original text.
+  optional Language language = 3;
 }
 
 message ListEventsReply {
