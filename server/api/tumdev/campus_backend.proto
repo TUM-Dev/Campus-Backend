@@ -214,6 +214,14 @@ service Campus {
   rpc GetLibraryBusyness(GetLibraryBusynessRequest) returns (GetLibraryBusynessReply) {
     option (google.api.http) = {get: "/libraries/{library_id}/busyness"};
   }
+
+  // Published feed and manually curated events, ordered by start time.
+  rpc ListEvents(ListEventsRequest) returns (ListEventsReply) {
+    option (google.api.http) = {
+      get: "/events"
+      response_body: "events"
+    };
+  }
 }
 
 enum DeviceType {
@@ -961,4 +969,33 @@ message GetLibraryBusynessReply {
   bool has_typical_comparison = 5;
   // Quietest upcoming 15-minute study slot (08:00-21:00 Berlin) with historical data, if any
   BusynessSlot best_upcoming_slot = 6;
+}
+
+message ListEventsRequest {
+  // Include events starting at or after this instant and ongoing events with
+  // a known end time. Defaults to the start of today in Europe/Berlin.
+  google.protobuf.Timestamp from = 1;
+  // Only include events starting before this instant. Defaults to unbounded.
+  google.protobuf.Timestamp until = 2;
+}
+
+message ListEventsReply {
+  repeated Event events = 1;
+}
+
+message Event {
+  int64 id = 1;
+  string title = 2;
+  string description = 3;
+  google.protobuf.Timestamp starts_at = 4;
+  google.protobuf.Timestamp ends_at = 5;
+  // Only the calendar date in Europe/Berlin is known.
+  bool date_only = 6;
+  string location = 7;
+  string organizer = 8;
+  string link = 9;
+  string image_url = 10;
+  // Empty for events created without a feed.
+  string source_id = 11;
+  string source_title = 12;
 }
