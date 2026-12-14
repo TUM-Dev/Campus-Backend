@@ -215,6 +215,14 @@ service Campus {
     option (google.api.http) = {get: "/libraries/{library_id}/busyness"};
   }
 
+  // Dedicated calendars and mixed feeds with published events.
+  rpc ListEventSources(ListEventSourcesRequest) returns (ListEventSourcesReply) {
+    option (google.api.http) = {
+      get: "/events/sources"
+      response_body: "sources"
+    };
+  }
+
   // Published feed and manually curated events, ordered by start time.
   rpc ListEvents(ListEventsRequest) returns (ListEventsReply) {
     option (google.api.http) = {
@@ -978,6 +986,15 @@ message GetLibraryBusynessReply {
   BusynessSlot best_upcoming_slot = 6;
 }
 
+message ListEventSourcesRequest {
+  // Select one edition per group. Omit to include all event feeds.
+  optional Language language = 1;
+}
+
+message ListEventSourcesReply {
+  repeated NewsSource sources = 1;
+}
+
 message ListEventsRequest {
   // Include events starting at or after this instant and ongoing events with
   // a known end time. Defaults to the start of today in Europe/Berlin.
@@ -987,6 +1004,9 @@ message ListEventsRequest {
   // Select the preferred imported feed per group. Omit to include all feeds.
   // Manual events default to German and fall back per field in either direction.
   optional Language language = 3;
+  // Limit results to this exact feed from ListEventSources. Explicit source
+  // selection takes precedence over the feed language preference.
+  optional string source_id = 4;
 }
 
 message ListEventsReply {

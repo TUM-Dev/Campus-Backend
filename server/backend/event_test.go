@@ -33,6 +33,17 @@ func TestEventsMigrationAndGateway(t *testing.T) {
 	}
 	require.NoError(t, db.Omit("NewsSource", "File").Create(&rows).Error)
 
+	heilbronn := model.NewsSource{Title: "Heilbronn", FileID: icon.File, URL: null.StringFrom("https://chn.tum.de/news-events/events")}
+	require.NoError(t, db.Omit("File").Create(&heilbronn).Error)
+	// The old HTML parser read date-only strings at UTC midnight.
+	dates := []string{"2027-03-28", "2027-03-29", "2027-10-31", "2027-11-01"}
+	for _, date := range dates {
+		midnight, err := time.Parse(time.DateOnly, date)
+		require.NoError(t, err)
+		row := model.News{NewsSourceID: heilbronn.Source, Title: date, Date: midnight, Link: "https://example.org/" + date}
+		require.NoError(t, db.Omit("NewsSource", "File").Create(&row).Error)
+	}
+
 	// Replay the data migration over existing news as on an upgrade.
 	data, err := os.ReadFile("migration/sql/20261214102225_move_event_feeds.sql")
 	require.NoError(t, err)
@@ -66,6 +77,19 @@ func TestEventsMigrationAndGateway(t *testing.T) {
 		}
 		return items
 	}
+	calendars := get("/events/sources", http.StatusOK)
+	require.Len(t, calendars, 2)
+	require.Equal(t, "Calendar", calendars[0]["title"])
+	require.Equal(t, icon.FullExternalUrl(), calendars[0]["iconUrl"])
+	calendarID := calendars[0]["source"].(string)
+	filtered := get("/events?from=2027-01-10T12:00:00Z&source_id="+calendarID, http.StatusOK)
+	require.Len(t, filtered, 1)
+	require.Equal(t, "Talk", filtered[0]["title"])
+	require.Equal(t, calendarID, filtered[0]["sourceId"])
+	get("/events?sourceId=bad", http.StatusBadRequest)
+	get("/events?source_id=0", http.StatusBadRequest)
+	require.Empty(t, get("/events?source_id=999999", http.StatusOK))
+
 	news := get("/news", http.StatusOK)
 	require.Len(t, news, 1)
 	require.Equal(t, "Event recap", news[0]["title"])
@@ -102,6 +126,15 @@ func TestEventsMigrationAndGateway(t *testing.T) {
 
 	berlin, err := time.LoadLocation("Europe/Berlin")
 	require.NoError(t, err)
+	for _, date := range dates {
+		midnight, err := time.ParseInLocation(time.DateOnly, date, berlin)
+		require.NoError(t, err)
+		window := "/events?from=" + midnight.UTC().Format(time.RFC3339) + "&until=" + midnight.Add(time.Minute).UTC().Format(time.RFC3339)
+		day := get(window, http.StatusOK)
+		require.Len(t, day, 1, date)
+		require.Equal(t, date, day[0]["title"])
+		require.Equal(t, true, day[0]["dateOnly"])
+	}
 	y, m, d := time.Now().In(berlin).Date()
 	today := time.Date(y, m, d, 0, 0, 0, 0, berlin)
 	require.NoError(t, db.Create(&[]model.Event{
@@ -115,4 +148,13 @@ func TestEventsMigrationAndGateway(t *testing.T) {
 	}
 	require.Contains(t, titles, "Today")
 	require.NotContains(t, titles, "Yesterday")
+
+	// A mixed feed becomes discoverable only with a public event.
+	mixed := model.Event{Title: "Seminar", SourceID: null.IntFrom(sources[1].Source), StartsAt: start}
+	require.NoError(t, db.Create(&mixed).Error)
+	require.Len(t, get("/events/sources", http.StatusOK), 2)
+	require.NoError(t, db.Model(&mixed).Update("published", true).Error)
+	calendars = get("/events/sources", http.StatusOK)
+	require.Len(t, calendars, 3)
+	require.Equal(t, "Newsroom", calendars[1]["title"])
 }

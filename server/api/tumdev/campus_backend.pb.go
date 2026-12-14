@@ -6119,6 +6119,95 @@ func (x *GetLibraryBusynessReply) GetBestUpcomingSlot() *BusynessSlot {
 	return nil
 }
 
+type ListEventSourcesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Select one edition per group. Omit to include all event feeds.
+	Language      *Language `protobuf:"varint,1,opt,name=language,proto3,enum=api.Language,oneof" json:"language,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListEventSourcesRequest) Reset() {
+	*x = ListEventSourcesRequest{}
+	mi := &file_tumdev_campus_backend_proto_msgTypes[89]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListEventSourcesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListEventSourcesRequest) ProtoMessage() {}
+
+func (x *ListEventSourcesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tumdev_campus_backend_proto_msgTypes[89]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListEventSourcesRequest.ProtoReflect.Descriptor instead.
+func (*ListEventSourcesRequest) Descriptor() ([]byte, []int) {
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{89}
+}
+
+func (x *ListEventSourcesRequest) GetLanguage() Language {
+	if x != nil && x.Language != nil {
+		return *x.Language
+	}
+	return Language_German
+}
+
+type ListEventSourcesReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sources       []*NewsSource          `protobuf:"bytes,1,rep,name=sources,proto3" json:"sources,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListEventSourcesReply) Reset() {
+	*x = ListEventSourcesReply{}
+	mi := &file_tumdev_campus_backend_proto_msgTypes[90]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListEventSourcesReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListEventSourcesReply) ProtoMessage() {}
+
+func (x *ListEventSourcesReply) ProtoReflect() protoreflect.Message {
+	mi := &file_tumdev_campus_backend_proto_msgTypes[90]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListEventSourcesReply.ProtoReflect.Descriptor instead.
+func (*ListEventSourcesReply) Descriptor() ([]byte, []int) {
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{90}
+}
+
+func (x *ListEventSourcesReply) GetSources() []*NewsSource {
+	if x != nil {
+		return x.Sources
+	}
+	return nil
+}
+
 type ListEventsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Include events starting at or after this instant and ongoing events with
@@ -6128,14 +6217,17 @@ type ListEventsRequest struct {
 	Until *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=until,proto3" json:"until,omitempty"`
 	// Select the preferred imported feed per group. Omit to include all feeds.
 	// Manual events default to German and fall back per field in either direction.
-	Language      *Language `protobuf:"varint,3,opt,name=language,proto3,enum=api.Language,oneof" json:"language,omitempty"`
+	Language *Language `protobuf:"varint,3,opt,name=language,proto3,enum=api.Language,oneof" json:"language,omitempty"`
+	// Limit results to this exact feed from ListEventSources. Explicit source
+	// selection takes precedence over the feed language preference.
+	SourceId      *string `protobuf:"bytes,4,opt,name=source_id,json=sourceId,proto3,oneof" json:"source_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListEventsRequest) Reset() {
 	*x = ListEventsRequest{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[89]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6147,7 +6239,7 @@ func (x *ListEventsRequest) String() string {
 func (*ListEventsRequest) ProtoMessage() {}
 
 func (x *ListEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[89]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6160,7 +6252,7 @@ func (x *ListEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEventsRequest.ProtoReflect.Descriptor instead.
 func (*ListEventsRequest) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{89}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *ListEventsRequest) GetFrom() *timestamppb.Timestamp {
@@ -6184,6 +6276,13 @@ func (x *ListEventsRequest) GetLanguage() Language {
 	return Language_German
 }
 
+func (x *ListEventsRequest) GetSourceId() string {
+	if x != nil && x.SourceId != nil {
+		return *x.SourceId
+	}
+	return ""
+}
+
 type ListEventsReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Events        []*Event               `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
@@ -6193,7 +6292,7 @@ type ListEventsReply struct {
 
 func (x *ListEventsReply) Reset() {
 	*x = ListEventsReply{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[90]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6205,7 +6304,7 @@ func (x *ListEventsReply) String() string {
 func (*ListEventsReply) ProtoMessage() {}
 
 func (x *ListEventsReply) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[90]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6218,7 +6317,7 @@ func (x *ListEventsReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEventsReply.ProtoReflect.Descriptor instead.
 func (*ListEventsReply) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{90}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *ListEventsReply) GetEvents() []*Event {
@@ -6250,7 +6349,7 @@ type Event struct {
 
 func (x *Event) Reset() {
 	*x = Event{}
-	mi := &file_tumdev_campus_backend_proto_msgTypes[91]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6262,7 +6361,7 @@ func (x *Event) String() string {
 func (*Event) ProtoMessage() {}
 
 func (x *Event) ProtoReflect() protoreflect.Message {
-	mi := &file_tumdev_campus_backend_proto_msgTypes[91]
+	mi := &file_tumdev_campus_backend_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6275,7 +6374,7 @@ func (x *Event) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event.ProtoReflect.Descriptor instead.
 func (*Event) Descriptor() ([]byte, []int) {
-	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{91}
+	return file_tumdev_campus_backend_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *Event) GetId() int64 {
@@ -6841,12 +6940,20 @@ const file_tumdev_campus_backend_proto_rawDesc = "" +
 	"\rtypical_slots\x18\x03 \x03(\v2\x11.api.BusynessSlotR\ftypicalSlots\x12,\n" +
 	"\x12vs_typical_percent\x18\x04 \x01(\x01R\x10vsTypicalPercent\x124\n" +
 	"\x16has_typical_comparison\x18\x05 \x01(\bR\x14hasTypicalComparison\x12?\n" +
-	"\x12best_upcoming_slot\x18\x06 \x01(\v2\x11.api.BusynessSlotR\x10bestUpcomingSlot\"\xb2\x01\n" +
+	"\x12best_upcoming_slot\x18\x06 \x01(\v2\x11.api.BusynessSlotR\x10bestUpcomingSlot\"V\n" +
+	"\x17ListEventSourcesRequest\x12.\n" +
+	"\blanguage\x18\x01 \x01(\x0e2\r.api.LanguageH\x00R\blanguage\x88\x01\x01B\v\n" +
+	"\t_language\"B\n" +
+	"\x15ListEventSourcesReply\x12)\n" +
+	"\asources\x18\x01 \x03(\v2\x0f.api.NewsSourceR\asources\"\xe2\x01\n" +
 	"\x11ListEventsRequest\x12.\n" +
 	"\x04from\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x04from\x120\n" +
 	"\x05until\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\x12.\n" +
-	"\blanguage\x18\x03 \x01(\x0e2\r.api.LanguageH\x00R\blanguage\x88\x01\x01B\v\n" +
-	"\t_language\"5\n" +
+	"\blanguage\x18\x03 \x01(\x0e2\r.api.LanguageH\x00R\blanguage\x88\x01\x01\x12 \n" +
+	"\tsource_id\x18\x04 \x01(\tH\x01R\bsourceId\x88\x01\x01B\v\n" +
+	"\t_languageB\f\n" +
+	"\n" +
+	"_source_id\"5\n" +
 	"\x0fListEventsReply\x12\"\n" +
 	"\x06events\x18\x01 \x03(\v2\n" +
 	".api.EventR\x06events\"\x85\x03\n" +
@@ -6881,7 +6988,7 @@ const file_tumdev_campus_backend_proto_rawDesc = "" +
 	"\bLanguage\x12\n" +
 	"\n" +
 	"\x06German\x10\x00\x12\v\n" +
-	"\aEnglish\x10\x012\x8f\x1b\n" +
+	"\aEnglish\x10\x012\xff\x1b\n" +
 	"\x06Campus\x12d\n" +
 	"\x0eListNewsAlerts\x12\x1a.api.ListNewsAlertsRequest\x1a\x18.api.ListNewsAlertsReply\"\x1c\x82\xd3\xe4\x93\x02\x16b\x06alerts\x12\f/news/alerts\x12i\n" +
 	"\x0fListNewsSources\x12\x1b.api.ListNewsSourcesRequest\x1a\x19.api.ListNewsSourcesReply\"\x1e\x82\xd3\xe4\x93\x02\x18b\asources\x12\r/news/sources\x12I\n" +
@@ -6917,7 +7024,8 @@ const file_tumdev_campus_backend_proto_rawDesc = "" +
 	"\x10ListStudentGroup\x12\x1c.api.ListStudentGroupRequest\x1a\x1a.api.ListStudentGroupReply\"\x17\x82\xd3\xe4\x93\x02\x11\x12\x0f/student_groups\x12W\n" +
 	"\rListLibraries\x12\x19.api.ListLibrariesRequest\x1a\x17.api.ListLibrariesReply\"\x12\x82\xd3\xe4\x93\x02\f\x12\n" +
 	"/libraries\x12|\n" +
-	"\x12GetLibraryBusyness\x12\x1e.api.GetLibraryBusynessRequest\x1a\x1c.api.GetLibraryBusynessReply\"(\x82\xd3\xe4\x93\x02\"\x12 /libraries/{library_id}/busyness\x12S\n" +
+	"\x12GetLibraryBusyness\x12\x1e.api.GetLibraryBusynessRequest\x1a\x1c.api.GetLibraryBusynessReply\"(\x82\xd3\xe4\x93\x02\"\x12 /libraries/{library_id}/busyness\x12n\n" +
+	"\x10ListEventSources\x12\x1c.api.ListEventSourcesRequest\x1a\x1a.api.ListEventSourcesReply\" \x82\xd3\xe4\x93\x02\x1ab\asources\x12\x0f/events/sources\x12S\n" +
 	"\n" +
 	"ListEvents\x12\x16.api.ListEventsRequest\x1a\x14.api.ListEventsReply\"\x17\x82\xd3\xe4\x93\x02\x11b\x06events\x12\a/eventsB^\n" +
 	"\x12app.tum.campus.apiB\x0eCampusApiProtoP\x01Z%github.com/TUM-Dev/Campus-Backend/api\xaa\x02\x0eCampusApiProtob\x06proto3"
@@ -6935,7 +7043,7 @@ func file_tumdev_campus_backend_proto_rawDescGZIP() []byte {
 }
 
 var file_tumdev_campus_backend_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_tumdev_campus_backend_proto_msgTypes = make([]protoimpl.MessageInfo, 92)
+var file_tumdev_campus_backend_proto_msgTypes = make([]protoimpl.MessageInfo, 94)
 var file_tumdev_campus_backend_proto_goTypes = []any{
 	(DeviceType)(0),                         // 0: api.DeviceType
 	(RatingSortOrder)(0),                    // 1: api.RatingSortOrder
@@ -7031,66 +7139,68 @@ var file_tumdev_campus_backend_proto_goTypes = []any{
 	(*ListLibrariesReply)(nil),              // 91: api.ListLibrariesReply
 	(*GetLibraryBusynessRequest)(nil),       // 92: api.GetLibraryBusynessRequest
 	(*GetLibraryBusynessReply)(nil),         // 93: api.GetLibraryBusynessReply
-	(*ListEventsRequest)(nil),               // 94: api.ListEventsRequest
-	(*ListEventsReply)(nil),                 // 95: api.ListEventsReply
-	(*Event)(nil),                           // 96: api.Event
-	(*timestamppb.Timestamp)(nil),           // 97: google.protobuf.Timestamp
+	(*ListEventSourcesRequest)(nil),         // 94: api.ListEventSourcesRequest
+	(*ListEventSourcesReply)(nil),           // 95: api.ListEventSourcesReply
+	(*ListEventsRequest)(nil),               // 96: api.ListEventsRequest
+	(*ListEventsReply)(nil),                 // 97: api.ListEventsReply
+	(*Event)(nil),                           // 98: api.Event
+	(*timestamppb.Timestamp)(nil),           // 99: google.protobuf.Timestamp
 }
 var file_tumdev_campus_backend_proto_depIdxs = []int32{
 	0,   // 0: api.CreateDeviceRequest.device_type:type_name -> api.DeviceType
 	0,   // 1: api.DeleteDeviceRequest.device_type:type_name -> api.DeviceType
-	97,  // 2: api.News.created:type_name -> google.protobuf.Timestamp
-	97,  // 3: api.News.date:type_name -> google.protobuf.Timestamp
+	99,  // 2: api.News.created:type_name -> google.protobuf.Timestamp
+	99,  // 3: api.News.date:type_name -> google.protobuf.Timestamp
 	9,   // 4: api.ListNewsReply.news:type_name -> api.News
-	97,  // 5: api.ListNewsRequest.oldest_date_at:type_name -> google.protobuf.Timestamp
+	99,  // 5: api.ListNewsRequest.oldest_date_at:type_name -> google.protobuf.Timestamp
 	3,   // 6: api.ListNewsRequest.language:type_name -> api.Language
 	3,   // 7: api.ListNewsSourcesRequest.language:type_name -> api.Language
 	14,  // 8: api.ListNewsSourcesReply.sources:type_name -> api.NewsSource
 	17,  // 9: api.ListNewsAlertsReply.alerts:type_name -> api.NewsAlert
-	97,  // 10: api.NewsAlert.created:type_name -> google.protobuf.Timestamp
-	97,  // 11: api.NewsAlert.from:type_name -> google.protobuf.Timestamp
-	97,  // 12: api.NewsAlert.to:type_name -> google.protobuf.Timestamp
-	97,  // 13: api.ListCanteenRatingsRequest.from:type_name -> google.protobuf.Timestamp
-	97,  // 14: api.ListCanteenRatingsRequest.to:type_name -> google.protobuf.Timestamp
+	99,  // 10: api.NewsAlert.created:type_name -> google.protobuf.Timestamp
+	99,  // 11: api.NewsAlert.from:type_name -> google.protobuf.Timestamp
+	99,  // 12: api.NewsAlert.to:type_name -> google.protobuf.Timestamp
+	99,  // 13: api.ListCanteenRatingsRequest.from:type_name -> google.protobuf.Timestamp
+	99,  // 14: api.ListCanteenRatingsRequest.to:type_name -> google.protobuf.Timestamp
 	1,   // 15: api.ListCanteenRatingsRequest.sort_by:type_name -> api.RatingSortOrder
 	23,  // 16: api.ListCanteenRatingsReply.rating:type_name -> api.SingleRatingReply
 	48,  // 17: api.ListCanteenRatingsReply.rating_tags:type_name -> api.RatingTagResult
 	19,  // 18: api.ListCanteenRatingsReply.distribution:type_name -> api.RatingDistribution
-	97,  // 19: api.GetDishRatingsRequest.from:type_name -> google.protobuf.Timestamp
-	97,  // 20: api.GetDishRatingsRequest.to:type_name -> google.protobuf.Timestamp
+	99,  // 19: api.GetDishRatingsRequest.from:type_name -> google.protobuf.Timestamp
+	99,  // 20: api.GetDishRatingsRequest.to:type_name -> google.protobuf.Timestamp
 	1,   // 21: api.GetDishRatingsRequest.sort_by:type_name -> api.RatingSortOrder
 	23,  // 22: api.GetDishRatingsReply.rating:type_name -> api.SingleRatingReply
 	48,  // 23: api.GetDishRatingsReply.rating_tags:type_name -> api.RatingTagResult
 	48,  // 24: api.GetDishRatingsReply.name_tags:type_name -> api.RatingTagResult
 	19,  // 25: api.GetDishRatingsReply.distribution:type_name -> api.RatingDistribution
 	47,  // 26: api.SingleRatingReply.rating_tags:type_name -> api.RatingTagNewRequest
-	97,  // 27: api.SingleRatingReply.visited:type_name -> google.protobuf.Timestamp
-	97,  // 28: api.SingleRatingReply.updated_at:type_name -> google.protobuf.Timestamp
+	99,  // 27: api.SingleRatingReply.visited:type_name -> google.protobuf.Timestamp
+	99,  // 28: api.SingleRatingReply.updated_at:type_name -> google.protobuf.Timestamp
 	46,  // 29: api.CreateCanteenRatingRequest.rating_tags:type_name -> api.RatingTag
 	46,  // 30: api.CreateDishRatingRequest.rating_tags:type_name -> api.RatingTag
 	46,  // 31: api.UpdateDishRatingRequest.rating_tags:type_name -> api.RatingTag
-	97,  // 32: api.DishPhoto.visited:type_name -> google.protobuf.Timestamp
+	99,  // 32: api.DishPhoto.visited:type_name -> google.protobuf.Timestamp
 	37,  // 33: api.ListDishPhotosReply.photos:type_name -> api.DishPhoto
 	45,  // 34: api.ListAvailableDishTagsReply.rating_tags:type_name -> api.TagsOverview
 	45,  // 35: api.ListNameTagsReply.rating_tags:type_name -> api.TagsOverview
 	45,  // 36: api.ListAvailableCanteenTagsReply.rating_tags:type_name -> api.TagsOverview
 	51,  // 37: api.ListCanteensReply.canteen:type_name -> api.Canteen
-	97,  // 38: api.ListDishRatingSummariesRequest.from:type_name -> google.protobuf.Timestamp
-	97,  // 39: api.ListDishRatingSummariesRequest.to:type_name -> google.protobuf.Timestamp
+	99,  // 38: api.ListDishRatingSummariesRequest.from:type_name -> google.protobuf.Timestamp
+	99,  // 39: api.ListDishRatingSummariesRequest.to:type_name -> google.protobuf.Timestamp
 	19,  // 40: api.DishRatingSummary.distribution:type_name -> api.RatingDistribution
 	48,  // 41: api.DishRatingSummary.rating_tags:type_name -> api.RatingTagResult
 	48,  // 42: api.DishRatingSummary.name_tags:type_name -> api.RatingTagResult
 	55,  // 43: api.ListDishRatingSummariesReply.summaries:type_name -> api.DishRatingSummary
 	58,  // 44: api.ListTopRatedDishesReply.dishes:type_name -> api.TopRatedDish
-	97,  // 45: api.ListMoviesRequest.oldest_date_at:type_name -> google.protobuf.Timestamp
+	99,  // 45: api.ListMoviesRequest.oldest_date_at:type_name -> google.protobuf.Timestamp
 	2,   // 46: api.ListMoviesRequest.cinema:type_name -> api.Cinema
 	67,  // 47: api.ListMoviesReply.movies:type_name -> api.Movie
-	97,  // 48: api.Movie.date:type_name -> google.protobuf.Timestamp
-	97,  // 49: api.Movie.created:type_name -> google.protobuf.Timestamp
+	99,  // 48: api.Movie.date:type_name -> google.protobuf.Timestamp
+	99,  // 49: api.Movie.created:type_name -> google.protobuf.Timestamp
 	2,   // 50: api.Movie.cinema:type_name -> api.Cinema
 	4,   // 51: api.CreateFeedbackRequest.recipient:type_name -> api.CreateFeedbackRequest.Recipient
 	69,  // 52: api.CreateFeedbackRequest.location:type_name -> api.Coordinate
-	97,  // 53: api.GetCanteenHeadCountReply.timestamp:type_name -> google.protobuf.Timestamp
+	99,  // 53: api.GetCanteenHeadCountReply.timestamp:type_name -> google.protobuf.Timestamp
 	77,  // 54: api.GetCanteenBusynessReply.current:type_name -> api.GetCanteenHeadCountReply
 	79,  // 55: api.GetCanteenBusynessReply.typical_slots:type_name -> api.BusynessSlot
 	79,  // 56: api.GetCanteenBusynessReply.best_upcoming_slot:type_name -> api.BusynessSlot
@@ -7101,86 +7211,90 @@ var file_tumdev_campus_backend_proto_depIdxs = []int32{
 	84,  // 61: api.ListStudentGroupReply.student_clubs:type_name -> api.StudentClubCollection
 	88,  // 62: api.ListStudentGroupReply.student_councils:type_name -> api.StudentCouncilCollection
 	87,  // 63: api.StudentCouncilCollection.councils:type_name -> api.StudentCouncil
-	97,  // 64: api.LibraryOccupancy.timestamp:type_name -> google.protobuf.Timestamp
+	99,  // 64: api.LibraryOccupancy.timestamp:type_name -> google.protobuf.Timestamp
 	90,  // 65: api.ListLibrariesReply.libraries:type_name -> api.LibraryOccupancy
 	90,  // 66: api.GetLibraryBusynessReply.current:type_name -> api.LibraryOccupancy
 	79,  // 67: api.GetLibraryBusynessReply.typical_slots:type_name -> api.BusynessSlot
 	79,  // 68: api.GetLibraryBusynessReply.best_upcoming_slot:type_name -> api.BusynessSlot
-	97,  // 69: api.ListEventsRequest.from:type_name -> google.protobuf.Timestamp
-	97,  // 70: api.ListEventsRequest.until:type_name -> google.protobuf.Timestamp
-	3,   // 71: api.ListEventsRequest.language:type_name -> api.Language
-	96,  // 72: api.ListEventsReply.events:type_name -> api.Event
-	97,  // 73: api.Event.starts_at:type_name -> google.protobuf.Timestamp
-	97,  // 74: api.Event.ends_at:type_name -> google.protobuf.Timestamp
-	15,  // 75: api.Campus.ListNewsAlerts:input_type -> api.ListNewsAlertsRequest
-	12,  // 76: api.Campus.ListNewsSources:input_type -> api.ListNewsSourcesRequest
-	11,  // 77: api.Campus.ListNews:input_type -> api.ListNewsRequest
-	18,  // 78: api.Campus.ListCanteenRatings:input_type -> api.ListCanteenRatingsRequest
-	21,  // 79: api.Campus.GetDishRatings:input_type -> api.GetDishRatingsRequest
-	25,  // 80: api.Campus.CreateCanteenRating:input_type -> api.CreateCanteenRatingRequest
-	27,  // 81: api.Campus.CreateDishRating:input_type -> api.CreateDishRatingRequest
-	28,  // 82: api.Campus.UpdateDishRating:input_type -> api.UpdateDishRatingRequest
-	30,  // 83: api.Campus.DeleteDishRating:input_type -> api.DeleteDishRatingRequest
-	32,  // 84: api.Campus.ReportDishRating:input_type -> api.ReportDishRatingRequest
-	34,  // 85: api.Campus.VoteDishRating:input_type -> api.VoteDishRatingRequest
-	36,  // 86: api.Campus.ListDishPhotos:input_type -> api.ListDishPhotosRequest
-	39,  // 87: api.Campus.ListAvailableDishTags:input_type -> api.ListAvailableDishTagsRequest
-	41,  // 88: api.Campus.ListNameTags:input_type -> api.ListNameTagsRequest
-	43,  // 89: api.Campus.ListAvailableCanteenTags:input_type -> api.ListAvailableCanteenTagsRequest
-	49,  // 90: api.Campus.ListCanteens:input_type -> api.ListCanteensRequest
-	52,  // 91: api.Campus.ListDishes:input_type -> api.ListDishesRequest
-	54,  // 92: api.Campus.ListDishRatingSummaries:input_type -> api.ListDishRatingSummariesRequest
-	57,  // 93: api.Campus.ListTopRatedDishes:input_type -> api.ListTopRatedDishesRequest
-	60,  // 94: api.Campus.ReportDishSoldOut:input_type -> api.ReportDishSoldOutRequest
-	63,  // 95: api.Campus.GetUpdateNote:input_type -> api.GetUpdateNoteRequest
-	65,  // 96: api.Campus.ListMovies:input_type -> api.ListMoviesRequest
-	68,  // 97: api.Campus.CreateFeedback:input_type -> api.CreateFeedbackRequest
-	76,  // 98: api.Campus.GetCanteenHeadCount:input_type -> api.GetCanteenHeadCountRequest
-	78,  // 99: api.Campus.GetCanteenBusyness:input_type -> api.GetCanteenBusynessRequest
-	5,   // 100: api.Campus.CreateDevice:input_type -> api.CreateDeviceRequest
-	7,   // 101: api.Campus.DeleteDevice:input_type -> api.DeleteDeviceRequest
-	81,  // 102: api.Campus.ListStudentClub:input_type -> api.ListStudentClubRequest
-	85,  // 103: api.Campus.ListStudentGroup:input_type -> api.ListStudentGroupRequest
-	89,  // 104: api.Campus.ListLibraries:input_type -> api.ListLibrariesRequest
-	92,  // 105: api.Campus.GetLibraryBusyness:input_type -> api.GetLibraryBusynessRequest
-	94,  // 106: api.Campus.ListEvents:input_type -> api.ListEventsRequest
-	16,  // 107: api.Campus.ListNewsAlerts:output_type -> api.ListNewsAlertsReply
-	13,  // 108: api.Campus.ListNewsSources:output_type -> api.ListNewsSourcesReply
-	10,  // 109: api.Campus.ListNews:output_type -> api.ListNewsReply
-	20,  // 110: api.Campus.ListCanteenRatings:output_type -> api.ListCanteenRatingsReply
-	22,  // 111: api.Campus.GetDishRatings:output_type -> api.GetDishRatingsReply
-	24,  // 112: api.Campus.CreateCanteenRating:output_type -> api.CreateCanteenRatingReply
-	26,  // 113: api.Campus.CreateDishRating:output_type -> api.CreateDishRatingReply
-	29,  // 114: api.Campus.UpdateDishRating:output_type -> api.UpdateDishRatingReply
-	31,  // 115: api.Campus.DeleteDishRating:output_type -> api.DeleteDishRatingReply
-	33,  // 116: api.Campus.ReportDishRating:output_type -> api.ReportDishRatingReply
-	35,  // 117: api.Campus.VoteDishRating:output_type -> api.VoteDishRatingReply
-	38,  // 118: api.Campus.ListDishPhotos:output_type -> api.ListDishPhotosReply
-	40,  // 119: api.Campus.ListAvailableDishTags:output_type -> api.ListAvailableDishTagsReply
-	42,  // 120: api.Campus.ListNameTags:output_type -> api.ListNameTagsReply
-	44,  // 121: api.Campus.ListAvailableCanteenTags:output_type -> api.ListAvailableCanteenTagsReply
-	50,  // 122: api.Campus.ListCanteens:output_type -> api.ListCanteensReply
-	53,  // 123: api.Campus.ListDishes:output_type -> api.ListDishesReply
-	56,  // 124: api.Campus.ListDishRatingSummaries:output_type -> api.ListDishRatingSummariesReply
-	59,  // 125: api.Campus.ListTopRatedDishes:output_type -> api.ListTopRatedDishesReply
-	61,  // 126: api.Campus.ReportDishSoldOut:output_type -> api.ReportDishSoldOutReply
-	64,  // 127: api.Campus.GetUpdateNote:output_type -> api.GetUpdateNoteReply
-	66,  // 128: api.Campus.ListMovies:output_type -> api.ListMoviesReply
-	70,  // 129: api.Campus.CreateFeedback:output_type -> api.CreateFeedbackReply
-	77,  // 130: api.Campus.GetCanteenHeadCount:output_type -> api.GetCanteenHeadCountReply
-	80,  // 131: api.Campus.GetCanteenBusyness:output_type -> api.GetCanteenBusynessReply
-	6,   // 132: api.Campus.CreateDevice:output_type -> api.CreateDeviceReply
-	8,   // 133: api.Campus.DeleteDevice:output_type -> api.DeleteDeviceReply
-	82,  // 134: api.Campus.ListStudentClub:output_type -> api.ListStudentClubReply
-	86,  // 135: api.Campus.ListStudentGroup:output_type -> api.ListStudentGroupReply
-	91,  // 136: api.Campus.ListLibraries:output_type -> api.ListLibrariesReply
-	93,  // 137: api.Campus.GetLibraryBusyness:output_type -> api.GetLibraryBusynessReply
-	95,  // 138: api.Campus.ListEvents:output_type -> api.ListEventsReply
-	107, // [107:139] is the sub-list for method output_type
-	75,  // [75:107] is the sub-list for method input_type
-	75,  // [75:75] is the sub-list for extension type_name
-	75,  // [75:75] is the sub-list for extension extendee
-	0,   // [0:75] is the sub-list for field type_name
+	3,   // 69: api.ListEventSourcesRequest.language:type_name -> api.Language
+	14,  // 70: api.ListEventSourcesReply.sources:type_name -> api.NewsSource
+	99,  // 71: api.ListEventsRequest.from:type_name -> google.protobuf.Timestamp
+	99,  // 72: api.ListEventsRequest.until:type_name -> google.protobuf.Timestamp
+	3,   // 73: api.ListEventsRequest.language:type_name -> api.Language
+	98,  // 74: api.ListEventsReply.events:type_name -> api.Event
+	99,  // 75: api.Event.starts_at:type_name -> google.protobuf.Timestamp
+	99,  // 76: api.Event.ends_at:type_name -> google.protobuf.Timestamp
+	15,  // 77: api.Campus.ListNewsAlerts:input_type -> api.ListNewsAlertsRequest
+	12,  // 78: api.Campus.ListNewsSources:input_type -> api.ListNewsSourcesRequest
+	11,  // 79: api.Campus.ListNews:input_type -> api.ListNewsRequest
+	18,  // 80: api.Campus.ListCanteenRatings:input_type -> api.ListCanteenRatingsRequest
+	21,  // 81: api.Campus.GetDishRatings:input_type -> api.GetDishRatingsRequest
+	25,  // 82: api.Campus.CreateCanteenRating:input_type -> api.CreateCanteenRatingRequest
+	27,  // 83: api.Campus.CreateDishRating:input_type -> api.CreateDishRatingRequest
+	28,  // 84: api.Campus.UpdateDishRating:input_type -> api.UpdateDishRatingRequest
+	30,  // 85: api.Campus.DeleteDishRating:input_type -> api.DeleteDishRatingRequest
+	32,  // 86: api.Campus.ReportDishRating:input_type -> api.ReportDishRatingRequest
+	34,  // 87: api.Campus.VoteDishRating:input_type -> api.VoteDishRatingRequest
+	36,  // 88: api.Campus.ListDishPhotos:input_type -> api.ListDishPhotosRequest
+	39,  // 89: api.Campus.ListAvailableDishTags:input_type -> api.ListAvailableDishTagsRequest
+	41,  // 90: api.Campus.ListNameTags:input_type -> api.ListNameTagsRequest
+	43,  // 91: api.Campus.ListAvailableCanteenTags:input_type -> api.ListAvailableCanteenTagsRequest
+	49,  // 92: api.Campus.ListCanteens:input_type -> api.ListCanteensRequest
+	52,  // 93: api.Campus.ListDishes:input_type -> api.ListDishesRequest
+	54,  // 94: api.Campus.ListDishRatingSummaries:input_type -> api.ListDishRatingSummariesRequest
+	57,  // 95: api.Campus.ListTopRatedDishes:input_type -> api.ListTopRatedDishesRequest
+	60,  // 96: api.Campus.ReportDishSoldOut:input_type -> api.ReportDishSoldOutRequest
+	63,  // 97: api.Campus.GetUpdateNote:input_type -> api.GetUpdateNoteRequest
+	65,  // 98: api.Campus.ListMovies:input_type -> api.ListMoviesRequest
+	68,  // 99: api.Campus.CreateFeedback:input_type -> api.CreateFeedbackRequest
+	76,  // 100: api.Campus.GetCanteenHeadCount:input_type -> api.GetCanteenHeadCountRequest
+	78,  // 101: api.Campus.GetCanteenBusyness:input_type -> api.GetCanteenBusynessRequest
+	5,   // 102: api.Campus.CreateDevice:input_type -> api.CreateDeviceRequest
+	7,   // 103: api.Campus.DeleteDevice:input_type -> api.DeleteDeviceRequest
+	81,  // 104: api.Campus.ListStudentClub:input_type -> api.ListStudentClubRequest
+	85,  // 105: api.Campus.ListStudentGroup:input_type -> api.ListStudentGroupRequest
+	89,  // 106: api.Campus.ListLibraries:input_type -> api.ListLibrariesRequest
+	92,  // 107: api.Campus.GetLibraryBusyness:input_type -> api.GetLibraryBusynessRequest
+	94,  // 108: api.Campus.ListEventSources:input_type -> api.ListEventSourcesRequest
+	96,  // 109: api.Campus.ListEvents:input_type -> api.ListEventsRequest
+	16,  // 110: api.Campus.ListNewsAlerts:output_type -> api.ListNewsAlertsReply
+	13,  // 111: api.Campus.ListNewsSources:output_type -> api.ListNewsSourcesReply
+	10,  // 112: api.Campus.ListNews:output_type -> api.ListNewsReply
+	20,  // 113: api.Campus.ListCanteenRatings:output_type -> api.ListCanteenRatingsReply
+	22,  // 114: api.Campus.GetDishRatings:output_type -> api.GetDishRatingsReply
+	24,  // 115: api.Campus.CreateCanteenRating:output_type -> api.CreateCanteenRatingReply
+	26,  // 116: api.Campus.CreateDishRating:output_type -> api.CreateDishRatingReply
+	29,  // 117: api.Campus.UpdateDishRating:output_type -> api.UpdateDishRatingReply
+	31,  // 118: api.Campus.DeleteDishRating:output_type -> api.DeleteDishRatingReply
+	33,  // 119: api.Campus.ReportDishRating:output_type -> api.ReportDishRatingReply
+	35,  // 120: api.Campus.VoteDishRating:output_type -> api.VoteDishRatingReply
+	38,  // 121: api.Campus.ListDishPhotos:output_type -> api.ListDishPhotosReply
+	40,  // 122: api.Campus.ListAvailableDishTags:output_type -> api.ListAvailableDishTagsReply
+	42,  // 123: api.Campus.ListNameTags:output_type -> api.ListNameTagsReply
+	44,  // 124: api.Campus.ListAvailableCanteenTags:output_type -> api.ListAvailableCanteenTagsReply
+	50,  // 125: api.Campus.ListCanteens:output_type -> api.ListCanteensReply
+	53,  // 126: api.Campus.ListDishes:output_type -> api.ListDishesReply
+	56,  // 127: api.Campus.ListDishRatingSummaries:output_type -> api.ListDishRatingSummariesReply
+	59,  // 128: api.Campus.ListTopRatedDishes:output_type -> api.ListTopRatedDishesReply
+	61,  // 129: api.Campus.ReportDishSoldOut:output_type -> api.ReportDishSoldOutReply
+	64,  // 130: api.Campus.GetUpdateNote:output_type -> api.GetUpdateNoteReply
+	66,  // 131: api.Campus.ListMovies:output_type -> api.ListMoviesReply
+	70,  // 132: api.Campus.CreateFeedback:output_type -> api.CreateFeedbackReply
+	77,  // 133: api.Campus.GetCanteenHeadCount:output_type -> api.GetCanteenHeadCountReply
+	80,  // 134: api.Campus.GetCanteenBusyness:output_type -> api.GetCanteenBusynessReply
+	6,   // 135: api.Campus.CreateDevice:output_type -> api.CreateDeviceReply
+	8,   // 136: api.Campus.DeleteDevice:output_type -> api.DeleteDeviceReply
+	82,  // 137: api.Campus.ListStudentClub:output_type -> api.ListStudentClubReply
+	86,  // 138: api.Campus.ListStudentGroup:output_type -> api.ListStudentGroupReply
+	91,  // 139: api.Campus.ListLibraries:output_type -> api.ListLibrariesReply
+	93,  // 140: api.Campus.GetLibraryBusyness:output_type -> api.GetLibraryBusynessReply
+	95,  // 141: api.Campus.ListEventSources:output_type -> api.ListEventSourcesReply
+	97,  // 142: api.Campus.ListEvents:output_type -> api.ListEventsReply
+	110, // [110:143] is the sub-list for method output_type
+	77,  // [77:110] is the sub-list for method input_type
+	77,  // [77:77] is the sub-list for extension type_name
+	77,  // [77:77] is the sub-list for extension extendee
+	0,   // [0:77] is the sub-list for field type_name
 }
 
 func init() { file_tumdev_campus_backend_proto_init() }
@@ -7197,13 +7311,14 @@ func file_tumdev_campus_backend_proto_init() {
 	file_tumdev_campus_backend_proto_msgTypes[82].OneofWrappers = []any{}
 	file_tumdev_campus_backend_proto_msgTypes[87].OneofWrappers = []any{}
 	file_tumdev_campus_backend_proto_msgTypes[89].OneofWrappers = []any{}
+	file_tumdev_campus_backend_proto_msgTypes[91].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tumdev_campus_backend_proto_rawDesc), len(file_tumdev_campus_backend_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   92,
+			NumMessages:   94,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

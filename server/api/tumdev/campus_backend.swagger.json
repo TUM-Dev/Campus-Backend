@@ -827,6 +827,54 @@
               "English"
             ],
             "default": "German"
+          },
+          {
+            "name": "sourceId",
+            "description": "Limit results to this exact feed from ListEventSources. Explicit source\nselection takes precedence over the feed language preference.",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "Campus"
+        ]
+      }
+    },
+    "/events/sources": {
+      "get": {
+        "summary": "Dedicated calendars and mixed feeds with published events.",
+        "operationId": "Campus_ListEventSources",
+        "responses": {
+          "200": {
+            "description": "",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "$ref": "#/definitions/apiNewsSource"
+              }
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "language",
+            "description": "Select one edition per group. Omit to include all event feeds.",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "enum": [
+              "German",
+              "English"
+            ],
+            "default": "German"
           }
         ],
         "tags": [
@@ -2182,6 +2230,18 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        }
+      }
+    },
+    "apiListEventSourcesReply": {
+      "type": "object",
+      "properties": {
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/apiNewsSource"
           }
         }
       }

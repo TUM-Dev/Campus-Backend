@@ -78,6 +78,9 @@ func TestFeedLanguagesGateway(t *testing.T) {
 	const events = "/events?from=2027-01-01T00:00:00Z"
 	check(events, "News DE", "News EN", "Mixed", "Standalone", "Unpaired", "Calendar DE", "Calendar EN", "Manuell")
 	check(events+"&language=English", "News EN", "Mixed", "Standalone", "Unpaired", "Calendar EN", "Manual")
+	check("/events/sources?language=English", "News EN", "Mixed", "Standalone", "Unpaired", "Calendar EN")
+	check("/events/sources?language=German", "News DE", "Mixed", "Standalone", "Unpaired", "Calendar DE")
+	check(fmt.Sprintf("%s&source_id=%d&language=English", events, sources[5].Source), "Calendar DE")
 	check(events+"&language=German", "News DE", "Mixed", "Standalone", "Unpaired", "Calendar DE", "Manuell")
 	require.NoError(t, db.Model(&model.Event{}).Where("source_id = ?", sources[6].Source).Update("published", false).Error)
 	check(events+"&language=English", "News EN", "Mixed", "Standalone", "Unpaired", "Manual")

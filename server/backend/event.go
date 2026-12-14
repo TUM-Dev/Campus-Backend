@@ -13,6 +13,39 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
+func (s *CampusServer) ListEventSources(ctx context.Context, req *pb.ListEventSourcesRequest) (*pb.ListEventSourcesReply, error) {
+	if err := s.checkDevice(ctx); err != nil {
+		return nil, err
+	}
+
+	if req == nil {
+		req = &pb.ListEventSourcesRequest{}
+	}
+	language, err := feedLanguage(req.Language)
+	if err != nil {
+		return nil, err
+	}
+	query := s.db.WithContext(ctx).Joins("File").
+		Where(`news_sources.events_only OR EXISTS (
+            SELECT 1 FROM events WHERE events.source_id = news_sources.source AND events.published
+        )`)
+	if language != "" {
+		query = query.Where("news_sources.source IN (?)", preferredFeedIDs(s.db, language, 0))
+	}
+	var sources []model.NewsSource
+	if err := query.Order("news_sources.source").Find(&sources).Error; err != nil {
+		log.WithError(err).Error("listing event sources")
+		return nil, status.Error(codes.Internal, "could not list event sources")
+	}
+	reply := &pb.ListEventSourcesReply{Sources: make([]*pb.NewsSource, 0, len(sources))}
+	for _, source := range sources {
+		reply.Sources = append(reply.Sources, &pb.NewsSource{
+			Source: strconv.FormatInt(source.Source, 10), Title: source.Title, IconUrl: source.File.FullExternalUrl(),
+		})
+	}
+	return reply, nil
+}
+
 func (s *CampusServer) ListEvents(ctx context.Context, req *pb.ListEventsRequest) (*pb.ListEventsReply, error) {
 	if err := s.checkDevice(ctx); err != nil {
 		return nil, err
@@ -45,7 +78,7 @@ func (s *CampusServer) ListEvents(ctx context.Context, req *pb.ListEventsRequest
 	query := s.db.WithContext(ctx).Joins("Source").Joins("File").
 		Where("events.published = ?", true).
 		Where("(events.starts_at >= ? OR events.ends_at > ?)", from, from)
-	if language != "" {
+	if language != "" && req.SourceId == nil {
 		query = query.Where("(events.source_id IS NULL OR events.source_id IN (?))", preferredFeedIDs(s.db, language, 0))
 	}
 	if until := req.GetUntil(); until != nil {
@@ -53,6 +86,14 @@ func (s *CampusServer) ListEvents(ctx context.Context, req *pb.ListEventsRequest
 			return nil, status.Error(codes.InvalidArgument, "until must be after from")
 		}
 		query = query.Where("events.starts_at < ?", until.AsTime())
+	}
+
+	if req.SourceId != nil {
+		id, err := strconv.ParseInt(req.GetSourceId(), 10, 32)
+		if err != nil || id <= 0 {
+			return nil, status.Error(codes.InvalidArgument, "invalid event source ID")
+		}
+		query = query.Where("events.source_id = ?", id)
 	}
 
 	var events []model.Event
