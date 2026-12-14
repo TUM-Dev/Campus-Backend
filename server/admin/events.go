@@ -20,8 +20,8 @@ type eventsPage struct {
 
 type eventView struct {
 	eventInput
-	Imported                           bool
-	Source, ImageURL, Month, Day, When string
+	Imported                                           bool
+	Source, SourceLanguage, ImageURL, Month, Day, When string
 }
 
 func (s *server) eventInput(event model.Event) eventInput {
@@ -54,6 +54,7 @@ func (s *server) eventView(event model.Event) eventView {
 	view.English = english.WithFallback(german)
 	if event.Source != nil {
 		view.Source = event.Source.Title
+		view.SourceLanguage = event.Source.Language
 	}
 	if view.StartTime != "" {
 		view.When += " · " + view.StartTime

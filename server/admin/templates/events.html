@@ -49,7 +49,7 @@
   {{template "event-details" .}}
   <div class="event-meta">
     <span class="badge {{if .Published}}event-published{{end}}">{{if .Published}}Published{{else if .Imported}}Hidden{{else}}Draft{{end}}</span>
-    <small class="muted">{{if .Imported}}{{.Source}}{{else}}Manual{{end}}</small>
+    <small class="muted">{{if .Imported}}{{.Source}} · {{.SourceLanguage}}{{else}}Manual{{end}}</small>
   </div>
   <div class="event-actions">
   {{if .Imported}}

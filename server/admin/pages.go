@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -171,8 +172,10 @@ type feedView struct {
 type feedsPage struct {
 	page
 	pagination
-	Feeds []feedView
-	Icons []model.NewsSource
+	Feeds     []feedView
+	Icons     []model.NewsSource
+	Groups    []string
+	NewSource model.NewsSource
 }
 
 func (s *server) feeds(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
@@ -204,7 +207,15 @@ func (s *server) feeds(w http.ResponseWriter, r *http.Request, session model.Adm
 		http.Error(w, "Too many icons for the feed editor.", http.StatusConflict)
 		return
 	}
-	data := feedsPage{page: basePage("News and event feeds", "feeds", session), pagination: paging, Icons: icons}
+	data := feedsPage{
+		page: basePage("News and event feeds", "feeds", session), pagination: paging, Icons: icons,
+		NewSource: model.NewsSource{Language: model.FeedMixed},
+	}
+	if err := db.Model(&model.NewsSource{}).Distinct("feed_group").Where("feed_group IS NOT NULL").
+		Order("feed_group").Pluck("feed_group", &data.Groups).Error; err != nil {
+		s.internalError(w, err)
+		return
+	}
 	ids := make([]int64, 0, len(sources))
 	for _, source := range sources {
 		ids = append(ids, source.Source)
@@ -246,6 +257,8 @@ type feedInput struct {
 	IconID     int64  `json:"icon_id"`
 	Interval   int32  `json:"interval"`
 	EventsOnly bool   `json:"events_only"`
+	Language   string `json:"language"`
+	FeedGroup  string `json:"feed_group"`
 }
 
 type feedAuditDetails struct {
@@ -271,6 +284,8 @@ func intervalLabel(seconds int32) string {
 	}
 	panic("unreachable interval unit")
 }
+
+var feedGroupPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
 func parseFeed(r *http.Request) (feedInput, error) {
 	id, err := strconv.ParseInt(r.PostForm.Get("id"), 10, 32)
@@ -305,7 +320,31 @@ func parseFeed(r *http.Request) (feedInput, error) {
 	if eventsOnly != "" && eventsOnly != "on" {
 		return feedInput{}, fmt.Errorf("invalid events only value")
 	}
-	return feedInput{ID: id, Title: title, URL: feedURL, IconID: icon, Interval: int32(interval), EventsOnly: eventsOnly == "on"}, nil
+	language := r.PostForm.Get("language")
+	group := strings.ToLower(strings.TrimSpace(r.PostForm.Get("feed_group")))
+	if !r.PostForm.Has("language") && !r.PostForm.Has("feed_group") {
+		// Older forms lack both fields. Preserve existing settings on edit.
+		if id == 0 {
+			language = model.FeedMixed
+		}
+	} else {
+		switch language {
+		case model.FeedGerman, model.FeedEnglish:
+		case model.FeedMixed:
+			if group != "" {
+				return feedInput{}, fmt.Errorf("mixed-language feeds must leave the feed group blank")
+			}
+		default:
+			return feedInput{}, fmt.Errorf("select German, English or Mixed")
+		}
+		if group != "" && !feedGroupPattern.MatchString(group) {
+			return feedInput{}, fmt.Errorf("use up to 64 letters, numbers or hyphens for the feed group, starting with a letter or number")
+		}
+	}
+	return feedInput{
+		ID: id, Title: title, URL: feedURL, IconID: icon, Interval: int32(interval),
+		EventsOnly: eventsOnly == "on", Language: language, FeedGroup: group,
+	}, nil
 }
 
 // sourceIconCondition matches the files the feed editor offers as icons: icons of existing
@@ -315,6 +354,27 @@ const sourceIconCondition = "(EXISTS (SELECT 1 FROM news_sources WHERE news_sour
 const sourceIconPath = "news/sources/"
 
 var errMultipleSchedules = errors.New("source has multiple news schedules; resolve them before editing")
+var errDuplicateEdition = errors.New("this group already has a feed in that language")
+var errFeedTypeMismatch = errors.New("both feeds in a group must have the same Events only setting")
+
+func checkFeedGroup(tx *gorm.DB, input feedInput) error {
+	if input.FeedGroup == "" {
+		return nil
+	}
+	var peers []model.NewsSource
+	if err := tx.Where("feed_group = ? AND source <> ?", input.FeedGroup, input.ID).Find(&peers).Error; err != nil {
+		return err
+	}
+	for _, peer := range peers {
+		if peer.Language == input.Language {
+			return errDuplicateEdition
+		}
+		if peer.EventsOnly != input.EventsOnly {
+			return errFeedTypeMismatch
+		}
+	}
+	return nil
+}
 
 func (s *server) saveFeed(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
 	input, err := parseFeed(r)
@@ -323,12 +383,28 @@ func (s *server) saveFeed(w http.ResponseWriter, r *http.Request, session model.
 		return
 	}
 	err = s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
+		// Lock the version row first so concurrent feed saves cannot both
+		// validate against an empty group. Failed saves roll back this bump.
+		version := tx.Model(&model.NewsCacheVersion{}).Where("id = ?", 1).UpdateColumn("version", gorm.Expr("version + 1"))
+		if version.Error != nil {
+			return version.Error
+		}
+		if version.RowsAffected != 1 {
+			return errors.New("news cache version is missing")
+		}
 		var source model.NewsSource
 		if input.ID != 0 {
 			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&source, input.ID).Error; err != nil {
 				return err
 			}
 		}
+		if input.Language == "" {
+			input.Language, input.FeedGroup = source.Language, source.FeedGroup.String
+		}
+		if err := checkFeedGroup(tx, input); err != nil {
+			return err
+		}
+		group := null.NewString(input.FeedGroup, input.FeedGroup != "")
 		var icon model.File
 		if err := tx.Where(sourceIconCondition, sourceIconPath, true).Where("files.file = ?", input.IconID).Take(&icon).Error; err != nil {
 			return err
@@ -343,20 +419,27 @@ func (s *server) saveFeed(w http.ResponseWriter, r *http.Request, session model.
 		if len(jobs) > 1 {
 			return errMultipleSchedules
 		}
-		before := feedInput{ID: source.Source, Title: source.Title, URL: source.URL.String, IconID: source.FileID, EventsOnly: source.EventsOnly}
+		before := feedInput{
+			ID: source.Source, Title: source.Title, URL: source.URL.String, IconID: source.FileID,
+			EventsOnly: source.EventsOnly, Language: source.Language, FeedGroup: source.FeedGroup.String,
+		}
 		if len(jobs) == 1 {
 			before.Interval = jobs[0].Interval
 		}
 		action := "feed.update"
 		if input.ID == 0 {
 			action = "feed.create"
-			source = model.NewsSource{Title: input.Title, URL: null.StringFrom(input.URL), FileID: input.IconID, EventsOnly: input.EventsOnly}
+			source = model.NewsSource{
+				Title: input.Title, URL: null.StringFrom(input.URL), FileID: input.IconID,
+				EventsOnly: input.EventsOnly, Language: input.Language, FeedGroup: group,
+			}
 			if err := tx.Omit(clause.Associations).Create(&source).Error; err != nil {
 				return err
 			}
 			input.ID = source.Source
 		} else if err := tx.Model(&source).Updates(map[string]any{
 			"title": input.Title, "url": input.URL, "icon": input.IconID, "events_only": input.EventsOnly,
+			"language": input.Language, "feed_group": group,
 		}).Error; err != nil {
 			return err
 		}
@@ -383,16 +466,9 @@ func (s *server) saveFeed(w http.ResponseWriter, r *http.Request, session model.
 		}).Error; err != nil {
 			return err
 		}
-		version := tx.Model(&model.NewsCacheVersion{}).Where("id = ?", 1).UpdateColumn("version", gorm.Expr("version + 1"))
-		if version.Error != nil {
-			return version.Error
-		}
-		if version.RowsAffected != 1 {
-			return errors.New("news cache version is missing")
-		}
 		return nil
 	})
-	if errors.Is(err, errMultipleSchedules) {
+	if errors.Is(err, errMultipleSchedules) || errors.Is(err, errDuplicateEdition) || errors.Is(err, errFeedTypeMismatch) {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return
 	}
@@ -533,6 +609,8 @@ func auditView(entry model.AdminAudit) auditEntry {
 		{"Title", details.Before.Title, details.After.Title},
 		{"Feed URL", details.Before.URL, details.After.URL},
 		{"Feed type", feedType(details.Before.EventsOnly), feedType(details.After.EventsOnly)},
+		{"Language", details.Before.Language, details.After.Language},
+		{"Feed group", details.Before.FeedGroup, details.After.FeedGroup},
 		{"Icon", fmt.Sprintf("File #%d", details.Before.IconID), fmt.Sprintf("File #%d", details.After.IconID)},
 		{"Imports", state(details.Before.Interval), state(details.After.Interval)},
 		{"Import interval", intervalLabel(details.Before.Interval), intervalLabel(details.After.Interval)},

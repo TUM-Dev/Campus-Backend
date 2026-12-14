@@ -287,3 +287,90 @@ func TestAdminFeedSaveRefreshesPublicNewsCaches(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, save.Code, save.Body.String())
 	assertPublicView("New title", newIcon.FullExternalUrl(), 2)
 }
+
+func TestAdminFeedLanguages(t *testing.T) {
+	db := utils.SetupTestContainer(t.Context(), t)
+	cfg := testConfig(t)
+	handler, err := newHandler(db, cron.New(db), "test", cfg)
+	require.NoError(t, err)
+	cookie, session := signIn(t, db, handler, cfg)
+	icon := model.File{Name: "feed.png", Path: "news/sources/", Downloaded: null.BoolFrom(true)}
+	require.NoError(t, db.Create(&icon).Error)
+	form := url.Values{
+		"id": {"0"}, "title": {"Nachrichten"}, "url": {"https://example.org/de"},
+		"icon": {strconv.FormatInt(icon.File, 10)}, "csrf": {session.CSRFToken},
+		"interval": {"3600"}, "language": {"German"}, "feed_group": {" Campus-News "},
+	}
+	save := func(code int) {
+		t.Helper()
+		resp := adminRequest(handler, http.MethodPost, "/admin/feeds", form, cookie)
+		require.Equal(t, code, resp.Code, resp.Body.String())
+	}
+	save(http.StatusSeeOther)
+	var de model.NewsSource
+	require.NoError(t, db.First(&de).Error)
+	require.Equal(t, model.FeedGerman, de.Language)
+	require.Equal(t, "campus-news", de.FeedGroup.String)
+	form.Set("title", "News")
+	form.Set("url", "https://example.org/en")
+	for _, test := range []struct{ language, group string }{
+		{"Mixed", "campus-news"}, {"Spanish", ""}, {"", ""}, {"English", "no spaces"}, {"English", strings.Repeat("x", 65)},
+	} {
+		form.Set("language", test.language)
+		form.Set("feed_group", test.group)
+		save(http.StatusBadRequest)
+	}
+	form.Set("language", "German")
+	form.Set("feed_group", "campus-news")
+	save(http.StatusConflict)
+	form.Set("language", "English")
+	form.Set("events_only", "on")
+	save(http.StatusConflict)
+	form.Del("events_only")
+	save(http.StatusSeeOther)
+	var en model.NewsSource
+	require.NoError(t, db.Last(&en).Error)
+	require.Equal(t, model.FeedEnglish, en.Language)
+	page := adminRequest(handler, http.MethodGet, "/admin/feeds", nil, cookie)
+	require.Equal(t, http.StatusOK, page.Code)
+	require.Contains(t, page.Body.String(), `<option value="English" selected>`)
+	require.Contains(t, page.Body.String(), `<option value="campus-news"></option>`)
+	require.Contains(t, page.Body.String(), `value="campus-news" aria-describedby`)
+	for _, source := range []model.NewsSource{de, en} {
+		require.NoError(t, db.Omit("NewsSource", "File").Create(&model.News{
+			NewsSourceID: source.Source, Date: time.Now(), Title: source.Title, Link: source.URL.String + "/article",
+		}).Error)
+	}
+	api := backend.New(db)
+	ctx := metadata.NewIncomingContext(t.Context(), metadata.MD{})
+	check := func(count int) {
+		t.Helper()
+		sources, err := api.ListNewsSources(ctx, &pb.ListNewsSourcesRequest{Language: pb.Language_English.Enum()})
+		require.NoError(t, err)
+		require.Len(t, sources.Sources, count)
+		news, err := api.ListNews(ctx, &pb.ListNewsRequest{Language: pb.Language_English.Enum()})
+		require.NoError(t, err)
+		require.Len(t, news.News, count)
+		if count == 1 {
+			require.Equal(t, en.Title, sources.Sources[0].Title)
+			require.Equal(t, en.Title, news.News[0].Title)
+		}
+	}
+	check(1)
+	form.Set("id", strconv.FormatInt(en.Source, 10))
+	form.Del("language")
+	form.Del("feed_group")
+	save(http.StatusSeeOther) // An older form must not silently unpair the editions.
+	check(1)
+	form.Set("language", "Mixed")
+	form.Set("feed_group", "")
+	save(http.StatusSeeOther)
+	check(2)
+	var updated model.NewsSource
+	require.NoError(t, db.First(&updated, en.Source).Error)
+	require.False(t, updated.FeedGroup.Valid)
+	require.Equal(t, model.FeedMixed, updated.Language)
+	var entry model.AdminAudit
+	require.NoError(t, db.Last(&entry).Error)
+	require.Equal(t, []auditChange{{"Language", "English", "Mixed"}, {"Feed group", "campus-news", ""}}, auditView(entry).Changes)
+}
