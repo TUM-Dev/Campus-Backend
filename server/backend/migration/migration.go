@@ -36,6 +36,7 @@ func Models() []any {
 		&model.DishSoldOutReport{},
 		&model.DishToDishNameTag{},
 		&model.DishesOfTheWeek{},
+		&model.Event{},
 		&model.Feedback{},
 		&model.File{},
 		&model.LibraryOccupancy{},
