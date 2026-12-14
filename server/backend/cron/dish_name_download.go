@@ -1,7 +1,6 @@
 package cron
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -9,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/TUM-Dev/Campus-Backend/server/internal/fcm"
 	"github.com/TUM-Dev/Campus-Backend/server/internal/webfetch"
 	"github.com/TUM-Dev/Campus-Backend/server/model"
 	"github.com/guregu/null"
@@ -137,15 +135,6 @@ func downloadDailyDishesAt(c *CronService, now time.Time) error {
 			}
 			if err := storeCanteenMenu(c.db, canteen.CanteenID, menu, target.year, target.week); err != nil {
 				failures = append(failures, fmt.Errorf("storing menu %s %d-W%02d: %w", name, target.year, target.week, err))
-			}
-		}
-	}
-	if sender, err := fcm.NewFromEnv(context.Background()); err != nil {
-		log.WithError(err).Warn("FCM client unavailable for favorite dish alerts")
-	} else if sender != nil {
-		for _, target := range targets {
-			if err := notifyFavoriteDishAlerts(context.Background(), c.db, sender, target.year, target.week); err != nil {
-				log.WithError(err).Warn("failed to dispatch favorite dish push alerts")
 			}
 		}
 	}

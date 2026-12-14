@@ -29,6 +29,13 @@ func TestMigrate(t *testing.T) {
 	require.NoError(t, db.Exec("SELECT VERSION()").Error)
 	// running it again must be a no-op
 	require.NoError(t, migration.Migrate(db))
+
+	// Reapply a migration whose cron row was written before its ID was recorded.
+	require.NoError(t, db.Exec("DELETE FROM migrations WHERE id = '20261122185213'").Error)
+	require.NoError(t, migration.Migrate(db))
+	var count int64
+	require.NoError(t, db.Model(&model.Crontab{}).Where("type = ?", "dailyDishDigest").Count(&count).Error)
+	require.EqualValues(t, 1, count)
 }
 
 func TestStudentCouncilMigration(t *testing.T) {
@@ -54,7 +61,7 @@ func TestStudentCouncilMigration(t *testing.T) {
 				require.NoError(t, migration.Migrate(db))
 				// MySQL DDL can survive an interrupted migration without its ID being recorded.
 				require.NoError(t, db.Exec("DELETE FROM migrations WHERE id >= '20261105185936'").Error)
-				require.NoError(t, db.Exec("DELETE FROM crontab WHERE type = 'tumonlineStatus'").Error)
+				require.NoError(t, db.Exec("DELETE FROM crontab WHERE type IN ('tumonlineStatus', 'dailyDishDigest')").Error)
 				require.NoError(t, migration.Migrate(db))
 				var count int64
 				require.NoError(t, db.Table("student_council_collections").Where("name = ?", "preserved").Count(&count).Error)

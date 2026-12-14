@@ -423,19 +423,21 @@ func (x *GetPushPreferencesRequest) GetDeviceId() string {
 type PushPreferences struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	DeviceId string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	// eat-api canteen IDs to monitor for dish alerts (empty = all canteens)
+	// Select at least one eat-api canteen ID to enable the daily favorite dish digest.
 	CanteenIds []string `protobuf:"bytes,2,rep,name=canteen_ids,json=canteenIds,proto3" json:"canteen_ids,omitempty"`
 	// Substring keywords or dish names to alert on (e.g. "Kaiserschmarrn", "Currywurst")
 	FavoriteDishes []string `protobuf:"bytes,3,rep,name=favorite_dishes,json=favoriteDishes,proto3" json:"favorite_dishes,omitempty"`
 	// Required eat-api dietary labels (e.g. "VEGAN", "VEGETARIAN")
 	DietaryLabels        []string `protobuf:"bytes,4,rep,name=dietary_labels,json=dietaryLabels,proto3" json:"dietary_labels,omitempty"`
 	NotifyFavoriteDishes bool     `protobuf:"varint,5,opt,name=notify_favorite_dishes,json=notifyFavoriteDishes,proto3" json:"notify_favorite_dishes,omitempty"`
-	// Receive outage and recovery alerts for TUMonline, Moodle, and eduroam
+	// Receive confirmed outage alerts for TUMonline, Moodle, and eduroam.
 	NotifyItStatus bool     `protobuf:"varint,6,opt,name=notify_it_status,json=notifyItStatus,proto3" json:"notify_it_status,omitempty"`
 	NotifyTuFilm   bool     `protobuf:"varint,7,opt,name=notify_tu_film,json=notifyTuFilm,proto3" json:"notify_tu_film,omitempty"`
 	Language       Language `protobuf:"varint,8,opt,name=language,proto3,enum=api.Language" json:"language,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Also notify this device when a previously alerted outage ends. Requires notify_it_status.
+	NotifyItRecovery bool `protobuf:"varint,9,opt,name=notify_it_recovery,json=notifyItRecovery,proto3" json:"notify_it_recovery,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *PushPreferences) Reset() {
@@ -524,18 +526,28 @@ func (x *PushPreferences) GetLanguage() Language {
 	return Language_German
 }
 
+func (x *PushPreferences) GetNotifyItRecovery() bool {
+	if x != nil {
+		return x.NotifyItRecovery
+	}
+	return false
+}
+
 type UpdatePushPreferencesRequest struct {
-	state                protoimpl.MessageState `protogen:"open.v1"`
-	DeviceId             string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	CanteenIds           []string               `protobuf:"bytes,2,rep,name=canteen_ids,json=canteenIds,proto3" json:"canteen_ids,omitempty"`
-	FavoriteDishes       []string               `protobuf:"bytes,3,rep,name=favorite_dishes,json=favoriteDishes,proto3" json:"favorite_dishes,omitempty"`
-	DietaryLabels        []string               `protobuf:"bytes,4,rep,name=dietary_labels,json=dietaryLabels,proto3" json:"dietary_labels,omitempty"`
-	NotifyFavoriteDishes bool                   `protobuf:"varint,5,opt,name=notify_favorite_dishes,json=notifyFavoriteDishes,proto3" json:"notify_favorite_dishes,omitempty"`
-	NotifyItStatus       bool                   `protobuf:"varint,6,opt,name=notify_it_status,json=notifyItStatus,proto3" json:"notify_it_status,omitempty"`
-	NotifyTuFilm         bool                   `protobuf:"varint,7,opt,name=notify_tu_film,json=notifyTuFilm,proto3" json:"notify_tu_film,omitempty"`
-	Language             Language               `protobuf:"varint,8,opt,name=language,proto3,enum=api.Language" json:"language,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	DeviceId string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	// Select at least one eat-api canteen ID to enable the daily favorite dish digest.
+	CanteenIds           []string `protobuf:"bytes,2,rep,name=canteen_ids,json=canteenIds,proto3" json:"canteen_ids,omitempty"`
+	FavoriteDishes       []string `protobuf:"bytes,3,rep,name=favorite_dishes,json=favoriteDishes,proto3" json:"favorite_dishes,omitempty"`
+	DietaryLabels        []string `protobuf:"bytes,4,rep,name=dietary_labels,json=dietaryLabels,proto3" json:"dietary_labels,omitempty"`
+	NotifyFavoriteDishes bool     `protobuf:"varint,5,opt,name=notify_favorite_dishes,json=notifyFavoriteDishes,proto3" json:"notify_favorite_dishes,omitempty"`
+	NotifyItStatus       bool     `protobuf:"varint,6,opt,name=notify_it_status,json=notifyItStatus,proto3" json:"notify_it_status,omitempty"`
+	NotifyTuFilm         bool     `protobuf:"varint,7,opt,name=notify_tu_film,json=notifyTuFilm,proto3" json:"notify_tu_film,omitempty"`
+	Language             Language `protobuf:"varint,8,opt,name=language,proto3,enum=api.Language" json:"language,omitempty"`
+	// Also notify this device when a previously alerted outage ends. Requires notify_it_status.
+	NotifyItRecovery bool `protobuf:"varint,9,opt,name=notify_it_recovery,json=notifyItRecovery,proto3" json:"notify_it_recovery,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *UpdatePushPreferencesRequest) Reset() {
@@ -622,6 +634,13 @@ func (x *UpdatePushPreferencesRequest) GetLanguage() Language {
 		return x.Language
 	}
 	return Language_German
+}
+
+func (x *UpdatePushPreferencesRequest) GetNotifyItRecovery() bool {
+	if x != nil {
+		return x.NotifyItRecovery
+	}
+	return false
 }
 
 type News struct {
@@ -5823,7 +5842,7 @@ const file_tumdev_campus_backend_proto_rawDesc = "" +
 	"\x11DeleteDeviceReply\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"8\n" +
 	"\x19GetPushPreferencesRequest\x12\x1b\n" +
-	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"\xd0\x02\n" +
+	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"\xfe\x02\n" +
 	"\x0fPushPreferences\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vcanteen_ids\x18\x02 \x03(\tR\n" +
@@ -5833,7 +5852,8 @@ const file_tumdev_campus_backend_proto_rawDesc = "" +
 	"\x16notify_favorite_dishes\x18\x05 \x01(\bR\x14notifyFavoriteDishes\x12(\n" +
 	"\x10notify_it_status\x18\x06 \x01(\bR\x0enotifyItStatus\x12$\n" +
 	"\x0enotify_tu_film\x18\a \x01(\bR\fnotifyTuFilm\x12)\n" +
-	"\blanguage\x18\b \x01(\x0e2\r.api.LanguageR\blanguage\"\xdd\x02\n" +
+	"\blanguage\x18\b \x01(\x0e2\r.api.LanguageR\blanguage\x12,\n" +
+	"\x12notify_it_recovery\x18\t \x01(\bR\x10notifyItRecovery\"\x8b\x03\n" +
 	"\x1cUpdatePushPreferencesRequest\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vcanteen_ids\x18\x02 \x03(\tR\n" +
@@ -5843,7 +5863,8 @@ const file_tumdev_campus_backend_proto_rawDesc = "" +
 	"\x16notify_favorite_dishes\x18\x05 \x01(\bR\x14notifyFavoriteDishes\x12(\n" +
 	"\x10notify_it_status\x18\x06 \x01(\bR\x0enotifyItStatus\x12$\n" +
 	"\x0enotify_tu_film\x18\a \x01(\bR\fnotifyTuFilm\x12)\n" +
-	"\blanguage\x18\b \x01(\x0e2\r.api.LanguageR\blanguage\"\xbf\x02\n" +
+	"\blanguage\x18\b \x01(\x0e2\r.api.LanguageR\blanguage\x12,\n" +
+	"\x12notify_it_recovery\x18\t \x01(\bR\x10notifyItRecovery\"\xbf\x02\n" +
 	"\x04News\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x12\n" +

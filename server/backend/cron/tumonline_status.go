@@ -165,7 +165,7 @@ func fetchTUMOnlineStatus(ctx context.Context, client *http.Client) (tumonlineSt
 func (c *CronService) tumonlineStatusCron() error {
 	project := os.Getenv("FIREBASE_PROJECT_ID")
 	syncRemoteConfig := project != "" && os.Getenv("TUMONLINE_STATUS_SYNC_ENABLED") == "true"
-	fcmEnabled := project != "" && os.Getenv("FCM_ENABLED") == "true"
+	fcmEnabled := fcm.Configured()
 	if !syncRemoteConfig && !fcmEnabled {
 		return nil
 	}
@@ -182,7 +182,7 @@ func (c *CronService) tumonlineStatusCron() error {
 		} else if sender, fcmErr := fcm.NewFromEnv(ctx); fcmErr != nil {
 			log.WithError(fcmErr).Warn("failed to initialize FCM sender for IT status alerts")
 		} else if sender != nil {
-			if notifyErr := syncAndNotifyServiceStatuses(ctx, c.db, sender, statuses); notifyErr != nil {
+			if notifyErr := syncAndNotifyServiceStatuses(ctx, c.db, sender, statuses, time.Now()); notifyErr != nil {
 				log.WithError(notifyErr).Warn("failed to sync/notify IT service statuses")
 			}
 		}

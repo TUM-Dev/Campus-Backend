@@ -36,13 +36,17 @@ type Client struct {
 	endpoint   string
 }
 
-// NewFromEnv returns a configured FCM Client when FCM_ENABLED=true and FIREBASE_PROJECT_ID is set.
-// When disabled, it returns (nil, nil) so callers can treat push dispatch as an opt-in no-op.
+// Configured reports whether the backend is configured to send FCM notifications.
+func Configured() bool {
+	return os.Getenv("FIREBASE_PROJECT_ID") != "" && os.Getenv("FCM_ENABLED") == "true"
+}
+
+// NewFromEnv returns a configured FCM Client, or nil when FCM is disabled.
 func NewFromEnv(ctx context.Context) (*Client, error) {
-	project := os.Getenv("FIREBASE_PROJECT_ID")
-	if project == "" || os.Getenv("FCM_ENABLED") != "true" {
+	if !Configured() {
 		return nil, nil
 	}
+	project := os.Getenv("FIREBASE_PROJECT_ID")
 	httpClient, err := google.DefaultClient(ctx, messagingScope)
 	if err != nil {
 		return nil, fmt.Errorf("initializing FCM OAuth client: %w", err)

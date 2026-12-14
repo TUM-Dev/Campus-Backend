@@ -113,6 +113,9 @@ func (s *CampusServer) UpdatePushPreferences(ctx context.Context, req *pb.Update
 	canteens := normalizeStringList(req.CanteenIds, model.CanteenEatAPIID)
 	favorites := normalizeStringList(req.FavoriteDishes, nil)
 	dietary := normalizeStringList(req.DietaryLabels, strings.ToUpper)
+	if req.NotifyFavoriteDishes && len(canteens) == 0 {
+		return nil, status.Error(codes.InvalidArgument, "Select at least one canteen for favorite dish notifications.")
+	}
 	if len(canteens) > maxCanteenPrefs {
 		return nil, status.Errorf(codes.InvalidArgument, "At most %d canteens can be monitored.", maxCanteenPrefs)
 	}
@@ -140,6 +143,7 @@ func (s *CampusServer) UpdatePushPreferences(ctx context.Context, req *pb.Update
 		DietaryLabels:        encodeStringSliceJSON(dietary),
 		NotifyFavoriteDishes: req.NotifyFavoriteDishes,
 		NotifyITStatus:       req.NotifyItStatus,
+		NotifyITRecovery:     req.NotifyItStatus && req.NotifyItRecovery,
 		NotifyTUFilm:         req.NotifyTuFilm,
 		Language:             languageToCode(req.Language),
 		UpdatedAt:            time.Now(),
@@ -148,7 +152,7 @@ func (s *CampusServer) UpdatePushPreferences(ctx context.Context, req *pb.Update
 		Columns: []clause.Column{{Name: "device_id"}},
 		DoUpdates: clause.AssignmentColumns([]string{
 			"canteen_ids", "favorite_dishes", "dietary_labels",
-			"notify_favorite_dishes", "notify_it_status", "notify_tu_film",
+			"notify_favorite_dishes", "notify_it_status", "notify_it_recovery", "notify_tu_film",
 			"language", "updated_at",
 		}),
 	}).Create(&pref).Error; err != nil {
@@ -166,6 +170,7 @@ func pushPrefToProto(p *model.PushPreference) *pb.PushPreferences {
 		DietaryLabels:        decodeStringSliceJSON(p.DietaryLabels),
 		NotifyFavoriteDishes: p.NotifyFavoriteDishes,
 		NotifyItStatus:       p.NotifyITStatus,
+		NotifyItRecovery:     p.NotifyITRecovery,
 		NotifyTuFilm:         p.NotifyTUFilm,
 		Language:             codeToLanguage(p.Language),
 	}

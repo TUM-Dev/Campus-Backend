@@ -42,6 +42,19 @@ func TestPushDeviceAndPreferencesLifecycle(t *testing.T) {
 	require.NoError(t, db.First(&stored, "device_id = ?", "dev-1").Error)
 	require.Equal(t, "fcm-token-2", stored.FCMToken)
 
+	// A blank or missing selection cannot opt a device into every canteen.
+	for _, ids := range [][]string{nil, {" ", ""}} {
+		_, err = server.UpdatePushPreferences(ctx, &pb.UpdatePushPreferencesRequest{
+			DeviceId: "dev-1", NotifyFavoriteDishes: true, CanteenIds: ids,
+		})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
+	itOnly, err := server.UpdatePushPreferences(ctx, &pb.UpdatePushPreferencesRequest{
+		DeviceId: "dev-1", NotifyItStatus: true,
+	})
+	require.NoError(t, err)
+	require.False(t, itOnly.NotifyItRecovery)
+
 	// Update and read push preferences.
 	updated, err := server.UpdatePushPreferences(ctx, &pb.UpdatePushPreferencesRequest{
 		DeviceId:             "dev-1",
@@ -50,6 +63,7 @@ func TestPushDeviceAndPreferencesLifecycle(t *testing.T) {
 		DietaryLabels:        []string{"vegan"},
 		NotifyFavoriteDishes: true,
 		NotifyItStatus:       true,
+		NotifyItRecovery:     true,
 		Language:             pb.Language_German,
 	})
 	require.NoError(t, err)
@@ -58,11 +72,21 @@ func TestPushDeviceAndPreferencesLifecycle(t *testing.T) {
 	require.Equal(t, []string{"VEGAN"}, updated.DietaryLabels)
 	require.True(t, updated.NotifyFavoriteDishes)
 	require.True(t, updated.NotifyItStatus)
+	require.True(t, updated.NotifyItRecovery)
 	require.Equal(t, pb.Language_German, updated.Language)
 
 	loaded, err := server.GetPushPreferences(ctx, &pb.GetPushPreferencesRequest{DeviceId: "dev-1"})
 	require.NoError(t, err)
 	require.Equal(t, updated, loaded)
+
+	disabled, err := server.UpdatePushPreferences(ctx, &pb.UpdatePushPreferencesRequest{
+		DeviceId: "dev-1", NotifyItRecovery: true,
+	})
+	require.NoError(t, err)
+	require.False(t, disabled.NotifyItRecovery)
+	loaded, err = server.GetPushPreferences(ctx, &pb.GetPushPreferencesRequest{DeviceId: "dev-1"})
+	require.NoError(t, err)
+	require.False(t, loaded.NotifyItRecovery)
 
 	// DeleteDevice removes device and cascades to push_preferences.
 	_, err = server.DeleteDevice(ctx, &pb.DeleteDeviceRequest{DeviceId: "dev-1", DeviceType: pb.DeviceType_IOS})

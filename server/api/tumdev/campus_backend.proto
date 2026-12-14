@@ -246,21 +246,24 @@ message GetPushPreferencesRequest {
 
 message PushPreferences {
   string device_id = 1;
-  // eat-api canteen IDs to monitor for dish alerts (empty = all canteens)
+  // Select at least one eat-api canteen ID to enable the daily favorite dish digest.
   repeated string canteen_ids = 2;
   // Substring keywords or dish names to alert on (e.g. "Kaiserschmarrn", "Currywurst")
   repeated string favorite_dishes = 3;
   // Required eat-api dietary labels (e.g. "VEGAN", "VEGETARIAN")
   repeated string dietary_labels = 4;
   bool notify_favorite_dishes = 5;
-  // Receive outage and recovery alerts for TUMonline, Moodle, and eduroam
+  // Receive confirmed outage alerts for TUMonline, Moodle, and eduroam.
   bool notify_it_status = 6;
   bool notify_tu_film = 7;
   Language language = 8;
+  // Also notify this device when a previously alerted outage ends. Requires notify_it_status.
+  bool notify_it_recovery = 9;
 }
 
 message UpdatePushPreferencesRequest {
   string device_id = 1;
+  // Select at least one eat-api canteen ID to enable the daily favorite dish digest.
   repeated string canteen_ids = 2;
   repeated string favorite_dishes = 3;
   repeated string dietary_labels = 4;
@@ -268,6 +271,8 @@ message UpdatePushPreferencesRequest {
   bool notify_it_status = 6;
   bool notify_tu_film = 7;
   Language language = 8;
+  // Also notify this device when a previously alerted outage ends. Requires notify_it_status.
+  bool notify_it_recovery = 9;
 }
 
 message News {

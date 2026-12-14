@@ -2,7 +2,7 @@ package cron
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"regexp"
@@ -12,6 +12,7 @@ import (
 	"github.com/PuerkitoBio/goquery"
 	"github.com/TUM-Dev/Campus-Backend/server/internal/fcm"
 	"github.com/TUM-Dev/Campus-Backend/server/model"
+	"github.com/guregu/null"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -65,10 +66,12 @@ func parseTrackedServiceStatuses(r io.Reader) ([]parsedServiceStatus, error) {
 		byKey[svc.key] = &parsedServiceStatus{Key: svc.key, Status: model.ServiceStatusOK}
 	}
 
+	var parseErr error
 	current.Find("a.table-entry").Each(func(_ int, entry *goquery.Selection) {
 		serviceText := strings.TrimSpace(entry.Find(".entry-service .mobile-bold").Text())
 		title := strings.TrimSpace(entry.Find(".entry-problemtype").Text())
 		if serviceText == "" || title == "" {
+			parseErr = errors.New("unrecognized TUM status entry")
 			return
 		}
 		isMaint := maintenanceNotice.MatchString(title)
@@ -77,11 +80,11 @@ func parseTrackedServiceStatuses(r io.Reader) ([]parsedServiceStatus, error) {
 				continue
 			}
 			st := byKey[def.key]
-			if isMaint {
+			if isMaint && st.Status != model.ServiceStatusDegraded {
 				st.Status = model.ServiceStatusMaintenance
 				st.MessageDE = fmt.Sprintf("%s wird derzeit gewartet (%s).", def.labelDE, title)
 				st.MessageEN = fmt.Sprintf("%s is currently under maintenance (%s).", def.labelEN, title)
-			} else if st.Status != model.ServiceStatusMaintenance {
+			} else if !isMaint {
 				st.Status = model.ServiceStatusDegraded
 				st.MessageDE = fmt.Sprintf("%s ist derzeit beeinträchtigt (%s).", def.labelDE, title)
 				st.MessageEN = fmt.Sprintf("%s is currently degraded (%s).", def.labelEN, title)
@@ -89,6 +92,9 @@ func parseTrackedServiceStatuses(r io.Reader) ([]parsedServiceStatus, error) {
 		}
 	})
 
+	if parseErr != nil {
+		return nil, parseErr
+	}
 	out := make([]parsedServiceStatus, 0, len(trackedITServices))
 	for _, def := range trackedITServices {
 		out = append(out, *byKey[def.key])
@@ -97,96 +103,125 @@ func parseTrackedServiceStatuses(r io.Reader) ([]parsedServiceStatus, error) {
 }
 
 type pushRecipient struct {
-	DeviceID             string `gorm:"column:device_id"`
-	FCMToken             string `gorm:"column:fcm_token"`
-	CanteenIDs           string `gorm:"column:canteen_ids"`
-	FavoriteDishes       string `gorm:"column:favorite_dishes"`
-	DietaryLabels        string `gorm:"column:dietary_labels"`
-	NotifyFavoriteDishes bool   `gorm:"column:notify_favorite_dishes"`
-	NotifyITStatus       bool   `gorm:"column:notify_it_status"`
-	Language             string `gorm:"column:language"`
+	DeviceID string `gorm:"column:device_id"`
+	FCMToken string `gorm:"column:fcm_token"`
+	Language string `gorm:"column:language"`
 }
 
-func decodeJSONList(raw string) []string {
-	if raw == "" {
-		return nil
+const outageDebounce = 10 * time.Minute
+
+// Track the start across polls and restarts. Only a confirmed incident can
+// produce a recovery, and a maintenance notice is never an all-clear.
+func observeService(state *model.ServiceStatusState, latest parsedServiceStatus, now time.Time) string {
+	incidentKey := func() string {
+		return fmt.Sprintf("it-outage:%s:%d", latest.Key, state.OutageStartedAt.Time.Unix())
 	}
-	var out []string
-	if err := json.Unmarshal([]byte(raw), &out); err != nil {
-		return nil
+	var event string
+	switch latest.Status {
+	case model.ServiceStatusDegraded:
+		if !state.OutageConfirmed {
+			// Discard stale evidence after a gap longer than two five-minute polls
+			// plus a minute of scheduler jitter.
+			if !state.OutageStartedAt.Valid || now.Sub(state.UpdatedAt) > 11*time.Minute {
+				state.OutageStartedAt = null.TimeFrom(now)
+			} else if now.Sub(state.OutageStartedAt.Time) >= outageDebounce {
+				state.OutageConfirmed = true
+				event = incidentKey()
+			}
+		}
+	case model.ServiceStatusMaintenance:
+		if !state.OutageConfirmed {
+			state.OutageStartedAt = null.Time{}
+		}
+	case model.ServiceStatusOK:
+		if state.OutageConfirmed {
+			event = incidentKey()
+		}
+		state.OutageStartedAt = null.Time{}
+		state.OutageConfirmed = false
 	}
-	return out
+	state.Status = latest.Status
+	state.MessageDE = latest.MessageDE
+	state.MessageEN = latest.MessageEN
+	state.UpdatedAt = now
+	return event
 }
 
-// syncAndNotifyServiceStatuses updates service_status_states and sends FCM notifications
-// whenever a tracked IT service transitions between ok and degraded/maintenance.
-func syncAndNotifyServiceStatuses(ctx context.Context, db *gorm.DB, sender fcm.Sender, statuses []parsedServiceStatus) error {
-	var transitions []struct {
-		prev   string
-		latest parsedServiceStatus
-	}
+// Serialize observations per service, then release the lock before calling FCM.
+func syncAndNotifyServiceStatuses(ctx context.Context, db *gorm.DB, sender fcm.Sender, statuses []parsedServiceStatus, now time.Time) error {
+	db = db.WithContext(ctx)
+	now = now.Truncate(time.Second) // MySQL timestamps have second precision.
+	var failures []error
 	for _, latest := range statuses {
-		var prev model.ServiceStatusState
-		err := db.WithContext(ctx).First(&prev, "service_key = ?", latest.Key).Error
-		prevStatus := model.ServiceStatusOK
-		if err == nil {
-			prevStatus = prev.Status
-		}
-		state := model.ServiceStatusState{
-			ServiceKey: latest.Key,
-			Status:     latest.Status,
-			MessageDE:  latest.MessageDE,
-			MessageEN:  latest.MessageEN,
-			UpdatedAt:  time.Now(),
-		}
-		if err := db.WithContext(ctx).Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "service_key"}},
-			DoUpdates: clause.AssignmentColumns([]string{"status", "message_de", "message_en", "updated_at"}),
-		}).Create(&state).Error; err != nil {
+		var event string
+		err := db.Transaction(func(tx *gorm.DB) error {
+			state := model.ServiceStatusState{ServiceKey: latest.Key, UpdatedAt: now}
+			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&state).Error; err != nil {
+				return err
+			}
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&state).Error; err != nil {
+				return err
+			}
+			if now.Before(state.UpdatedAt) {
+				return nil
+			}
+			event = observeService(&state, latest, now)
+			return tx.Save(&state).Error
+		})
+		if err != nil {
 			return err
 		}
-		if prevStatus != latest.Status {
-			transitions = append(transitions, struct {
-				prev   string
-				latest parsedServiceStatus
-			}{prev: prevStatus, latest: latest})
-		}
-	}
-	if len(transitions) == 0 || sender == nil {
-		return nil
-	}
-
-	var recipients []pushRecipient
-	if err := db.WithContext(ctx).
-		Table("push_preferences p").
-		Joins("JOIN push_devices d ON d.device_id = p.device_id").
-		Select("p.device_id, d.fcm_token, p.language").
-		Where("p.notify_it_status = 1 AND d.fcm_token <> ''").
-		Scan(&recipients).Error; err != nil {
-		return err
-	}
-
-	for _, tr := range transitions {
-		for _, r := range recipients {
-			title, body := buildServiceStatusNotification(tr.latest, tr.prev, r.Language)
-			if err := sender.Send(ctx, fcm.Message{
-				Token: r.FCMToken,
-				Title: title,
-				Body:  body,
-				Data: map[string]string{
-					"type":    "it_status",
-					"service": tr.latest.Key,
-					"status":  tr.latest.Status,
-				},
-			}); err != nil {
-				log.WithError(err).WithFields(log.Fields{"device_id": r.DeviceID, "service": tr.latest.Key}).Warn("failed to send IT status push")
+		if event != "" && sender != nil {
+			if err := sendServiceAlert(ctx, db, sender, latest, event); err != nil {
+				failures = append(failures, err)
 			}
 		}
 	}
-	return nil
+	return errors.Join(failures...)
 }
 
-func buildServiceStatusNotification(latest parsedServiceStatus, prevStatus, lang string) (string, string) {
+func sendServiceAlert(ctx context.Context, db *gorm.DB, sender fcm.Sender, latest parsedServiceStatus, incidentKey string) error {
+	query := db.Table("push_preferences p").
+		Joins("JOIN push_devices d ON d.device_id = p.device_id").
+		Select("p.device_id, d.fcm_token, p.language").
+		Where("p.notify_it_status = 1 AND d.fcm_token <> ''")
+	recovery := latest.Status == model.ServiceStatusOK
+	if recovery {
+		query = query.Joins("JOIN push_delivery_logs l ON l.device_id = p.device_id AND l.dedup_key = ?", incidentKey).
+			Where("p.notify_it_recovery = 1")
+	}
+	var recipients []pushRecipient
+	if err := query.Scan(&recipients).Error; err != nil {
+		return err
+	}
+	var failures []error
+	for _, r := range recipients {
+		title, body := buildServiceStatusNotification(latest, r.Language)
+		if err := sender.Send(ctx, fcm.Message{
+			Token: r.FCMToken,
+			Title: title,
+			Body:  body,
+			Data: map[string]string{
+				"type":    "it_status",
+				"service": latest.Key,
+				"status":  latest.Status,
+			},
+		}); err != nil {
+			log.WithError(err).WithFields(log.Fields{"device_id": r.DeviceID, "service": latest.Key}).Warn("failed to send IT status push")
+			continue
+		}
+		// FCM acceptance is the strongest delivery signal available to the backend.
+		if !recovery {
+			entry := model.PushDeliveryLog{DeviceID: r.DeviceID, DedupKey: incidentKey}
+			if err := db.Create(&entry).Error; err != nil {
+				failures = append(failures, err)
+			}
+		}
+	}
+	return errors.Join(failures...)
+}
+
+func buildServiceStatusNotification(latest parsedServiceStatus, lang string) (string, string) {
 	label := latest.Key
 	for _, def := range trackedITServices {
 		if def.key == latest.Key {
@@ -198,7 +233,7 @@ func buildServiceStatusNotification(latest parsedServiceStatus, prevStatus, lang
 			break
 		}
 	}
-	if latest.Status == model.ServiceStatusOK && prevStatus != model.ServiceStatusOK {
+	if latest.Status == model.ServiceStatusOK {
 		if lang == "de" {
 			return label + " wieder verfügbar", label + " läuft wieder normal."
 		}
@@ -216,134 +251,4 @@ func buildServiceStatusNotification(latest parsedServiceStatus, prevStatus, lang
 		body = label + " is experiencing an issue."
 	}
 	return label + " Status", body
-}
-
-type scheduledMenuDish struct {
-	DishID      int64  `gorm:"column:dishID"`
-	DishName    string `gorm:"column:dishName"`
-	DishLabels  string `gorm:"column:labels"`
-	CanteenName string `gorm:"column:canteenName"`
-	Day         int32  `gorm:"column:day"`
-}
-
-// notifyFavoriteDishAlerts sends deduplicated FCM notifications for upcoming menu dishes
-// matching a device's favorite_dishes keywords, dietary_labels, and monitored canteens.
-func notifyFavoriteDishAlerts(ctx context.Context, db *gorm.DB, sender fcm.Sender, year, week int) error {
-	if sender == nil {
-		return nil
-	}
-	var recipients []pushRecipient
-	if err := db.WithContext(ctx).
-		Table("push_preferences p").
-		Joins("JOIN push_devices d ON d.device_id = p.device_id").
-		Select("p.device_id, d.fcm_token, p.canteen_ids, p.favorite_dishes, p.dietary_labels, p.language").
-		Where("p.notify_favorite_dishes = 1 AND d.fcm_token <> ''").
-		Scan(&recipients).Error; err != nil {
-		return err
-	}
-	if len(recipients) == 0 {
-		return nil
-	}
-
-	var menu []scheduledMenuDish
-	if err := db.WithContext(ctx).
-		Table("dishes_of_the_weeks w").
-		Joins("JOIN dishes d ON d.dish = w.dishID").
-		Joins("JOIN canteens c ON c.cafeteria = d.cafeteriaID").
-		Select("DISTINCT d.dish AS dishID, d.name AS dishName, COALESCE(d.labels, '') AS labels, c.name AS canteenName, w.day AS day").
-		Where("w.year = ? AND w.week = ?", year, week).
-		Scan(&menu).Error; err != nil {
-		return err
-	}
-	if len(menu) == 0 {
-		return nil
-	}
-
-	for _, r := range recipients {
-		favorites := decodeJSONList(r.FavoriteDishes)
-		if len(favorites) == 0 {
-			continue
-		}
-		allowedCanteens := make(map[string]bool)
-		for _, c := range decodeJSONList(r.CanteenIDs) {
-			allowedCanteens[model.CanteenEatAPIID(c)] = true
-		}
-		requiredLabels := decodeJSONList(r.DietaryLabels)
-
-		for _, item := range menu {
-			canteenEatID := model.CanteenEatAPIID(item.CanteenName)
-			if len(allowedCanteens) > 0 && !allowedCanteens[canteenEatID] {
-				continue
-			}
-			if !matchesFavoriteDish(item.DishName, favorites) {
-				continue
-			}
-			if !matchesAllDietaryLabels(item.DishLabels, requiredLabels) {
-				continue
-			}
-
-			dedupKey := fmt.Sprintf("fav-dish:%d:%d:%d:%d", item.DishID, year, week, item.Day)
-			logEntry := model.PushDeliveryLog{
-				DeviceID: r.DeviceID,
-				DedupKey: dedupKey,
-				SentAt:   time.Now(),
-			}
-			res := db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&logEntry)
-			if res.Error != nil || res.RowsAffected == 0 {
-				continue
-			}
-
-			title, body := buildFavoriteDishNotification(item.DishName, canteenEatID, r.Language)
-			if err := sender.Send(ctx, fcm.Message{
-				Token: r.FCMToken,
-				Title: title,
-				Body:  body,
-				Data: map[string]string{
-					"type":       "favorite_dish",
-					"canteen_id": canteenEatID,
-					"dish":       item.DishName,
-				},
-			}); err != nil {
-				log.WithError(err).WithFields(log.Fields{"device_id": r.DeviceID, "dish": item.DishName}).Warn("failed to send favorite dish push")
-			}
-		}
-	}
-	return nil
-}
-
-func matchesFavoriteDish(dishName string, favorites []string) bool {
-	lower := strings.ToLower(dishName)
-	for _, fav := range favorites {
-		f := strings.ToLower(strings.TrimSpace(fav))
-		if f != "" && strings.Contains(lower, f) {
-			return true
-		}
-	}
-	return false
-}
-
-func matchesAllDietaryLabels(rawLabels string, required []string) bool {
-	if len(required) == 0 {
-		return true
-	}
-	have := make(map[string]bool)
-	for _, part := range strings.Split(rawLabels, ",") {
-		if t := strings.ToUpper(strings.TrimSpace(part)); t != "" {
-			have[t] = true
-		}
-	}
-	for _, req := range required {
-		r := strings.ToUpper(strings.TrimSpace(req))
-		if r != "" && !have[r] {
-			return false
-		}
-	}
-	return true
-}
-
-func buildFavoriteDishNotification(dishName, canteenID, lang string) (string, string) {
-	if lang == "de" {
-		return "Lieblingsgericht auf dem Speiseplan!", fmt.Sprintf("%s gibt es bei %s.", dishName, canteenID)
-	}
-	return "Favorite dish on the menu!", fmt.Sprintf("%s is served at %s.", dishName, canteenID)
 }

@@ -2,8 +2,11 @@ package cron
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/TUM-Dev/Campus-Backend/server/internal/fcm"
 	"github.com/TUM-Dev/Campus-Backend/server/model"
@@ -13,11 +16,15 @@ import (
 )
 
 type recordingFCMSender struct {
-	sent []fcm.Message
+	sent      []fcm.Message
+	failToken string
 }
 
 func (r *recordingFCMSender) Send(_ context.Context, msg fcm.Message) error {
 	r.sent = append(r.sent, msg)
+	if msg.Token == r.failToken {
+		return errors.New("FCM rejected token")
+	}
 	return nil
 }
 
@@ -54,21 +61,13 @@ func TestParseTrackedServiceStatusesAndTransitions(t *testing.T) {
 	statuses, err := parseTrackedServiceStatuses(strings.NewReader(outageHTML))
 	require.NoError(t, err)
 
+	require.Equal(t, model.ServiceStatusMaintenance, statuses[2].Status)
+	start := time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
 	sender := &recordingFCMSender{}
-	require.NoError(t, syncAndNotifyServiceStatuses(ctx, db, sender, statuses))
-	// Moodle (degraded) and eduroam (maintenance) transitioned from ok -> 2 push alerts.
-	require.Len(t, sender.sent, 2)
-	require.Equal(t, "moodle", sender.sent[0].Data["service"])
-	require.Equal(t, model.ServiceStatusDegraded, sender.sent[0].Data["status"])
-	require.Equal(t, "eduroam", sender.sent[1].Data["service"])
-	require.Equal(t, model.ServiceStatusMaintenance, sender.sent[1].Data["status"])
-
-	// Polling the same outage again does not duplicate alerts.
-	sender.sent = nil
-	require.NoError(t, syncAndNotifyServiceStatuses(ctx, db, sender, statuses))
-	require.Empty(t, sender.sent)
-
-	// Recovery back to ok sends recovery notifications.
+	poll := func(minute int, states []parsedServiceStatus) {
+		t.Helper()
+		require.NoError(t, syncAndNotifyServiceStatuses(ctx, db, sender, states, start.Add(time.Duration(minute)*time.Minute)))
+	}
 	const allClearHTML = `
 	<html><body>
 		<h2>Aktuelle Meldungen</h2>
@@ -78,52 +77,195 @@ func TestParseTrackedServiceStatusesAndTransitions(t *testing.T) {
 	</body></html>`
 	recovered, err := parseTrackedServiceStatuses(strings.NewReader(allClearHTML))
 	require.NoError(t, err)
-	require.NoError(t, syncAndNotifyServiceStatuses(ctx, db, sender, recovered))
-	require.Len(t, sender.sent, 2)
-	require.Equal(t, model.ServiceStatusOK, sender.sent[0].Data["status"])
-	require.Contains(t, sender.sent[0].Title, "recovered")
+	// A short outage is silent, including its recovery. The next one starts fresh.
+	poll(0, statuses)
+	poll(5, recovered)
+	poll(10, statuses)
+	poll(15, statuses)
+	poll(19, statuses)
+	require.Empty(t, sender.sent)
+	poll(20, statuses)
+	poll(25, statuses)
+	require.Len(t, sender.sent, 1)
+	require.Equal(t, "moodle", sender.sent[0].Data["service"])
+	require.Equal(t, model.ServiceStatusDegraded, sender.sent[0].Data["status"])
+	// Recovery is off by default. Planned maintenance stays silent throughout.
+	poll(30, recovered)
+	require.Len(t, sender.sent, 1)
+
+	_, err = parseTrackedServiceStatuses(strings.NewReader(strings.Replace(outageHTML, "Login Störung", "", 1)))
+	require.Error(t, err, "a malformed incident must not be interpreted as a recovery")
 }
 
-func TestNotifyFavoriteDishAlertsWithDietaryFilterAndDedup(t *testing.T) {
+func TestRecoveryRequiresOptInAndSuccessfulAlertForSameIncident(t *testing.T) {
+	ctx := context.Background()
+	db := utils.SetupTestContainer(ctx, t)
+	register := func(id string) {
+		t.Helper()
+		require.NoError(t, db.Create(&model.PushDevice{
+			DeviceID: id, DeviceType: "ios", FCMToken: id,
+		}).Error)
+		require.NoError(t, db.Create(&model.PushPreference{
+			DeviceID: id, CanteenIDs: "[]", FavoriteDishes: "[]", DietaryLabels: "[]",
+			NotifyITStatus: true, NotifyITRecovery: true, Language: "de",
+		}).Error)
+	}
+	register("subscriber")
+	register("failed")
+	register("disabled")
+	sender := &recordingFCMSender{failToken: "failed"}
+	start := time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
+	poll := func(minute int, status string) {
+		t.Helper()
+		states := []parsedServiceStatus{{Key: "moodle", Status: status}}
+		require.NoError(t, syncAndNotifyServiceStatuses(ctx, db, sender, states, start.Add(time.Duration(minute)*time.Minute)))
+	}
+	poll(0, model.ServiceStatusDegraded)
+	poll(10, model.ServiceStatusDegraded)
+	require.Len(t, sender.sent, 3)
+	sender.sent = nil
+	sender.failToken = ""
+	register("late")
+	require.NoError(t, db.Model(&model.PushPreference{}).Where("device_id = ?", "disabled").Update("notify_it_status", false).Error)
+	poll(15, model.ServiceStatusMaintenance)
+	require.Empty(t, sender.sent)
+	poll(20, model.ServiceStatusOK)
+	poll(25, model.ServiceStatusOK)
+	require.Len(t, sender.sent, 1)
+	require.Equal(t, "subscriber", sender.sent[0].Token)
+	require.Equal(t, model.ServiceStatusOK, sender.sent[0].Data["status"])
+	require.Contains(t, sender.sent[0].Title, "wieder verfügbar")
+
+	// A previous success never qualifies a device for a different incident.
+	sender.failToken = "subscriber"
+	poll(30, model.ServiceStatusDegraded)
+	poll(45, model.ServiceStatusDegraded) // long polling gap resets pending confirmation
+	require.Len(t, sender.sent, 1)
+	poll(55, model.ServiceStatusDegraded)
+	require.Len(t, sender.sent, 4)
+	sender.sent = nil
+	sender.failToken = ""
+	poll(60, model.ServiceStatusOK)
+	var tokens []string
+	for _, msg := range sender.sent {
+		tokens = append(tokens, msg.Token)
+	}
+	require.ElementsMatch(t, []string{"late", "failed"}, tokens)
+}
+
+func TestDailyDishDigestSendsOnePushPerDeviceAndBerlinDate(t *testing.T) {
 	ctx := context.Background()
 	db := utils.SetupTestContainer(ctx, t)
 
-	canteen := model.Canteen{Name: "MENSA_GARCHING"}
-	require.NoError(t, db.Create(&canteen).Error)
-	veganCurry := model.Dish{
-		Name: "Veganes Thai Curry", Type: "Vegan", CanteenID: canteen.CanteenID,
-		Labels: null.StringFrom("VEGAN"),
+	garching := model.Canteen{Name: "MENSA_GARCHING"}
+	require.NoError(t, db.Create(&garching).Error)
+	arcis := model.Canteen{Name: "MENSA_ARCISSTR"}
+	require.NoError(t, db.Create(&arcis).Error)
+	other := model.Canteen{Name: "MENSA_LOTHSTR"}
+	require.NoError(t, db.Create(&other).Error)
+
+	addDish := func(name, label string, canteenID int64, week, day int32) {
+		t.Helper()
+		dish := model.Dish{Name: name, Type: "main", CanteenID: canteenID, Labels: null.StringFrom(label)}
+		require.NoError(t, db.Create(&dish).Error)
+		require.NoError(t, db.Create(&model.DishesOfTheWeek{
+			DishID: dish.Dish, Year: 2026, Week: week, Day: day,
+		}).Error)
 	}
-	meatCurry := model.Dish{
-		Name: "Hähnchen Curry", Type: "Fleisch", CanteenID: canteen.CanteenID,
-		Labels: null.StringFrom("MEAT"),
-	}
-	require.NoError(t, db.Create(&veganCurry).Error)
-	require.NoError(t, db.Create(&meatCurry).Error)
-	require.NoError(t, db.Create(&model.DishesOfTheWeek{DishID: veganCurry.Dish, Year: 2026, Week: 46, Day: 1}).Error)
-	require.NoError(t, db.Create(&model.DishesOfTheWeek{DishID: meatCurry.Dish, Year: 2026, Week: 46, Day: 1}).Error)
+	addDish("Veganes Thai Curry", "VEGAN", garching.CanteenID, 46, 1)
+	addDish("Kichererbsen-Curry", "VEGAN", arcis.CanteenID, 46, 1)
+	addDish("Wirsing-Curry", "VEGAN", arcis.CanteenID, 46, 1)
+	addDish("Veganes Thai Curry", "VEGAN", arcis.CanteenID, 46, 1)
+	addDish("Hähnchen Curry", "MEAT", garching.CanteenID, 46, 1)
+	addDish("Linsen-Curry", "VEGAN", other.CanteenID, 46, 1)
+	addDish("Pasta", "VEGAN", arcis.CanteenID, 46, 1)
+	addDish("Kürbis-Curry", "VEGAN", garching.CanteenID, 46, 0)
+	addDish("Kokos-Curry", "VEGAN", garching.CanteenID, 46, 2)
+	addDish("Kartoffel-Curry", "VEGAN", garching.CanteenID, 47, 1)
 
 	require.NoError(t, db.Create(&model.PushDevice{
 		DeviceID: "dev-vegan", DeviceType: "android", FCMToken: "tok-vegan",
 	}).Error)
 	require.NoError(t, db.Create(&model.PushPreference{
 		DeviceID:             "dev-vegan",
-		CanteenIDs:           `["mensa-garching"]`,
+		CanteenIDs:           `["mensa-garching","mensa-arcisstr"]`,
 		FavoriteDishes:       `["curry"]`,
 		DietaryLabels:        `["VEGAN"]`,
 		NotifyFavoriteDishes: true,
 		Language:             "de",
 	}).Error)
+	require.NoError(t, db.Create(&model.PushDevice{
+		DeviceID: "dev-opt-out", DeviceType: "android", FCMToken: "tok-opt-out",
+	}).Error)
+	require.NoError(t, db.Create(&model.PushPreference{
+		DeviceID: "dev-opt-out", CanteenIDs: `["mensa-garching"]`, FavoriteDishes: `["curry"]`, DietaryLabels: "[]", Language: "de",
+	}).Error)
 
+	now := time.Date(2026, time.November, 10, 8, 30, 0, 0, time.UTC)
 	sender := &recordingFCMSender{}
-	require.NoError(t, notifyFavoriteDishAlerts(ctx, db, sender, 2026, 46))
-	// Only the vegan curry matches both keyword "curry" and dietary label "VEGAN".
+	require.NoError(t, notifyDailyDishDigest(ctx, db, sender, now))
+	require.NoError(t, notifyDailyDishDigest(ctx, db, sender, now.Add(10*time.Minute)))
 	require.Len(t, sender.sent, 1)
 	require.Equal(t, "tok-vegan", sender.sent[0].Token)
-	require.Equal(t, "Veganes Thai Curry", sender.sent[0].Data["dish"])
+	require.Equal(t, "Deine Lieblingsgerichte heute", sender.sent[0].Title)
+	require.Equal(t, "Kichererbsen-Curry, Veganes Thai Curry (+1)", sender.sent[0].Body)
+	require.Equal(t, map[string]string{
+		"type": "favorite_dish_digest", "date": "2026-11-10", "match_count": "3",
+	}, sender.sent[0].Data)
 
-	// Running again for the same week is deduplicated via push_delivery_logs.
-	sender.sent = nil
-	require.NoError(t, notifyFavoriteDishAlerts(ctx, db, sender, 2026, 46))
-	require.Empty(t, sender.sent)
+	require.NoError(t, notifyDailyDishDigest(ctx, db, sender, now.AddDate(0, 0, 1)))
+	require.Len(t, sender.sent, 2)
+	require.Equal(t, "Kokos-Curry", sender.sent[1].Body)
+	require.Equal(t, "2026-11-11", sender.sent[1].Data["date"])
+
+	require.NoError(t, notifyDailyDishDigest(ctx, db, sender, now.AddDate(0, 0, 2)))
+	require.Len(t, sender.sent, 2)
+}
+
+func TestDailyDishDigestHundredMatchesAndMissingCanteens(t *testing.T) {
+	ctx := context.Background()
+	db := utils.SetupTestContainer(ctx, t)
+	canteen := model.Canteen{Name: "MENSA_GARCHING"}
+	require.NoError(t, db.Create(&canteen).Error)
+	dishes := make([]model.Dish, 100)
+	for i := range dishes {
+		dishes[i] = model.Dish{Name: fmt.Sprintf("Curry %03d", i), Type: "main", CanteenID: canteen.CanteenID}
+	}
+	require.NoError(t, db.Create(&dishes).Error)
+	var menu []model.DishesOfTheWeek
+	for _, dish := range dishes {
+		menu = append(menu, model.DishesOfTheWeek{DishID: dish.Dish, Year: 2026, Week: 46, Day: 0})
+	}
+	require.NoError(t, db.Create(&menu).Error)
+	for id, canteens := range map[string]string{
+		"selected": `["mensa-garching"]`, "legacy": "[]", "empty": `[" "]`, "invalid": "[",
+	} {
+		require.NoError(t, db.Create(&model.PushDevice{DeviceID: id, DeviceType: "ios", FCMToken: id}).Error)
+		require.NoError(t, db.Create(&model.PushPreference{
+			DeviceID: id, CanteenIDs: canteens, FavoriteDishes: `["curry"]`, DietaryLabels: "[]", NotifyFavoriteDishes: true, Language: "en",
+		}).Error)
+	}
+	sender := &recordingFCMSender{}
+	// Sunday UTC is already Monday in Berlin. A second run later on Monday is a no-op.
+	now := time.Date(2026, 11, 8, 23, 30, 0, 0, time.UTC)
+	require.NoError(t, notifyDailyDishDigest(ctx, db, sender, now))
+	require.NoError(t, notifyDailyDishDigest(ctx, db, sender, now.Add(9*time.Hour)))
+	require.Len(t, sender.sent, 1)
+	require.Equal(t, "selected", sender.sent[0].Token)
+	require.Equal(t, "100", sender.sent[0].Data["match_count"])
+	require.Equal(t, "2026-11-09", sender.sent[0].Data["date"])
+	require.Equal(t, "Curry 000, Curry 001 (+98)", sender.sent[0].Body)
+}
+
+func TestDailyDishDigestScheduleUsesBerlinTime(t *testing.T) {
+	winter := time.Date(2026, time.March, 28, 8, 30, 0, 0, time.UTC)
+	summer := time.Date(2026, time.March, 29, 7, 30, 0, 0, time.UTC)
+	for _, start := range []time.Time{winter, summer} {
+		require.False(t, dailyDishDigestDue(start.Add(-time.Second), 0))
+		require.True(t, dailyDishDigestDue(start, 0))
+		require.True(t, dailyDishDigestDue(start.Add(time.Hour), 0))
+		require.False(t, dailyDishDigestDue(start.Add(time.Hour), int32(start.Unix())))
+		require.False(t, dailyDishDigestDue(start.Add(150*time.Minute), 0))
+	}
+	require.True(t, dailyDishDigestDue(summer, int32(winter.Unix())))
 }
