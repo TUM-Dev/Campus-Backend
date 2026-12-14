@@ -182,6 +182,8 @@ func TestDailyDishDigestSendsOnePushPerDeviceAndBerlinDate(t *testing.T) {
 	addDish("Kürbis-Curry", "VEGAN", garching.CanteenID, 46, 0)
 	addDish("Kokos-Curry", "VEGAN", garching.CanteenID, 46, 2)
 	addDish("Kartoffel-Curry", "VEGAN", garching.CanteenID, 47, 1)
+	addDish("Samstags-Curry", "VEGAN", garching.CanteenID, 46, 5)
+	addDish("Sonntags-Curry", "VEGAN", garching.CanteenID, 46, 6)
 
 	require.NoError(t, db.Create(&model.PushDevice{
 		DeviceID: "dev-vegan", DeviceType: "android", FCMToken: "tok-vegan",
@@ -218,7 +220,10 @@ func TestDailyDishDigestSendsOnePushPerDeviceAndBerlinDate(t *testing.T) {
 	require.Equal(t, "Kokos-Curry", sender.sent[1].Body)
 	require.Equal(t, "2026-11-11", sender.sent[1].Data["date"])
 
-	require.NoError(t, notifyDailyDishDigest(ctx, db, sender, now.AddDate(0, 0, 2)))
+	// No matches Thursday. Skip the weekend even when the menu has matches.
+	for _, offset := range []int{2, 4, 5} {
+		require.NoError(t, notifyDailyDishDigest(ctx, db, sender, now.AddDate(0, 0, offset)))
+	}
 	require.Len(t, sender.sent, 2)
 }
 
@@ -258,14 +263,19 @@ func TestDailyDishDigestHundredMatchesAndMissingCanteens(t *testing.T) {
 }
 
 func TestDailyDishDigestScheduleUsesBerlinTime(t *testing.T) {
-	winter := time.Date(2026, time.March, 28, 8, 30, 0, 0, time.UTC)
-	summer := time.Date(2026, time.March, 29, 7, 30, 0, 0, time.UTC)
-	for _, start := range []time.Time{winter, summer} {
+	friday := time.Date(2026, time.March, 27, 8, 30, 0, 0, time.UTC)
+	monday := time.Date(2026, time.March, 30, 7, 30, 0, 0, time.UTC)
+	for _, start := range []time.Time{friday, monday} {
 		require.False(t, dailyDishDigestDue(start.Add(-time.Second), 0))
 		require.True(t, dailyDishDigestDue(start, 0))
 		require.True(t, dailyDishDigestDue(start.Add(time.Hour), 0))
 		require.False(t, dailyDishDigestDue(start.Add(time.Hour), int32(start.Unix())))
 		require.False(t, dailyDishDigestDue(start.Add(150*time.Minute), 0))
 	}
-	require.True(t, dailyDishDigestDue(summer, int32(winter.Unix())))
+	// Clocks move forward that Sunday. Neither day should run, even during catch-up.
+	for _, start := range []time.Time{friday.AddDate(0, 0, 1), monday.AddDate(0, 0, -1)} {
+		require.False(t, dailyDishDigestDue(start, 0))
+		require.False(t, dailyDishDigestDue(start.Add(time.Hour), int32(friday.Unix())))
+	}
+	require.True(t, dailyDishDigestDue(monday, int32(friday.Unix())))
 }

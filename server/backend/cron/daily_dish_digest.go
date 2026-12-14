@@ -18,7 +18,11 @@ import (
 
 var dishDigestLocation, dishDigestLocationErr = time.LoadLocation("Europe/Berlin")
 
-// Allow the first scheduler poll at or after 09:30, with catch-up until noon.
+func dishDigestWeekday(local time.Time) bool {
+	return local.Weekday() != time.Saturday && local.Weekday() != time.Sunday
+}
+
+// Allow the first weekday poll at or after 09:30 Berlin time, with catch-up until noon.
 func dailyDishDigestDue(now time.Time, lastRun int32) bool {
 	if dishDigestLocationErr != nil {
 		log.WithError(dishDigestLocationErr).Error("could not load time zone for daily dish digest")
@@ -27,7 +31,7 @@ func dailyDishDigestDue(now time.Time, lastRun int32) bool {
 	local := now.In(dishDigestLocation)
 	y, m, d := local.Date()
 	start := time.Date(y, m, d, 9, 30, 0, 0, dishDigestLocation)
-	return !local.Before(start) && local.Hour() < 12 && int64(lastRun) < start.Unix()
+	return dishDigestWeekday(local) && !local.Before(start) && local.Hour() < 12 && int64(lastRun) < start.Unix()
 }
 
 func (c *CronService) dailyDishDigestCron() error {
@@ -59,6 +63,9 @@ type dailyMenuDish struct {
 
 func notifyDailyDishDigest(ctx context.Context, db *gorm.DB, sender fcm.Sender, now time.Time) error {
 	today := now.In(dishDigestLocation)
+	if !dishDigestWeekday(today) {
+		return nil
+	}
 	date := today.Format(time.DateOnly)
 	year, week := today.ISOWeek()
 	day := (int(today.Weekday()) + 6) % 7 // 0=Monday .. 6=Sunday
