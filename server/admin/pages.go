@@ -379,7 +379,7 @@ func (s *server) saveFeed(w http.ResponseWriter, r *http.Request, session model.
 			return err
 		}
 		if err := tx.Create(&model.AdminAudit{
-			Subject: session.Subject, Action: action, SourceID: source.Source, Details: string(details),
+			Subject: session.Subject, Action: action, SourceID: null.IntFrom(source.Source), Details: string(details),
 		}).Error; err != nil {
 			return err
 		}
@@ -492,13 +492,16 @@ type auditChange struct {
 
 type auditEntry struct {
 	model.AdminAudit
-	Title, ActionLabel      string
-	Created, InvalidDetails bool
-	Changes                 []auditChange
+	Title, ActionLabel, Target string
+	Created, InvalidDetails    bool
+	Changes                    []auditChange
 }
 
 func auditView(entry model.AdminAudit) auditEntry {
-	view := auditEntry{AdminAudit: entry, ActionLabel: "Source updated", Created: entry.Action == "feed.create"}
+	if entry.EventID.Valid {
+		return eventAuditView(entry)
+	}
+	view := auditEntry{AdminAudit: entry, Target: fmt.Sprintf("Source #%d", entry.SourceID.Int64), ActionLabel: "Source updated", Created: entry.Action == "feed.create"}
 	if view.Created {
 		view.ActionLabel = "Source added"
 	}
@@ -508,7 +511,7 @@ func auditView(entry model.AdminAudit) auditEntry {
 		view.InvalidDetails = true
 		return view
 	}
-	if (entry.Action != "feed.create" && entry.Action != "feed.update") || details.After.ID != entry.SourceID || details.After.Title == "" {
+	if (entry.Action != "feed.create" && entry.Action != "feed.update") || !entry.SourceID.Valid || details.After.ID != entry.SourceID.Int64 || details.After.Title == "" {
 		log.WithField("audit_id", entry.ID).Error("unsupported or inconsistent admin change details")
 		view.InvalidDetails = true
 		return view
@@ -534,12 +537,16 @@ func auditView(entry model.AdminAudit) auditEntry {
 		{"Imports", state(details.Before.Interval), state(details.After.Interval)},
 		{"Import interval", intervalLabel(details.Before.Interval), intervalLabel(details.After.Interval)},
 	}
+	view.addChanges(changes)
+	return view
+}
+
+func (view *auditEntry) addChanges(changes []auditChange) {
 	for _, change := range changes {
 		if view.Created || change.Before != change.After {
 			view.Changes = append(view.Changes, change)
 		}
 	}
-	return view
 }
 
 func (s *server) audit(w http.ResponseWriter, r *http.Request, session model.AdminSession) {

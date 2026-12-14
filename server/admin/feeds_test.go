@@ -121,7 +121,7 @@ func TestAdminFeedEditing(t *testing.T) {
 		require.NotContains(t, history.Body.String(), "<pre>")
 	})
 	t.Run("malformed audit data is reported without hiding valid changes", func(t *testing.T) {
-		entry := model.AdminAudit{Subject: session.Subject, Action: "feed.update", SourceID: source.Source, Details: "{invalid"}
+		entry := model.AdminAudit{Subject: session.Subject, Action: "feed.update", SourceID: null.IntFrom(source.Source), Details: "{invalid"}
 		require.NoError(t, db.Create(&entry).Error)
 		response := adminRequest(handler, http.MethodGet, "/admin/audit", nil, cookie)
 		require.Equal(t, http.StatusOK, response.Code)
