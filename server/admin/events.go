@@ -130,7 +130,7 @@ func (s *server) eventError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, gorm.ErrRecordNotFound):
 		http.Error(w, "Event not found.", http.StatusNotFound)
-	case errors.Is(err, errEventOrigin):
+	case errors.Is(err, errEventOrigin), errors.Is(err, errStaleEvent):
 		http.Error(w, err.Error(), http.StatusConflict)
 	default:
 		s.internalError(w, err)

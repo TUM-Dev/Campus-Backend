@@ -16,7 +16,7 @@
 {{end}}
 
 {{define "events"}}{{template "header" .}}
-<div class="event-heading"><div><h2>Events</h2><span class="muted">All dates and times use Europe/Berlin.</span></div></div>
+<div class="event-heading"><div><h2>Events</h2><span class="muted">All dates and times use Europe/Berlin.</span></div><a class="button button-primary" href="/admin/events/new">New event</a></div>
 <form class="filter-bar" action="/admin/events" method="get">
   <div class="form-field"><label for="period">Dates</label>
     <select name="period" id="period">
@@ -58,6 +58,8 @@
       {{if .Published}}<button class="button button-secondary" name="action" value="hide">Hide</button>
       {{else}}<button class="button button-secondary" name="action" value="restore">Restore</button>{{end}}
     </form>
+  {{else}}
+    <a class="button button-secondary" href="/admin/events/{{.ID}}">Edit</a>
   {{end}}
   </div>
 </article>

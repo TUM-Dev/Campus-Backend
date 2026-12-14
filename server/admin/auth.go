@@ -148,6 +148,8 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("GET /admin/feeds", s.protected(s.feeds))
 	mux.HandleFunc("POST /admin/feeds", s.protected(s.saveFeed))
 	mux.HandleFunc("GET /admin/events", s.protected(s.events))
+	mux.HandleFunc("GET /admin/events/{id}", s.protected(s.editEvent))
+	mux.HandleFunc("POST /admin/events/{id}", s.protected(s.editEvent))
 	mux.HandleFunc("POST /admin/events/{id}/visibility", s.protected(s.eventVisibility))
 	mux.HandleFunc("GET /admin/groups", s.protected(s.groups))
 	mux.HandleFunc("GET /admin/councils", s.protected(s.councils))
