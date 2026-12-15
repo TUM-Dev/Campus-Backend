@@ -231,10 +231,12 @@ read -rsp 'Test device FCM token: ' token && printf '\n' && printf '%s\n' "$toke
 unset token
 ```
 
-A host check does not verify the running container. For scheduled delivery the backend
-container needs `FIREBASE_PROJECT_ID`, `FCM_ENABLED=true` and application default credentials.
-If using a key file, mount it read-only outside the image, readable by the backend user
-(`1000:3000`), and set `GOOGLE_APPLICATION_CREDENTIALS` to its path inside the container.
+Production Compose mounts `/root/credentials/firebase-remote-config.json` read-only at
+`/run/secrets/firebase-remote-config.json` and sets `GOOGLE_APPLICATION_CREDENTIALS` to that path.
+Before deploying, confirm the host file exists and the backend user (`1000:3000`) can read it.
+A missing file prevents container startup even when push is disabled. Local Compose needs no key.
+If retiring a private override, preserve its `FIREBASE_PROJECT_ID` and `TUMONLINE_STATUS_SYNC_ENABLED`
+settings in the deployment environment.
 
 ## 🤝 Contributing
 

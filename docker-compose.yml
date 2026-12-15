@@ -48,6 +48,7 @@ services:
       - SENTRY_DSN=${SENTRY_DSN}
       - OMDB_API_KEY=${OMDB_API_KEY}
       - FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID:-}
+      - GOOGLE_APPLICATION_CREDENTIALS=/run/secrets/firebase-remote-config.json
       - FCM_ENABLED=${FCM_ENABLED:-false}
       - TUMONLINE_STATUS_SYNC_ENABLED=${TUMONLINE_STATUS_SYNC_ENABLED:-false}
       - SMTP_PASSWORD=${SMTP_PASSWORD}
@@ -57,6 +58,12 @@ services:
       - SMTP_PORT=${SMTP_PORT:-587}
     volumes:
       - backend-storage:/Storage
+      - type: bind
+        source: /root/credentials/firebase-remote-config.json
+        target: /run/secrets/firebase-remote-config.json
+        read_only: true
+        bind:
+          create_host_path: false
     user: 1000:3000
     read_only: true
     depends_on:
