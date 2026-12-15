@@ -179,20 +179,20 @@ The committed `.env` contains only local dev defaults. Put real secrets in `.env
 
 ### Optional Firebase credentials in production
 
-The base `docker-compose.yml` starts without a Firebase key. For automatic detection, run
-the wrapper on the Docker host with the usual deployment options, for example
+Use the usual `docker compose up -d` command. Compose mounts the dedicated host
+directory `/root/credentials/firebase/` read-only at `/run/secrets/firebase/` and
+creates an empty directory if needed. The backend starts without the JSON file.
+Keep unrelated credentials, including the Cloud SQL key, outside this directory.
 
-```bash
-sudo ./compose-production.sh --env-file .env.local up -d --no-deps backend
-```
+To enable Firebase, place the service account at
+`/root/credentials/firebase/firebase-remote-config.json`. If the file is in
+`/root/credentials/`, move it into the `firebase/` subdirectory. The backend user
+(`1000:3000`) needs directory traversal and file read access. Compose sets
+`GOOGLE_APPLICATION_CREDENTIALS` to the corresponding container path.
 
-When `/root/credentials/firebase-remote-config.json` exists, the wrapper adds
-`docker-compose.firebase.yml`. It mounts only that file read-only at
-`/run/secrets/firebase-remote-config.json` and sets `GOOGLE_APPLICATION_CREDENTIALS`.
-The backend user (`1000:3000`) needs read access. Rerun the command after adding or
-removing the key. If replacing a private override, preserve `FIREBASE_PROJECT_ID` and
-`TUMONLINE_STATUS_SYNC_ENABLED` in the deployment environment and remove the old
-`-f` argument. An explicitly included file mount still requires its source file.
+Keep `FIREBASE_PROJECT_ID` and `TUMONLINE_STATUS_SYNC_ENABLED` in the deployment
+environment. If using a private Compose override, remove its old single-file
+mount and `GOOGLE_APPLICATION_CREDENTIALS` setting so the key remains optional.
 
 ### Scheduled push notifications
 
