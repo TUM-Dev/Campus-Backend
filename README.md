@@ -218,7 +218,10 @@ before registering a new installation.
 
 Menu labels and student prices refer to a specific serving date. Supply the ISO
 year, week and weekday to `ListDishRatingSummaries` to retrieve them. Queries
-by dish name alone omit these values.
+by dish name alone omit these values. A nonzero student `price_per_unit`
+means the total depends on the serving size. These dishes have an unknown
+fixed price (`price_student_cents` defaults to zero) and remain visible unless
+a positive `max_price_student_cents` filter is applied.
 
 ### Scheduled push notifications
 

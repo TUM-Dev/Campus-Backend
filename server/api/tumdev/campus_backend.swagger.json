@@ -923,7 +923,7 @@
           },
           {
             "name": "maxPriceStudentCents",
-            "description": "Optional student price cap in Euro cents (e.g. 400 for \u003c= 4.00 EUR); 0 disables filter.",
+            "description": "A positive cap in euro cents includes only known fixed student prices at or below the cap. Zero disables the filter.",
             "in": "query",
             "required": false,
             "type": "integer",
@@ -1908,7 +1908,7 @@
         "priceStudentCents": {
           "type": "integer",
           "format": "int32",
-          "description": "Student price in euro cents for that date (0 if unknown or queried by name)."
+          "description": "Fixed student price in euro cents for that date. Zero if variable, unknown or queried by name."
         }
       }
     },
@@ -3120,7 +3120,8 @@
         },
         "priceStudentCents": {
           "type": "integer",
-          "format": "int32"
+          "format": "int32",
+          "description": "Fixed student price in euro cents. Zero if variable or unknown."
         }
       }
     },

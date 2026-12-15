@@ -241,17 +241,18 @@ func TestTopRatedDishesDietaryAndPriceFilters(t *testing.T) {
 
 	for _, entry := range []struct {
 		name, labels string
-		price        int64
+		price        null.Int
 	}{
-		{"Linsen Dal", "VEGAN,GLUTEN", 320},
-		{"Truffle Bowl", "VEGAN", 650},
-		{"Schnitzel", "MEAT", 350},
+		{"Linsen Dal", "VEGAN,GLUTEN", null.IntFrom(320)},
+		{"Truffle Bowl", "VEGAN", null.IntFrom(650)},
+		{"Schnitzel", "MEAT", null.IntFrom(350)},
+		{"Pasta by weight", "VEGAN", null.Int{}},
 	} {
 		d := model.Dish{Name: entry.name, Type: "main", CanteenID: canteen.CanteenID}
 		require.NoError(t, db.Create(&d).Error)
 		require.NoError(t, db.Create(&model.DishesOfTheWeek{
 			DishID: d.Dish, Year: 2026, Week: 45, Day: 2,
-			Labels: null.StringFrom(entry.labels), PriceStudentCents: null.IntFrom(entry.price),
+			Labels: null.StringFrom(entry.labels), PriceStudentCents: entry.price,
 		}).Error)
 		require.NoError(t, db.Create(&model.DishRating{DishID: d.Dish, Points: 5, Status: model.RatingStatusVisible}).Error)
 		if d.Name == "Linsen Dal" {
@@ -274,6 +275,17 @@ func TestTopRatedDishesDietaryAndPriceFilters(t *testing.T) {
 	require.Equal(t, "Linsen Dal", reply.Dishes[0].Dish)
 	require.Equal(t, int32(320), reply.Dishes[0].PriceStudentCents)
 	require.Equal(t, []string{"VEGAN", "GLUTEN"}, reply.Dishes[0].Labels)
+
+	// Without a cap, dishes sold by weight remain eligible for dietary filters.
+	uncapped, err := server.ListTopRatedDishes(ctx, &pb.ListTopRatedDishesRequest{
+		Year: 2026, Week: 45, Day: 2, RequiredLabels: []string{"vegan"},
+	})
+	require.NoError(t, err)
+	prices := map[string]int32{}
+	for _, dish := range uncapped.Dishes {
+		prices[dish.Dish] = dish.PriceStudentCents
+	}
+	require.Equal(t, map[string]int32{"Linsen Dal": 320, "Truffle Bowl": 650, "Pasta by weight": 0}, prices)
 
 	next, err := server.ListTopRatedDishes(ctx, &pb.ListTopRatedDishesRequest{
 		Year: 2026, Week: 46, Day: 2, MaxPriceStudentCents: 400,

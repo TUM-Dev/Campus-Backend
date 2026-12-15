@@ -706,7 +706,7 @@ message DishRatingSummary {
   int32 sold_out_report_count = 13;
   // Labels for the selected menu date. Empty for name-only queries.
   repeated string labels = 14;
-  // Student price in euro cents for that date (0 if unknown or queried by name).
+  // Fixed student price in euro cents for that date. Zero if variable, unknown or queried by name.
   int32 price_student_cents = 15;
 }
 
@@ -729,7 +729,7 @@ message ListTopRatedDishesRequest {
   int32 min_ratings = 6;
   // Optional dietary label filter: every listed label must be present on the dish (e.g. ["VEGAN"]).
   repeated string required_labels = 7;
-  // Optional student price cap in Euro cents (e.g. 400 for <= 4.00 EUR); 0 disables filter.
+  // A positive cap in euro cents includes only known fixed student prices at or below the cap. Zero disables the filter.
   int32 max_price_student_cents = 8;
 }
 
@@ -743,6 +743,7 @@ message TopRatedDish {
   string latest_image_url = 7;
   bool sold_out = 8;
   repeated string labels = 9;
+  // Fixed student price in euro cents. Zero if variable or unknown.
   int32 price_student_cents = 10;
 }
 

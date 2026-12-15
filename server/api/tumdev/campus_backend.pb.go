@@ -3775,7 +3775,7 @@ type DishRatingSummary struct {
 	SoldOutReportCount  int32                  `protobuf:"varint,13,opt,name=sold_out_report_count,json=soldOutReportCount,proto3" json:"sold_out_report_count,omitempty"`
 	// Labels for the selected menu date. Empty for name-only queries.
 	Labels []string `protobuf:"bytes,14,rep,name=labels,proto3" json:"labels,omitempty"`
-	// Student price in euro cents for that date (0 if unknown or queried by name).
+	// Fixed student price in euro cents for that date. Zero if variable, unknown or queried by name.
 	PriceStudentCents int32 `protobuf:"varint,15,opt,name=price_student_cents,json=priceStudentCents,proto3" json:"price_student_cents,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
@@ -3976,7 +3976,7 @@ type ListTopRatedDishesRequest struct {
 	MinRatings int32 `protobuf:"varint,6,opt,name=min_ratings,json=minRatings,proto3" json:"min_ratings,omitempty"`
 	// Optional dietary label filter: every listed label must be present on the dish (e.g. ["VEGAN"]).
 	RequiredLabels []string `protobuf:"bytes,7,rep,name=required_labels,json=requiredLabels,proto3" json:"required_labels,omitempty"`
-	// Optional student price cap in Euro cents (e.g. 400 for <= 4.00 EUR); 0 disables filter.
+	// A positive cap in euro cents includes only known fixed student prices at or below the cap. Zero disables the filter.
 	MaxPriceStudentCents int32 `protobuf:"varint,8,opt,name=max_price_student_cents,json=maxPriceStudentCents,proto3" json:"max_price_student_cents,omitempty"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
@@ -4079,9 +4079,10 @@ type TopRatedDish struct {
 	LatestImageUrl      string                 `protobuf:"bytes,7,opt,name=latest_image_url,json=latestImageUrl,proto3" json:"latest_image_url,omitempty"`
 	SoldOut             bool                   `protobuf:"varint,8,opt,name=sold_out,json=soldOut,proto3" json:"sold_out,omitempty"`
 	Labels              []string               `protobuf:"bytes,9,rep,name=labels,proto3" json:"labels,omitempty"`
-	PriceStudentCents   int32                  `protobuf:"varint,10,opt,name=price_student_cents,json=priceStudentCents,proto3" json:"price_student_cents,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Fixed student price in euro cents. Zero if variable or unknown.
+	PriceStudentCents int32 `protobuf:"varint,10,opt,name=price_student_cents,json=priceStudentCents,proto3" json:"price_student_cents,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *TopRatedDish) Reset() {

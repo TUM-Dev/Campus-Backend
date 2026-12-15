@@ -44,7 +44,8 @@ type CanteenDishPrices struct {
 }
 
 type CanteenDishPrice struct {
-	BasePrice *float64 `json:"base_price,omitempty"`
+	BasePrice    *float64 `json:"base_price,omitempty"`
+	PricePerUnit float64  `json:"price_per_unit,omitempty"`
 }
 
 type CanteenDish struct {
@@ -76,6 +77,11 @@ func (d CanteenDish) encodedLabels() null.String {
 
 func (d CanteenDish) studentPriceCents() null.Int {
 	if d.Prices == nil || d.Prices.Students == nil || d.Prices.Students.BasePrice == nil {
+		return null.Int{}
+	}
+	// A nonzero unit charge makes the total depend on the serving size.
+	// Even fixed-price items can have a unit such as "100g" with a zero rate.
+	if d.Prices.Students.PricePerUnit != 0 {
 		return null.Int{}
 	}
 	price := *d.Prices.Students.BasePrice
