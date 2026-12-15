@@ -177,6 +177,23 @@ The desired schema is the models plus [`legacy.sql`](server/tools/atlasloader/le
 
 The committed `.env` contains only local dev defaults. Put real secrets in `.env.local`, which is gitignored.
 
+### Optional Firebase credentials in production
+
+The base `docker-compose.yml` starts without a Firebase key. For automatic detection, run
+the wrapper on the Docker host with the usual deployment options, for example
+
+```bash
+sudo ./compose-production.sh --env-file .env.local up -d --no-deps backend
+```
+
+When `/root/credentials/firebase-remote-config.json` exists, the wrapper adds
+`docker-compose.firebase.yml`. It mounts only that file read-only at
+`/run/secrets/firebase-remote-config.json` and sets `GOOGLE_APPLICATION_CREDENTIALS`.
+The backend user (`1000:3000`) needs read access. Rerun the command after adding or
+removing the key. If replacing a private override, preserve `FIREBASE_PROJECT_ID` and
+`TUMONLINE_STATUS_SYNC_ENABLED` in the deployment environment and remove the old
+`-f` argument. An explicitly included file mount still requires its source file.
+
 ### Scheduled push notifications
 
 Keep `FCM_ENABLED=false` (the Compose default) until the backend has Firebase credentials
@@ -230,13 +247,6 @@ and pass the token over stdin. FCM acceptance alone does not confirm display on 
 read -rsp 'Test device FCM token: ' token && printf '\n' && printf '%s\n' "$token" | ~/fcmtest -send
 unset token
 ```
-
-Production Compose mounts `/root/credentials/firebase-remote-config.json` read-only at
-`/run/secrets/firebase-remote-config.json` and sets `GOOGLE_APPLICATION_CREDENTIALS` to that path.
-Before deploying, confirm the host file exists and the backend user (`1000:3000`) can read it.
-A missing file prevents container startup even when push is disabled. Local Compose needs no key.
-If retiring a private override, preserve its `FIREBASE_PROJECT_ID` and `TUMONLINE_STATUS_SYNC_ENABLED`
-settings in the deployment environment.
 
 ## 🤝 Contributing
 
