@@ -177,10 +177,34 @@ The desired schema is the models plus [`legacy.sql`](server/tools/atlasloader/le
 
 The committed `.env` contains only local dev defaults. Put real secrets in `.env.local`, which is gitignored.
 
+### Scheduled push notifications
+
+Keep `FCM_ENABLED=false` (the Compose default) until the backend has Firebase credentials
+and the service account can read Remote Config and send FCM messages. Set
+`FIREBASE_PROJECT_ID` and `FCM_ENABLED=true` in the deployment to allow the switches below.
+
+In **Firebase Console → Remote Config → Server**, publish four Boolean parameters.
+Start with all four set to `false`. Use unconditional defaults, optionally in a parameter group.
+
+| Switch | What it enables |
+|---|---|
+| `push_notifications_enabled` | Required for every scheduled push |
+| `push_mensa_enabled` | One favorite dish digest per weekday for opted-in devices |
+| `push_it_status_enabled` | Confirmed IT outages for opted-in devices |
+| `push_it_recovery_enabled` | Recovery alerts when IT alerts are enabled, the device opted into recoveries and FCM accepted its outage alert |
+
+Each job reads the [server template](https://firebase.google.com/docs/reference/remote-config/rest/v1/projects.namespaces/getRemoteConfig)
+once per run. A missing, invalid or conditional switch counts as off. A failed fetch
+suppresses that run. Published changes apply on the next run and do not interrupt a batch
+already in progress. IT status polls run about every five minutes. The weekday digest runs
+at 09:30 Berlin time with catch-up until noon if the scheduler missed the start.
+Muted runs are skipped without replay. The TUMonline banner sync uses the separate client
+template and remains independent.
+
 ### Test Firebase Cloud Messaging on the server
 
 The standalone check uses the backend's Firebase client without starting cron jobs,
-connecting to MySQL, or requiring `FCM_ENABLED`. Build from `server/` on the PR branch.
+connecting to MySQL, or checking `FCM_ENABLED` or the Remote Config switches. Build from `server/`.
 For an ARM64 server, change `amd64` to `arm64`.
 
 ```bash
@@ -211,7 +235,6 @@ A host check does not verify the running container. For scheduled delivery the b
 container needs `FIREBASE_PROJECT_ID`, `FCM_ENABLED=true` and application default credentials.
 If using a key file, mount it read-only outside the image, readable by the backend user
 (`1000:3000`), and set `GOOGLE_APPLICATION_CREDENTIALS` to its path inside the container.
-The Mensa digest runs on weekdays at 09:30 Berlin time with catch-up until noon.
 
 ## 🤝 Contributing
 

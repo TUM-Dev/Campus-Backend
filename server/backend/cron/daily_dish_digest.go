@@ -39,11 +39,11 @@ func (c *CronService) dailyDishDigestCron() error {
 		return dishDigestLocationErr
 	}
 	ctx := context.Background()
-	sender, err := fcm.NewFromEnv(ctx)
-	if err != nil || sender == nil {
+	push, err := loadScheduledPush(ctx)
+	if err != nil {
 		return err
 	}
-	return notifyDailyDishDigest(ctx, c.db, sender, time.Now())
+	return notifyDailyDishDigest(ctx, c.db, push, time.Now())
 }
 
 type dishDigestRecipient struct {
@@ -61,7 +61,10 @@ type dailyMenuDish struct {
 	CanteenName string `gorm:"column:canteenName"`
 }
 
-func notifyDailyDishDigest(ctx context.Context, db *gorm.DB, sender fcm.Sender, now time.Time) error {
+func notifyDailyDishDigest(ctx context.Context, db *gorm.DB, push scheduledPush, now time.Time) error {
+	if push.sender == nil || !push.switches.allowsMensa() {
+		return nil
+	}
 	today := now.In(dishDigestLocation)
 	if !dishDigestWeekday(today) {
 		return nil
@@ -111,7 +114,7 @@ func notifyDailyDishDigest(ctx context.Context, db *gorm.DB, sender fcm.Sender, 
 			continue
 		}
 		title, body := buildDishDigest(matches, recipient.Language)
-		if err := sender.Send(ctx, fcm.Message{
+		if err := push.sender.Send(ctx, fcm.Message{
 			Token: recipient.FCMToken,
 			Title: title,
 			Body:  body,

@@ -179,10 +179,13 @@ func (c *CronService) tumonlineStatusCron() error {
 	if fcmEnabled && c.db != nil {
 		if statuses, parseErr := parseTrackedServiceStatuses(strings.NewReader(html)); parseErr != nil {
 			log.WithError(parseErr).Warn("failed to parse tracked IT service statuses")
-		} else if sender, fcmErr := fcm.NewFromEnv(ctx); fcmErr != nil {
-			log.WithError(fcmErr).Warn("failed to initialize FCM sender for IT status alerts")
-		} else if sender != nil {
-			if notifyErr := syncAndNotifyServiceStatuses(ctx, c.db, sender, statuses, time.Now()); notifyErr != nil {
+		} else {
+			push, pushErr := loadScheduledPush(ctx)
+			if pushErr != nil {
+				log.WithError(pushErr).Warn("IT push disabled for this poll")
+			}
+			// Track transitions even while muted so they aren't replayed after re-enabling.
+			if notifyErr := syncAndNotifyServiceStatuses(ctx, c.db, push, statuses, time.Now()); notifyErr != nil {
 				log.WithError(notifyErr).Warn("failed to sync/notify IT service statuses")
 			}
 		}
@@ -195,7 +198,7 @@ func (c *CronService) tumonlineStatusCron() error {
 	if err != nil {
 		return err
 	}
-	client, err := google.DefaultClient(ctx, "https://www.googleapis.com/auth/firebase.remoteconfig")
+	client, err := google.DefaultClient(ctx, remoteConfigScope)
 	if err != nil {
 		return fmt.Errorf("remote config credentials: %w", err)
 	}

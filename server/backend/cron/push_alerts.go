@@ -148,7 +148,7 @@ func observeService(state *model.ServiceStatusState, latest parsedServiceStatus,
 }
 
 // Serialize observations per service, then release the lock before calling FCM.
-func syncAndNotifyServiceStatuses(ctx context.Context, db *gorm.DB, sender fcm.Sender, statuses []parsedServiceStatus, now time.Time) error {
+func syncAndNotifyServiceStatuses(ctx context.Context, db *gorm.DB, push scheduledPush, statuses []parsedServiceStatus, now time.Time) error {
 	db = db.WithContext(ctx)
 	now = now.Truncate(time.Second) // MySQL timestamps have second precision.
 	var failures []error
@@ -171,8 +171,8 @@ func syncAndNotifyServiceStatuses(ctx context.Context, db *gorm.DB, sender fcm.S
 		if err != nil {
 			return err
 		}
-		if event != "" && sender != nil {
-			if err := sendServiceAlert(ctx, db, sender, latest, event); err != nil {
+		if event != "" && push.sender != nil && push.switches.allowsIT(latest.Status == model.ServiceStatusOK) {
+			if err := sendServiceAlert(ctx, db, push.sender, latest, event); err != nil {
 				failures = append(failures, err)
 			}
 		}

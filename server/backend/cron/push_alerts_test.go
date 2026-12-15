@@ -28,6 +28,10 @@ func (r *recordingFCMSender) Send(_ context.Context, msg fcm.Message) error {
 	return nil
 }
 
+func (r *recordingFCMSender) enabledPush() scheduledPush {
+	return scheduledPush{sender: r, switches: pushSwitches{enabled: true, mensa: true, itStatus: true, itRecovery: true}}
+}
+
 func TestParseTrackedServiceStatusesAndTransitions(t *testing.T) {
 	ctx := context.Background()
 	db := utils.SetupTestContainer(ctx, t)
@@ -66,7 +70,7 @@ func TestParseTrackedServiceStatusesAndTransitions(t *testing.T) {
 	sender := &recordingFCMSender{}
 	poll := func(minute int, states []parsedServiceStatus) {
 		t.Helper()
-		require.NoError(t, syncAndNotifyServiceStatuses(ctx, db, sender, states, start.Add(time.Duration(minute)*time.Minute)))
+		require.NoError(t, syncAndNotifyServiceStatuses(ctx, db, sender.enabledPush(), states, start.Add(time.Duration(minute)*time.Minute)))
 	}
 	const allClearHTML = `
 	<html><body>
@@ -118,7 +122,7 @@ func TestRecoveryRequiresOptInAndSuccessfulAlertForSameIncident(t *testing.T) {
 	poll := func(minute int, status string) {
 		t.Helper()
 		states := []parsedServiceStatus{{Key: "moodle", Status: status}}
-		require.NoError(t, syncAndNotifyServiceStatuses(ctx, db, sender, states, start.Add(time.Duration(minute)*time.Minute)))
+		require.NoError(t, syncAndNotifyServiceStatuses(ctx, db, sender.enabledPush(), states, start.Add(time.Duration(minute)*time.Minute)))
 	}
 	poll(0, model.ServiceStatusDegraded)
 	poll(10, model.ServiceStatusDegraded)
@@ -205,8 +209,8 @@ func TestDailyDishDigestSendsOnePushPerDeviceAndBerlinDate(t *testing.T) {
 
 	now := time.Date(2026, time.November, 10, 8, 30, 0, 0, time.UTC)
 	sender := &recordingFCMSender{}
-	require.NoError(t, notifyDailyDishDigest(ctx, db, sender, now))
-	require.NoError(t, notifyDailyDishDigest(ctx, db, sender, now.Add(10*time.Minute)))
+	require.NoError(t, notifyDailyDishDigest(ctx, db, sender.enabledPush(), now))
+	require.NoError(t, notifyDailyDishDigest(ctx, db, sender.enabledPush(), now.Add(10*time.Minute)))
 	require.Len(t, sender.sent, 1)
 	require.Equal(t, "tok-vegan", sender.sent[0].Token)
 	require.Equal(t, "Deine Lieblingsgerichte heute", sender.sent[0].Title)
@@ -215,14 +219,14 @@ func TestDailyDishDigestSendsOnePushPerDeviceAndBerlinDate(t *testing.T) {
 		"type": "favorite_dish_digest", "date": "2026-11-10", "match_count": "3",
 	}, sender.sent[0].Data)
 
-	require.NoError(t, notifyDailyDishDigest(ctx, db, sender, now.AddDate(0, 0, 1)))
+	require.NoError(t, notifyDailyDishDigest(ctx, db, sender.enabledPush(), now.AddDate(0, 0, 1)))
 	require.Len(t, sender.sent, 2)
 	require.Equal(t, "Kokos-Curry", sender.sent[1].Body)
 	require.Equal(t, "2026-11-11", sender.sent[1].Data["date"])
 
 	// No matches Thursday. Skip the weekend even when the menu has matches.
 	for _, offset := range []int{2, 4, 5} {
-		require.NoError(t, notifyDailyDishDigest(ctx, db, sender, now.AddDate(0, 0, offset)))
+		require.NoError(t, notifyDailyDishDigest(ctx, db, sender.enabledPush(), now.AddDate(0, 0, offset)))
 	}
 	require.Len(t, sender.sent, 2)
 }
@@ -253,8 +257,16 @@ func TestDailyDishDigestHundredMatchesAndMissingCanteens(t *testing.T) {
 	sender := &recordingFCMSender{}
 	// Sunday UTC is already Monday in Berlin. A second run later on Monday is a no-op.
 	now := time.Date(2026, 11, 8, 23, 30, 0, 0, time.UTC)
-	require.NoError(t, notifyDailyDishDigest(ctx, db, sender, now))
-	require.NoError(t, notifyDailyDishDigest(ctx, db, sender, now.Add(9*time.Hour)))
+	// A muted digest should neither send nor claim a device's daily delivery.
+	for _, switches := range []pushSwitches{{mensa: true}, {enabled: true, itStatus: true}} {
+		require.NoError(t, notifyDailyDishDigest(ctx, db, scheduledPush{sender: sender, switches: switches}, now))
+		require.Empty(t, sender.sent)
+	}
+	var claims int64
+	require.NoError(t, db.Model(&model.PushDeliveryLog{}).Count(&claims).Error)
+	require.Zero(t, claims)
+	require.NoError(t, notifyDailyDishDigest(ctx, db, sender.enabledPush(), now))
+	require.NoError(t, notifyDailyDishDigest(ctx, db, sender.enabledPush(), now.Add(9*time.Hour)))
 	require.Len(t, sender.sent, 1)
 	require.Equal(t, "selected", sender.sent[0].Token)
 	require.Equal(t, "100", sender.sent[0].Data["match_count"])
