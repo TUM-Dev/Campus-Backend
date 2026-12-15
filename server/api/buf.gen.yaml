@@ -14,6 +14,10 @@ plugins:
       - paths=source_relative
       - allow_repeated_fields_in_body=true
   - name: openapiv2
+    strategy: all
     out: .
     opt:
       - allow_repeated_fields_in_body=true
+      - disable_service_tags=true
+      - openapi_configuration=openapi.yaml
+      - enable_rpc_deprecation=true
