@@ -1,13 +1,53 @@
 {
-"basePath": "/v1",
   "swagger": "2.0",
   "info": {
-    "title": "tumdev/campus_backend.proto",
-    "version": "version not set"
+    "title": "TUM Campus API",
+    "version": "v1"
   },
   "tags": [
     {
-      "name": "Campus"
+      "name": "News",
+      "description": "Articles, alerts and news sources"
+    },
+    {
+      "name": "Events",
+      "description": "Published events and calendar feeds"
+    },
+    {
+      "name": "Canteens",
+      "description": "Locations, live head counts and typical occupancy"
+    },
+    {
+      "name": "Menus",
+      "description": "Daily dishes, recommendations and availability"
+    },
+    {
+      "name": "Canteen ratings",
+      "description": "Reviews and tags for dining locations"
+    },
+    {
+      "name": "Dish ratings",
+      "description": "Reviews, photos, votes and rating summaries"
+    },
+    {
+      "name": "Libraries",
+      "description": "Reading rooms and seat occupancy"
+    },
+    {
+      "name": "Student groups",
+      "description": "Clubs and student councils"
+    },
+    {
+      "name": "Movies",
+      "description": "Campus cinema screenings"
+    },
+    {
+      "name": "App feedback and updates",
+      "description": "Feedback submissions and release notes"
+    },
+    {
+      "name": "Devices",
+      "description": "Push notification registration and preferences"
     }
   ],
   "consumes": [
@@ -19,6 +59,7 @@
   "paths": {
     "/canteen/allCanteens": {
       "get": {
+        "summary": "List canteens",
         "operationId": "Campus_ListCanteens",
         "responses": {
           "200": {
@@ -39,13 +80,14 @@
           }
         },
         "tags": [
-          "Campus"
+          "Canteens"
         ]
       }
     },
     "/canteen/busyness/{canteenId}": {
       "get": {
-        "summary": "Returns live canteen occupancy alongside typical 15-minute weekday busyness curves and quieter-slot hints.",
+        "summary": "Compare live and typical canteen occupancy",
+        "description": "Includes typical occupancy in 15-minute intervals and suggestions for quieter times.",
         "operationId": "Campus_GetCanteenBusyness",
         "responses": {
           "200": {
@@ -79,12 +121,13 @@
           }
         ],
         "tags": [
-          "Campus"
+          "Canteens"
         ]
       }
     },
     "/canteen/headCount/{canteenId}": {
       "get": {
+        "summary": "Get the latest head count",
         "operationId": "Campus_GetCanteenHeadCount",
         "responses": {
           "200": {
@@ -110,12 +153,13 @@
           }
         ],
         "tags": [
-          "Campus"
+          "Canteens"
         ]
       }
     },
     "/canteen/rating/allRatingTags": {
       "get": {
+        "summary": "List canteen rating tags",
         "operationId": "Campus_ListAvailableCanteenTags",
         "responses": {
           "200": {
@@ -136,13 +180,13 @@
           }
         },
         "tags": [
-          "Campus"
+          "Canteen ratings"
         ]
       }
     },
     "/canteen/rating/get": {
       "post": {
-        "summary": "This endpoint retrieves Canteen Ratings from the Backend.",
+        "summary": "List ratings for a canteen",
         "operationId": "Campus_ListCanteenRatings",
         "responses": {
           "200": {
@@ -169,12 +213,13 @@
           }
         ],
         "tags": [
-          "Campus"
+          "Canteen ratings"
         ]
       }
     },
     "/canteen/rating/new": {
       "post": {
+        "summary": "Rate a canteen",
         "operationId": "Campus_CreateCanteenRating",
         "responses": {
           "200": {
@@ -201,13 +246,13 @@
           }
         ],
         "tags": [
-          "Campus"
+          "Canteen ratings"
         ]
       }
     },
     "/device": {
       "post": {
-        "summary": "Create an device (Android/iOS/Windows) for push notifications",
+        "summary": "Register a device for push notifications",
         "operationId": "Campus_CreateDevice",
         "responses": {
           "200": {
@@ -234,13 +279,13 @@
           }
         ],
         "tags": [
-          "Campus"
+          "Devices"
         ]
       }
     },
     "/device/{deviceId}": {
       "delete": {
-        "summary": "Delete a device from push notifications",
+        "summary": "Unregister a device from push notifications",
         "operationId": "Campus_DeleteDevice",
         "responses": {
           "200": {
@@ -277,13 +322,13 @@
           }
         ],
         "tags": [
-          "Campus"
+          "Devices"
         ]
       }
     },
     "/device/{deviceId}/preferences": {
       "get": {
-        "summary": "Get a device's push notification preferences (favorite dishes, dietary filters, IT status alerts).",
+        "summary": "Get push notification preferences",
         "operationId": "Campus_GetPushPreferences",
         "responses": {
           "200": {
@@ -308,11 +353,11 @@
           }
         ],
         "tags": [
-          "Campus"
+          "Devices"
         ]
       },
       "put": {
-        "summary": "Update a device's push notification preferences.",
+        "summary": "Update push notification preferences",
         "operationId": "Campus_UpdatePushPreferences",
         "responses": {
           "200": {
@@ -345,13 +390,13 @@
           }
         ],
         "tags": [
-          "Campus"
+          "Devices"
         ]
       }
     },
     "/dish/photos": {
       "post": {
-        "summary": "Returns a paginated photo strip for a dish, ranked by helpful votes and recency.",
+        "summary": "List dish photos by helpful votes and recency",
         "operationId": "Campus_ListDishPhotos",
         "responses": {
           "200": {
@@ -378,12 +423,13 @@
           }
         ],
         "tags": [
-          "Campus"
+          "Dish ratings"
         ]
       }
     },
     "/dish/rating/allDishTags": {
       "get": {
+        "summary": "List dish name tags",
         "operationId": "Campus_ListNameTags",
         "responses": {
           "200": {
@@ -404,12 +450,13 @@
           }
         },
         "tags": [
-          "Campus"
+          "Dish ratings"
         ]
       }
     },
     "/dish/rating/allRatingTags": {
       "get": {
+        "summary": "List dish rating tags",
         "operationId": "Campus_ListAvailableDishTags",
         "responses": {
           "200": {
@@ -430,13 +477,13 @@
           }
         },
         "tags": [
-          "Campus"
+          "Dish ratings"
         ]
       }
     },
     "/dish/rating/get": {
       "post": {
-        "summary": "Allows to query ratings for a specific dish in a specific cafeteria.",
+        "summary": "List ratings for a dish at a canteen",
         "operationId": "Campus_GetDishRatings",
         "responses": {
           "200": {
@@ -463,12 +510,13 @@
           }
         ],
         "tags": [
-          "Campus"
+          "Dish ratings"
         ]
       }
     },
     "/dish/rating/new": {
       "post": {
+        "summary": "Rate a dish",
         "operationId": "Campus_CreateDishRating",
         "responses": {
           "200": {
@@ -495,13 +543,14 @@
           }
         ],
         "tags": [
-          "Campus"
+          "Dish ratings"
         ]
       }
     },
     "/dish/rating/summaries": {
       "post": {
-        "summary": "Batch-fetches rating summaries (average, count, histogram, tags) for a daily menu or list of dishes.",
+        "summary": "Get rating summaries for a menu or list of dishes",
+        "description": "Includes averages, counts, histograms and tags.",
         "operationId": "Campus_ListDishRatingSummaries",
         "responses": {
           "200": {
@@ -528,13 +577,13 @@
           }
         ],
         "tags": [
-          "Campus"
+          "Dish ratings"
         ]
       }
     },
     "/dish/rating/{ratingId}": {
       "delete": {
-        "summary": "Delete a dish rating previously created by the calling device.",
+        "summary": "Delete a rating submitted by this device",
         "operationId": "Campus_DeleteDishRating",
         "responses": {
           "200": {
@@ -560,11 +609,11 @@
           }
         ],
         "tags": [
-          "Campus"
+          "Dish ratings"
         ]
       },
       "put": {
-        "summary": "Update a dish rating previously created by the calling device.",
+        "summary": "Edit a rating submitted by this device",
         "operationId": "Campus_UpdateDishRating",
         "responses": {
           "200": {
@@ -598,13 +647,13 @@
           }
         ],
         "tags": [
-          "Campus"
+          "Dish ratings"
         ]
       }
     },
     "/dish/rating/{ratingId}/report": {
       "post": {
-        "summary": "Report an abusive or invalid dish rating for moderation.",
+        "summary": "Report a rating for moderation",
         "operationId": "Campus_ReportDishRating",
         "responses": {
           "200": {
@@ -638,13 +687,13 @@
           }
         ],
         "tags": [
-          "Campus"
+          "Dish ratings"
         ]
       }
     },
     "/dish/rating/{ratingId}/vote": {
       "post": {
-        "summary": "Cast or remove a \"helpful\" vote on a dish rating.",
+        "summary": "Add or remove a helpful vote",
         "operationId": "Campus_VoteDishRating",
         "responses": {
           "200": {
@@ -678,13 +727,14 @@
           }
         ],
         "tags": [
-          "Campus"
+          "Dish ratings"
         ]
       }
     },
     "/dish/soldOut": {
       "post": {
-        "summary": "Crowdsourced report that a dish is sold out today (resets automatically at midnight Berlin time).",
+        "summary": "Report a sold-out dish",
+        "description": "Reports expire at midnight in Berlin.",
         "operationId": "Campus_ReportDishSoldOut",
         "responses": {
           "200": {
@@ -711,13 +761,13 @@
           }
         ],
         "tags": [
-          "Campus"
+          "Menus"
         ]
       }
     },
     "/dishes": {
       "get": {
-        "summary": "Returns all dishes for a specific cafeteria, year, week and day",
+        "summary": "Get the daily menu for a canteen",
         "operationId": "Campus_ListDishes",
         "responses": {
           "200": {
@@ -769,13 +819,14 @@
           }
         ],
         "tags": [
-          "Campus"
+          "Menus"
         ]
       }
     },
     "/dishes/top": {
       "get": {
-        "summary": "Returns the highest-rated dishes served on a given day, ranked by Bayesian weighted average.",
+        "summary": "List the highest-rated dishes for a given day",
+        "description": "Dishes are ranked by Bayesian weighted average.",
         "operationId": "Campus_ListTopRatedDishes",
         "responses": {
           "200": {
@@ -860,13 +911,14 @@
           }
         ],
         "tags": [
-          "Campus"
+          "Menus"
         ]
       }
     },
     "/events": {
       "get": {
-        "summary": "Published feed and manually curated events, ordered by start time.",
+        "summary": "List published events by start time",
+        "description": "Includes imported events and manually published listings.",
         "operationId": "Campus_ListEvents",
         "responses": {
           "200": {
@@ -904,21 +956,32 @@
             "format": "date-time"
           },
           {
+            "name": "language",
+            "description": "Select the preferred imported feed per group. Omit to include all feeds.\nManual events default to German and fall back per field in either direction.",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "enum": [
+              "German",
+              "English"
+            ]
+          },
+          {
             "name": "sourceId",
-            "description": "Limit results to this exact feed from ListEventSources. Omit for all\nfeeds and manually created events.",
+            "description": "Limit results to this exact feed from ListEventSources. Explicit source\nselection takes precedence over the feed language preference.",
             "in": "query",
             "required": false,
             "type": "string"
           }
         ],
         "tags": [
-          "Campus"
+          "Events"
         ]
       }
     },
     "/events/sources": {
       "get": {
-        "summary": "Dedicated calendars and mixed feeds with published events.",
+        "summary": "List calendars and mixed feeds with published events",
         "operationId": "Campus_ListEventSources",
         "responses": {
           "200": {
@@ -938,13 +1001,27 @@
             }
           }
         },
+        "parameters": [
+          {
+            "name": "language",
+            "description": "Select one edition per group. Omit to include all event feeds.",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "enum": [
+              "German",
+              "English"
+            ]
+          }
+        ],
         "tags": [
-          "Campus"
+          "Events"
         ]
       }
     },
     "/feedback": {
       "post": {
+        "summary": "Submit app feedback",
         "operationId": "Campus_CreateFeedback",
         "responses": {
           "200": {
@@ -1034,13 +1111,13 @@
           }
         ],
         "tags": [
-          "Campus"
+          "App feedback and updates"
         ]
       }
     },
     "/libraries": {
       "get": {
-        "summary": "List TUM libraries with their latest live occupancy estimates.",
+        "summary": "List libraries with live occupancy estimates",
         "operationId": "Campus_ListLibraries",
         "responses": {
           "200": {
@@ -1066,13 +1143,14 @@
           }
         ],
         "tags": [
-          "Campus"
+          "Libraries"
         ]
       }
     },
     "/libraries/{libraryId}/busyness": {
       "get": {
-        "summary": "Returns live library occupancy alongside typical 15-minute weekday busyness curves.",
+        "summary": "Compare live and typical library occupancy",
+        "description": "Typical occupancy is available in 15-minute intervals by weekday.",
         "operationId": "Campus_GetLibraryBusyness",
         "responses": {
           "200": {
@@ -1105,12 +1183,13 @@
           }
         ],
         "tags": [
-          "Campus"
+          "Libraries"
         ]
       }
     },
     "/movies/{lastId}": {
       "get": {
+        "summary": "List screenings by date and cinema",
         "operationId": "Campus_ListMovies",
         "responses": {
           "200": {
@@ -1158,12 +1237,13 @@
           }
         ],
         "tags": [
-          "Campus"
+          "Movies"
         ]
       }
     },
     "/news": {
       "get": {
+        "summary": "List news articles",
         "operationId": "Campus_ListNews",
         "responses": {
           "200": {
@@ -1207,15 +1287,27 @@
             "required": false,
             "type": "string",
             "format": "date-time"
+          },
+          {
+            "name": "language",
+            "description": "Select the preferred feed in each group, including when news_source\nidentifies its other edition. Omit to use original source IDs as-is.",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "enum": [
+              "German",
+              "English"
+            ]
           }
         ],
         "tags": [
-          "Campus"
+          "News"
         ]
       }
     },
     "/news/alerts": {
       "get": {
+        "summary": "List news alerts",
         "operationId": "Campus_ListNewsAlerts",
         "responses": {
           "200": {
@@ -1246,12 +1338,13 @@
           }
         ],
         "tags": [
-          "Campus"
+          "News"
         ]
       }
     },
     "/news/sources": {
       "get": {
+        "summary": "List news sources",
         "operationId": "Campus_ListNewsSources",
         "responses": {
           "200": {
@@ -1271,14 +1364,28 @@
             }
           }
         },
+        "parameters": [
+          {
+            "name": "language",
+            "description": "Select one edition per group. Standalone and mixed feeds are always\nincluded. Omit to return every news source.",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "enum": [
+              "German",
+              "English"
+            ]
+          }
+        ],
         "tags": [
-          "Campus"
+          "News"
         ]
       }
     },
     "/student_clubs": {
       "get": {
-        "summary": "List all avaliable student clubs",
+        "summary": "List student clubs",
+        "description": "Use `GET /student_groups` for both clubs and councils.",
         "operationId": "Campus_ListStudentClub",
         "responses": {
           "200": {
@@ -1309,13 +1416,14 @@
           }
         ],
         "tags": [
-          "Campus"
-        ]
+          "Student groups"
+        ],
+        "deprecated": true
       }
     },
     "/student_groups": {
       "get": {
-        "summary": "List student clubs and student councils, as shown on the \"Campus\" tab",
+        "summary": "List student clubs and councils",
         "operationId": "Campus_ListStudentGroup",
         "responses": {
           "200": {
@@ -1346,12 +1454,13 @@
           }
         ],
         "tags": [
-          "Campus"
+          "Student groups"
         ]
       }
     },
     "/updatenote/{version}": {
       "get": {
+        "summary": "Get release notes for an app version",
         "operationId": "Campus_GetUpdateNote",
         "responses": {
           "200": {
@@ -1377,7 +1486,7 @@
           }
         ],
         "tags": [
-          "Campus"
+          "App feedback and updates"
         ]
       }
     }
@@ -3042,5 +3151,6 @@
         }
       }
     }
-  }
+  },
+  "basePath": "/v1"
 }

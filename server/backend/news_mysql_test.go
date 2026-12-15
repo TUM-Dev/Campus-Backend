@@ -97,4 +97,38 @@ func TestRestoreNewsFeedMigrationSeedsProductionSources(t *testing.T) {
 	var jobs []model.Crontab
 	require.NoError(t, db.Where("type = 'news'").Find(&jobs).Error)
 	require.Len(t, jobs, 15)
+
+	// Replay the language backfill on the seeded data, including duplicate
+	// URLs and a custom feed that should stay independent.
+	extra := []model.NewsSource{
+		{Title: "Duplicate", URL: null.StringFrom("https://www.tum.de/en/news.rss/"), FileID: icon.File},
+		{Title: "Custom", URL: null.StringFrom("https://example.org/news"), FileID: icon.File},
+	}
+	require.NoError(t, db.Omit("File").Create(&extra).Error)
+	migration, err := os.ReadFile("migration/sql/20261214110823_feed_languages.sql")
+	require.NoError(t, err)
+	_, backfill, ok := strings.Cut(string(migration), ";")
+	require.True(t, ok)
+	require.NoError(t, db.Exec(backfill).Error)
+	require.NoError(t, db.Order("source").Find(&sources).Error)
+	groups := map[string][]string{}
+	for _, source := range sources {
+		if source.FeedGroup.Valid {
+			groups[source.FeedGroup.String] = append(groups[source.FeedGroup.String], source.Language)
+		}
+	}
+	require.Len(t, groups, 6)
+	for _, langs := range groups {
+		require.ElementsMatch(t, []string{model.FeedGerman, model.FeedEnglish}, langs)
+	}
+	require.Equal(t, "tum-news", sources[0].FeedGroup.String)
+	require.Equal(t, model.FeedGerman, sources[0].Language)
+	require.Equal(t, model.FeedEnglish, sources[1].Language)
+	require.Equal(t, "tum-events", sources[2].FeedGroup.String)
+	require.Equal(t, model.FeedEnglish, sources[3].Language)
+	require.False(t, sources[3].FeedGroup.Valid)
+	for _, source := range sources[15:] {
+		require.Equal(t, model.FeedMixed, source.Language)
+		require.False(t, source.FeedGroup.Valid)
+	}
 }

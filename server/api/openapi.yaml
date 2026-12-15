@@ -1,0 +1,133 @@
+openapiOptions:
+  file:
+    - file: tumdev/campus_backend.proto
+      option:
+        info:
+          title: TUM Campus API
+          version: v1
+        tags:
+          - name: News
+            description: Articles, alerts and news sources
+          - name: Events
+            description: Published events and calendar feeds
+          - name: Canteens
+            description: Locations, live head counts and typical occupancy
+          - name: Menus
+            description: Daily dishes, recommendations and availability
+          - name: Canteen ratings
+            description: Reviews and tags for dining locations
+          - name: Dish ratings
+            description: Reviews, photos, votes and rating summaries
+          - name: Libraries
+            description: Reading rooms and seat occupancy
+          - name: Student groups
+            description: Clubs and student councils
+          - name: Movies
+            description: Campus cinema screenings
+          - name: App feedback and updates
+            description: Feedback submissions and release notes
+          - name: Devices
+            description: Push notification registration and preferences
+
+  method:
+    - method: api.Campus.ListNews
+      option: {tags: [News], summary: List news articles}
+    - method: api.Campus.ListNewsAlerts
+      option: {tags: [News], summary: List news alerts}
+    - method: api.Campus.ListNewsSources
+      option: {tags: [News], summary: List news sources}
+
+    - method: api.Campus.ListEvents
+      option:
+        tags: [Events]
+        summary: List published events by start time
+        description: Includes imported events and manually published listings.
+    - method: api.Campus.ListEventSources
+      option: {tags: [Events], summary: List calendars and mixed feeds with published events}
+
+    - method: api.Campus.ListCanteens
+      option: {tags: [Canteens], summary: List canteens}
+    - method: api.Campus.GetCanteenHeadCount
+      option: {tags: [Canteens], summary: Get the latest head count}
+    - method: api.Campus.GetCanteenBusyness
+      option:
+        tags: [Canteens]
+        summary: Compare live and typical canteen occupancy
+        description: Includes typical occupancy in 15-minute intervals and suggestions for quieter times.
+
+    - method: api.Campus.ListDishes
+      option: {tags: [Menus], summary: Get the daily menu for a canteen}
+    - method: api.Campus.ListTopRatedDishes
+      option:
+        tags: [Menus]
+        summary: List the highest-rated dishes for a given day
+        description: Dishes are ranked by Bayesian weighted average.
+    - method: api.Campus.ReportDishSoldOut
+      option:
+        tags: [Menus]
+        summary: Report a sold-out dish
+        description: Reports expire at midnight in Berlin.
+
+    - method: api.Campus.ListCanteenRatings
+      option: {tags: [Canteen ratings], summary: List ratings for a canteen}
+    - method: api.Campus.CreateCanteenRating
+      option: {tags: [Canteen ratings], summary: Rate a canteen}
+    - method: api.Campus.ListAvailableCanteenTags
+      option: {tags: [Canteen ratings], summary: List canteen rating tags}
+
+    - method: api.Campus.GetDishRatings
+      option: {tags: [Dish ratings], summary: List ratings for a dish at a canteen}
+    - method: api.Campus.CreateDishRating
+      option: {tags: [Dish ratings], summary: Rate a dish}
+    - method: api.Campus.UpdateDishRating
+      option: {tags: [Dish ratings], summary: Edit a rating submitted by this device}
+    - method: api.Campus.DeleteDishRating
+      option: {tags: [Dish ratings], summary: Delete a rating submitted by this device}
+    - method: api.Campus.ReportDishRating
+      option: {tags: [Dish ratings], summary: Report a rating for moderation}
+    - method: api.Campus.VoteDishRating
+      option: {tags: [Dish ratings], summary: Add or remove a helpful vote}
+    - method: api.Campus.ListDishPhotos
+      option: {tags: [Dish ratings], summary: List dish photos by helpful votes and recency}
+    - method: api.Campus.ListDishRatingSummaries
+      option:
+        tags: [Dish ratings]
+        summary: Get rating summaries for a menu or list of dishes
+        description: Includes averages, counts, histograms and tags.
+    - method: api.Campus.ListNameTags
+      option: {tags: [Dish ratings], summary: List dish name tags}
+    - method: api.Campus.ListAvailableDishTags
+      option: {tags: [Dish ratings], summary: List dish rating tags}
+
+    - method: api.Campus.ListLibraries
+      option: {tags: [Libraries], summary: List libraries with live occupancy estimates}
+    - method: api.Campus.GetLibraryBusyness
+      option:
+        tags: [Libraries]
+        summary: Compare live and typical library occupancy
+        description: Typical occupancy is available in 15-minute intervals by weekday.
+
+    - method: api.Campus.ListStudentGroup
+      option: {tags: [Student groups], summary: List student clubs and councils}
+    - method: api.Campus.ListStudentClub
+      option:
+        tags: [Student groups]
+        summary: List student clubs
+        description: Use `GET /student_groups` for both clubs and councils.
+
+    - method: api.Campus.ListMovies
+      option: {tags: [Movies], summary: List screenings by date and cinema}
+
+    - method: api.Campus.CreateFeedback
+      option: {tags: [App feedback and updates], summary: Submit app feedback}
+    - method: api.Campus.GetUpdateNote
+      option: {tags: [App feedback and updates], summary: Get release notes for an app version}
+
+    - method: api.Campus.CreateDevice
+      option: {tags: [Devices], summary: Register a device for push notifications}
+    - method: api.Campus.DeleteDevice
+      option: {tags: [Devices], summary: Unregister a device from push notifications}
+    - method: api.Campus.GetPushPreferences
+      option: {tags: [Devices], summary: Get push notification preferences}
+    - method: api.Campus.UpdatePushPreferences
+      option: {tags: [Devices], summary: Update push notification preferences}

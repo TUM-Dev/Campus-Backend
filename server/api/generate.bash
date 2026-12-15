@@ -10,16 +10,26 @@ export PATH="$PATH:$(go env GOPATH)/bin"
 buf dep update || exit 1
 buf generate || exit 1
 
-echo making sure the openapi document points to the valid api
-if ! grep -q '"basePath": "/v1"' ./tumdev/campus_backend.swagger.json; then
-	if sed --version >/dev/null 2>&1; then
-		sed -i '1 a "basePath": "/v1",' ./tumdev/campus_backend.swagger.json
-	else
-		sed -i '' '1 a\
-"basePath": "/v1",
-' ./tumdev/campus_backend.swagger.json
-	fi
-fi
+# grpc-gateway infers a default from the first enum member. For feeds,
+# omission means all editions. omit_enum_default_value would also hide German.
+python3 - <<'PYTHON' || exit 1
+import json
+from pathlib import Path
+
+path = Path("tumdev/campus_backend.swagger.json")
+spec = json.loads(path.read_text(encoding="utf-8"))
+spec["basePath"] = "/v1"
+for route in ("/news", "/news/sources", "/events", "/events/sources"):
+    for param in spec["paths"][route]["get"]["parameters"]:
+        if param["in"] == "query" and param["name"] == "language":
+            param.pop("default", None)
+
+# Keep the generator's HTML escaping for descriptions.
+output = json.dumps(spec, indent=2, ensure_ascii=False)
+for char in "<>&":
+    output = output.replace(char, f"\\u{ord(char):04x}")
+path.write_text(output + "\n", encoding="utf-8")
+PYTHON
 
 echo making sure that all artifacts we don\'t need are cleaned up
 rm -f google/api/*.go
