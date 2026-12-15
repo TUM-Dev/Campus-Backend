@@ -1,7 +1,11 @@
 package model
 
-// CanteenHeadCountHistory stores aggregated 15-minute occupancy buckets per canteen and day
-// to compute typical weekday busyness curves over a rolling 8-week window.
+// IsCanteenBusynessDay uses the API's Monday (0) through Sunday (6) numbering.
+func IsCanteenBusynessDay(weekday int32) bool {
+	return weekday >= 0 && weekday <= 4
+}
+
+// CanteenHeadCountHistory stores 15-minute occupancy buckets for canteen busyness curves.
 type CanteenHeadCountHistory struct {
 	CanteenID   string  `gorm:"primaryKey;column:canteen_id;type:varchar(64);not null;index:idx_canteen_hc_history_lookup,priority:1" json:"canteen_id"`
 	SampleDate  string  `gorm:"primaryKey;column:sample_date;type:char(10);not null;index:idx_canteen_hc_history_date" json:"sample_date"`

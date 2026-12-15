@@ -43,7 +43,7 @@ func (s *CampusServer) getNewsSources(ctx context.Context) ([]model.NewsSource, 
 		return newsSources, nil
 	}
 	var sources []model.NewsSource
-	if err := s.db.WithContext(ctx).Joins("File").Find(&sources).Error; err != nil {
+	if err := s.db.WithContext(ctx).Joins("File").Where("events_only = ?", false).Find(&sources).Error; err != nil {
 		return nil, err
 	}
 	s.newsSourceCache.Add(CacheKeyAllNewsSources, sources)
@@ -93,7 +93,8 @@ func (s *CampusServer) getNews(ctx context.Context, sourceID int32, lastNewsID i
 	tx := s.db.WithContext(ctx).
 		Joins("File").
 		Joins("NewsSource").
-		Joins("NewsSource.File")
+		Joins("NewsSource.File").
+		Where("NewsSource.events_only = ?", false)
 	if sourceID != 0 {
 		tx = tx.Where("src = ?", sourceID)
 	}

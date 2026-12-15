@@ -71,7 +71,7 @@
           },
           {
             "name": "weekday",
-            "description": "Optional weekday: 0 (Monday) - 6 (Sunday). Defaults to today in Europe/Berlin when omitted.",
+            "description": "Optional weekday: 0 (Monday) - 6 (Sunday). Defaults to today in Europe/Berlin when omitted.\nSaturday and Sunday return the live head count without typical slots, comparison or lunch suggestions.",
             "in": "query",
             "required": false,
             "type": "integer",
@@ -859,6 +859,85 @@
             "format": "int32"
           }
         ],
+        "tags": [
+          "Campus"
+        ]
+      }
+    },
+    "/events": {
+      "get": {
+        "summary": "Published feed and manually curated events, ordered by start time.",
+        "operationId": "Campus_ListEvents",
+        "responses": {
+          "200": {
+            "description": "",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "$ref": "#/definitions/apiEvent"
+              }
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "from",
+            "description": "Include events starting at or after this instant and ongoing events with\na known end time. Defaults to the start of today in Europe/Berlin.",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "name": "until",
+            "description": "Only include events starting before this instant. Defaults to unbounded.",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "name": "sourceId",
+            "description": "Limit results to this exact feed from ListEventSources. Omit for all\nfeeds and manually created events.",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "Campus"
+        ]
+      }
+    },
+    "/events/sources": {
+      "get": {
+        "summary": "Dedicated calendars and mixed feeds with published events.",
+        "operationId": "Campus_ListEventSources",
+        "responses": {
+          "200": {
+            "description": "",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "$ref": "#/definitions/apiNewsSource"
+              }
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
         "tags": [
           "Campus"
         ]
@@ -1702,6 +1781,52 @@
         }
       }
     },
+    "apiEvent": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "int64"
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "startsAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "endsAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "dateOnly": {
+          "type": "boolean",
+          "description": "Only the calendar date in Europe/Berlin is known."
+        },
+        "location": {
+          "type": "string"
+        },
+        "organizer": {
+          "type": "string"
+        },
+        "link": {
+          "type": "string"
+        },
+        "imageUrl": {
+          "type": "string"
+        },
+        "sourceId": {
+          "type": "string",
+          "description": "Empty for events created without a feed."
+        },
+        "sourceTitle": {
+          "type": "string"
+        }
+      }
+    },
     "apiGetCanteenBusynessReply": {
       "type": "object",
       "properties": {
@@ -2196,6 +2321,30 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        }
+      }
+    },
+    "apiListEventSourcesReply": {
+      "type": "object",
+      "properties": {
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/apiNewsSource"
+          }
+        }
+      }
+    },
+    "apiListEventsReply": {
+      "type": "object",
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/apiEvent"
           }
         }
       }

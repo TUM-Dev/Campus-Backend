@@ -1,0 +1,108 @@
+package backend
+
+import (
+	"context"
+	"strconv"
+	"time"
+
+	pb "github.com/TUM-Dev/Campus-Backend/server/api/tumdev"
+	"github.com/TUM-Dev/Campus-Backend/server/model"
+	log "github.com/sirupsen/logrus"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
+)
+
+func (s *CampusServer) ListEventSources(ctx context.Context, _ *pb.ListEventSourcesRequest) (*pb.ListEventSourcesReply, error) {
+	if err := s.checkDevice(ctx); err != nil {
+		return nil, err
+	}
+
+	var sources []model.NewsSource
+	if err := s.db.WithContext(ctx).Joins("File").
+		Where(`news_sources.events_only OR EXISTS (
+            SELECT 1 FROM events WHERE events.source_id = news_sources.source AND events.published
+        )`).Order("news_sources.source").Find(&sources).Error; err != nil {
+		log.WithError(err).Error("listing event sources")
+		return nil, status.Error(codes.Internal, "could not list event sources")
+	}
+	reply := &pb.ListEventSourcesReply{Sources: make([]*pb.NewsSource, 0, len(sources))}
+	for _, source := range sources {
+		reply.Sources = append(reply.Sources, &pb.NewsSource{
+			Source: strconv.FormatInt(source.Source, 10), Title: source.Title, IconUrl: source.File.FullExternalUrl(),
+		})
+	}
+	return reply, nil
+}
+
+func (s *CampusServer) ListEvents(ctx context.Context, req *pb.ListEventsRequest) (*pb.ListEventsReply, error) {
+	if err := s.checkDevice(ctx); err != nil {
+		return nil, err
+	}
+
+	var from time.Time
+	if ts := req.GetFrom(); ts != nil {
+		if !ts.IsValid() || ts.AsTime().Year() < 1000 {
+			return nil, status.Error(codes.InvalidArgument, "invalid from timestamp")
+		}
+		from = ts.AsTime()
+	} else {
+		berlin, err := time.LoadLocation("Europe/Berlin")
+		if err != nil {
+			log.WithError(err).Error("loading Berlin time zone")
+			return nil, status.Error(codes.Internal, "could not list events")
+		}
+		year, month, day := time.Now().In(berlin).Date()
+		from = time.Date(year, month, day, 0, 0, 0, 0, berlin)
+	}
+
+	query := s.db.WithContext(ctx).Joins("Source").Joins("File").
+		Where("events.published = ?", true).
+		Where("(events.starts_at >= ? OR events.ends_at > ?)", from, from)
+	if until := req.GetUntil(); until != nil {
+		if !until.IsValid() || !until.AsTime().After(from) {
+			return nil, status.Error(codes.InvalidArgument, "until must be after from")
+		}
+		query = query.Where("events.starts_at < ?", until.AsTime())
+	}
+
+	if req != nil && req.SourceId != nil {
+		id, err := strconv.ParseInt(req.GetSourceId(), 10, 32)
+		if err != nil || id <= 0 {
+			return nil, status.Error(codes.InvalidArgument, "invalid event source ID")
+		}
+		query = query.Where("events.source_id = ?", id)
+	}
+
+	var events []model.Event
+	if err := query.Order("events.starts_at, events.id").Find(&events).Error; err != nil {
+		log.WithError(err).Error("listing events")
+		return nil, status.Error(codes.Internal, "could not list events")
+	}
+
+	reply := &pb.ListEventsReply{Events: make([]*pb.Event, 0, len(events))}
+	for _, event := range events {
+		item := &pb.Event{
+			Id:          event.ID,
+			Title:       event.Title,
+			Description: event.Description,
+			StartsAt:    timestamppb.New(event.StartsAt),
+			DateOnly:    event.DateOnly,
+			Location:    event.Location.String,
+			Organizer:   event.Organizer.String,
+			Link:        event.Link.String,
+		}
+		if event.EndsAt.Valid {
+			item.EndsAt = timestamppb.New(event.EndsAt.Time)
+		}
+		if event.Source != nil {
+			item.SourceId = strconv.FormatInt(event.Source.Source, 10)
+			item.SourceTitle = event.Source.Title
+		}
+		if event.File != nil {
+			item.ImageUrl = event.File.FullExternalUrl()
+		}
+		reply.Events = append(reply.Events, item)
+	}
+	return reply, nil
+}

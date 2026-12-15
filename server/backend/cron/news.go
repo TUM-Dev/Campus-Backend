@@ -74,9 +74,21 @@ func (c *CronService) newsCron(cronjob *model.Crontab) error {
 	return nil
 }
 
+type parsedFeed struct {
+	Title string
+	Items []feedItem
+}
+
+type feedItem struct {
+	gofeed.Item
+	isEvent  bool
+	dateOnly bool
+	location string
+}
+
 // fetchNewsFeed fetches a URL and parses it either as an RSS/Atom/JSON feed or
 // as a supported TUM HTML news/events listing (Heilbronn, TUM Community, SV).
-func (c *CronService) fetchNewsFeed(feedURL string) (*gofeed.Feed, error) {
+func (c *CronService) fetchNewsFeed(feedURL string) (*parsedFeed, error) {
 	client := c.client
 	if client == nil {
 		client = webfetch.Client
@@ -105,9 +117,14 @@ func (c *CronService) fetchNewsFeed(feedURL string) (*gofeed.Feed, error) {
 	return parseNewsFeedContent(finalURL, string(body))
 }
 
-func parseNewsFeedContent(baseURL, body string) (*gofeed.Feed, error) {
-	feed, err := gofeed.ParseString(body)
+func parseNewsFeedContent(baseURL, body string) (*parsedFeed, error) {
+	raw, err := gofeed.ParseString(body)
 	if err == nil {
+		feed := &parsedFeed{Title: raw.Title}
+		for _, item := range raw.Items {
+			// TUM RSS uses eventId even when eventEnd is empty.
+			feed.Items = append(feed.Items, feedItem{Item: item, isEvent: item.Extensions.Value("", "eventId") != ""})
+		}
 		return feed, nil
 	}
 	if htmlFeed, htmlErr := parseHTMLNewsFeed(baseURL, body); htmlErr == nil && len(htmlFeed.Items) > 0 {
@@ -119,7 +136,7 @@ func parseNewsFeedContent(baseURL, body string) (*gofeed.Feed, error) {
 // parseHTMLNewsFeed extracts news and event items from TUM TYPO3 SolR pages
 // (chn.tum.de newsroom and events), TUM Community event listings
 // (community.tum.de), and TYPO3 news lists (sv.tum.de).
-func parseHTMLNewsFeed(baseURL, body string) (*gofeed.Feed, error) {
+func parseHTMLNewsFeed(baseURL, body string) (*parsedFeed, error) {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(body))
 	if err != nil {
 		return nil, err
@@ -140,9 +157,8 @@ func parseHTMLNewsFeed(baseURL, body string) (*gofeed.Feed, error) {
 		return u.String()
 	}
 
-	feed := &gofeed.Feed{
+	feed := &parsedFeed{
 		Title: strings.TrimSpace(doc.Find("title").First().Text()),
-		Link:  baseURL,
 	}
 
 	// 1. TUM Campus Heilbronn (chn.tum.de) SolR Events & Newsroom cards
@@ -160,17 +176,18 @@ func parseHTMLNewsFeed(baseURL, body string) (*gofeed.Feed, error) {
 			Link:        link,
 			Description: desc,
 		}
-		if dt, ok := s.Find("time[datetime]").First().Attr("datetime"); ok {
-			if parsed, ok := parseFlexibleHTMLTime(dt); ok {
-				item.Published = parsed
-			}
-		}
+		dt := strings.TrimSpace(s.Find("time[datetime]").First().AttrOr("datetime", ""))
+		item.Published, _ = parseFlexibleHTMLTime(dt)
 		if imgSrc, ok := s.Find("img[src]").First().Attr("src"); ok {
 			if fullImg := resolveURL(imgSrc); isHTTPImageURL(fullImg) {
 				item.Image = gofeed.Image{URL: fullImg}
 			}
 		}
-		feed.Items = append(feed.Items, item)
+		feed.Items = append(feed.Items, feedItem{
+			Item:     item,
+			isEvent:  s.HasClass("c-events-solr-list__item"),
+			dateOnly: len(dt) == len(time.DateOnly),
+		})
 	})
 	if len(feed.Items) > 0 {
 		return feed, nil
@@ -207,7 +224,12 @@ func parseHTMLNewsFeed(baseURL, body string) (*gofeed.Feed, error) {
 		if parsed, ok := parseFlexibleHTMLTime(dt); ok {
 			item.Published = parsed
 		}
-		feed.Items = append(feed.Items, item)
+		// The last segment is the event category. Addresses may contain additional separators.
+		var location string
+		if i := strings.LastIndex(meta, " · "); i >= 0 {
+			location = meta[:i]
+		}
+		feed.Items = append(feed.Items, feedItem{Item: item, isEvent: true, location: location, dateOnly: len(strings.TrimSpace(dt)) == len(time.DateOnly)})
 	})
 	if len(feed.Items) > 0 {
 		return feed, nil
@@ -240,7 +262,7 @@ func parseHTMLNewsFeed(baseURL, body string) (*gofeed.Feed, error) {
 				item.Image = gofeed.Image{URL: fullImg}
 			}
 		}
-		feed.Items = append(feed.Items, item)
+		feed.Items = append(feed.Items, feedItem{Item: item})
 	})
 
 	if len(feed.Items) == 0 {
@@ -278,9 +300,29 @@ func (c *CronService) parseNewsFeed(source model.NewsSource) error {
 		return err
 	}
 
-	activeLinks := make([]string, 0, len(feed.Items))
-	activeLinkSet := make(map[string]struct{}, len(feed.Items))
-	for _, item := range feed.Items {
+	var importErrors []error
+	var articles []gofeed.Item
+	sanitizer := bluemonday.StrictPolicy()
+	for i := range feed.Items {
+		item := &feed.Items[i]
+		if !source.EventsOnly && !item.isEvent {
+			articles = append(articles, item.Item)
+			continue
+		}
+		if err := c.importEvent(source, item, sanitizer); err != nil {
+			importErrors = append(importErrors, fmt.Errorf("event %s: %w", item.Link, err))
+		}
+	}
+	if !source.EventsOnly {
+		importErrors = append(importErrors, c.importNews(source, articles, sanitizer))
+	}
+	return errors.Join(importErrors...)
+}
+
+func (c *CronService) importNews(source model.NewsSource, articles []gofeed.Item, sanitizer *bluemonday.Policy) error {
+	activeLinks := make([]string, 0, len(articles))
+	activeLinkSet := make(map[string]struct{}, len(articles))
+	for _, item := range articles {
 		if item.Link != "" {
 			if _, seen := activeLinkSet[item.Link]; !seen {
 				activeLinkSet[item.Link] = struct{}{}
@@ -306,11 +348,10 @@ func (c *CronService) parseNewsFeed(source model.NewsSource) error {
 		}
 	}
 
-	sanitizer := bluemonday.StrictPolicy()
 	var insertErrors []error
 	insertedCount := 0
-	for i := range feed.Items {
-		item := &feed.Items[i]
+	for i := range articles {
+		item := &articles[i]
 		// execute special actions for some sources:
 		if source.Hook.Valid {
 			switch source.Hook.String {
@@ -340,6 +381,7 @@ func (c *CronService) parseNewsFeed(source model.NewsSource) error {
 		}
 
 		var imageURL = null.StringFrom("")
+		var err error
 		var file *model.File
 		var fileID null.Int
 		if pickedImageURL := pickNewsImageURL(item, source.Hook.String); pickedImageURL != "" {

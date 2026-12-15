@@ -1,4 +1,4 @@
-h1:h8SoE7crDrSaFuUJ+COYC9J8NHb3A6Lo0ToxV1mlc+0=
+h1:5rrbI/d7zTN5jk2pq5FW/7ZQpFCBwL9npf0cBiomEeY=
 20250412000000_baseline.sql h1:QwCRxB5k5Ax/C4fvAhUMvwoWuqW6DHs9aPpQi/ecKd4=
 20261105185936_student_councils.sql h1:nSG/ObKYmV67DlkOxG5DWJKc5fwaaYHWYPJ71oRGZJU=
 20261106000000_tumonline_status.sql h1:GGiRe3bfnRb60HC+19IIEe05Fevt90SGi4rpXpoCB+Q=
@@ -13,4 +13,6 @@ h1:h8SoE7crDrSaFuUJ+COYC9J8NHb3A6Lo0ToxV1mlc+0=
 20261122183040_restore_tum_news_feed.sql h1:M7l5Bf+Ev9/vH9pl+aaOJnUe0eo17dQJtuPXIdPd2HY=
 20261122185213_daily_dish_digest.sql h1:OmyMzZ8oVQkZjJ0LQKUPS3XFQY3qaYjzfowCW4e1bdU=
 20261122214600_trigger_movie_and_news_cron.sql h1:qcPSM5ka5u3bSjYtkdYgOO2KHCVVaOj94BnFEUktE8Q=
-20261214181201_it_outage_alerts.sql h1:rleYOw/Bz1H/uJvgrMkyFQThQQDrhjX8zalnIPO5RP8=
+20261214102151_separate_events.sql h1:TEClPQQFrCd6FprGc+a50GQPFfcs4SthDO9EN1p1x8Q=
+20261214102225_move_event_feeds.sql h1:eOSVqMYTo+CUzj6UU9uzMfCvnl8AzvpbAExHM3aw308=
+20261214181201_it_outage_alerts.sql h1:O0uD4y3kgWY1VsIcySa/pNLK94hi3DYs196BdI5G8QA=
