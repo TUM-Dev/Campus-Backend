@@ -18,6 +18,12 @@ func GrpcErrorToWebError(err error) ErrorResponse {
 
 	if s, ok := status.FromError(err); ok {
 		switch s.Code() {
+		case codes.Unauthenticated:
+			errorResp.StatusCode = http.StatusUnauthorized
+		case codes.PermissionDenied:
+			errorResp.StatusCode = http.StatusForbidden
+		case codes.AlreadyExists:
+			errorResp.StatusCode = http.StatusConflict
 		case codes.NotFound:
 			errorResp.Error = "Not Found"
 			errorResp.StatusCode = http.StatusNotFound

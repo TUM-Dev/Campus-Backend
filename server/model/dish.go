@@ -1,16 +1,5 @@
 package model
 
-import (
-	"database/sql"
-
-	"github.com/guregu/null"
-)
-
-var (
-	_ = sql.LevelDefault
-	_ = null.Bool{}
-)
-
 // Dish represents one dish in a specific canteen
 type Dish struct {
 	Dish      int64  `gorm:"primary_key;autoIncrement;column:dish;type:int;not null;" json:"dish"`

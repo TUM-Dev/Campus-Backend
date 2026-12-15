@@ -181,7 +181,9 @@ service Campus {
     option (google.api.http) = {get: "/canteen/busyness/{canteen_id}"};
   }
 
-  // Create an device (Android/iOS/Windows) for push notifications
+  // Register or refresh one push installation. For all four device RPCs, send
+  // authorization metadata "Bearer <hex secret>" using the same 32 random bytes.
+  // Store the secret securely on the client and reuse it across FCM token refreshes.
   rpc CreateDevice(CreateDeviceRequest) returns (CreateDeviceReply) {
     option (google.api.http) = {
       post: "/device"
@@ -192,6 +194,19 @@ service Campus {
   // Delete a device from push notifications
   rpc DeleteDevice(DeleteDeviceRequest) returns (DeleteDeviceReply) {
     option (google.api.http) = {delete: "/device/{device_id}"};
+  }
+
+  // Get a device's push notification preferences (favorite dishes, dietary filters, IT status alerts).
+  rpc GetPushPreferences(GetPushPreferencesRequest) returns (PushPreferences) {
+    option (google.api.http) = {get: "/device/{device_id}/preferences"};
+  }
+
+  // Update a device's push notification preferences.
+  rpc UpdatePushPreferences(UpdatePushPreferencesRequest) returns (PushPreferences) {
+    option (google.api.http) = {
+      put: "/device/{device_id}/preferences"
+      body: "*"
+    };
   }
 
   // List all avaliable student clubs
@@ -239,9 +254,13 @@ enum DeviceType {
 }
 
 message CreateDeviceRequest {
+  // Lowercase hex SHA-256 of the raw 32-byte installation secret.
   string device_id = 1;
+  // Legacy fallback for fcm_token. Leave empty in new clients.
   string public_key = 2;
   DeviceType device_type = 3;
+  // Firebase Cloud Messaging registration token (falls back to public_key if empty).
+  string fcm_token = 4;
 }
 
 message CreateDeviceReply {
@@ -255,6 +274,41 @@ message DeleteDeviceRequest {
 
 message DeleteDeviceReply {
   string device_id = 1;
+}
+
+message GetPushPreferencesRequest {
+  string device_id = 1;
+}
+
+message PushPreferences {
+  string device_id = 1;
+  // Select at least one eat-api canteen ID to enable the daily favorite dish digest.
+  repeated string canteen_ids = 2;
+  // Substring keywords or dish names to alert on (e.g. "Kaiserschmarrn", "Currywurst")
+  repeated string favorite_dishes = 3;
+  // Required eat-api dietary labels (e.g. "VEGAN", "VEGETARIAN")
+  repeated string dietary_labels = 4;
+  bool notify_favorite_dishes = 5;
+  // Receive confirmed outage alerts for TUMonline, Moodle, and eduroam.
+  bool notify_it_status = 6;
+  bool notify_tu_film = 7;
+  Language language = 8;
+  // Also notify this device when a previously alerted outage ends. Requires notify_it_status.
+  bool notify_it_recovery = 9;
+}
+
+message UpdatePushPreferencesRequest {
+  string device_id = 1;
+  // Select at least one eat-api canteen ID to enable the daily favorite dish digest.
+  repeated string canteen_ids = 2;
+  repeated string favorite_dishes = 3;
+  repeated string dietary_labels = 4;
+  bool notify_favorite_dishes = 5;
+  bool notify_it_status = 6;
+  bool notify_tu_film = 7;
+  Language language = 8;
+  // Also notify this device when a previously alerted outage ends. Requires notify_it_status.
+  bool notify_it_recovery = 9;
 }
 
 message News {
@@ -650,6 +704,10 @@ message DishRatingSummary {
   string latest_image_url = 11;
   bool sold_out = 12;
   int32 sold_out_report_count = 13;
+  // Labels for the selected menu date. Empty for name-only queries.
+  repeated string labels = 14;
+  // Fixed student price in euro cents for that date. Zero if variable, unknown or queried by name.
+  int32 price_student_cents = 15;
 }
 
 message ListDishRatingSummariesReply {
@@ -669,6 +727,10 @@ message ListTopRatedDishesRequest {
   int32 limit = 5;
   // Optional minimum number of visible ratings required (default 1).
   int32 min_ratings = 6;
+  // Optional dietary label filter: every listed label must be present on the dish (e.g. ["VEGAN"]).
+  repeated string required_labels = 7;
+  // A positive cap in euro cents includes only known fixed student prices at or below the cap. Zero disables the filter.
+  int32 max_price_student_cents = 8;
 }
 
 message TopRatedDish {
@@ -680,6 +742,9 @@ message TopRatedDish {
   int64 latest_image_rating_id = 6;
   string latest_image_url = 7;
   bool sold_out = 8;
+  repeated string labels = 9;
+  // Fixed student price in euro cents. Zero if variable or unknown.
+  int32 price_student_cents = 10;
 }
 
 message ListTopRatedDishesReply {

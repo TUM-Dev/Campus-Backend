@@ -113,6 +113,7 @@ func TestParseTUMOnlineStatusRejectsChangedMarkup(t *testing.T) {
 }
 
 func TestTUMOnlineStatusCronDisabled(t *testing.T) {
+	t.Setenv("FCM_ENABLED", "false")
 	t.Setenv("FIREBASE_PROJECT_ID", "example")
 	t.Setenv("TUMONLINE_STATUS_SYNC_ENABLED", "false")
 	require.NoError(t, (&CronService{}).tumonlineStatusCron())

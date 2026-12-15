@@ -3,12 +3,14 @@ package cron
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/TUM-Dev/Campus-Backend/server/internal/webfetch"
 	"github.com/TUM-Dev/Campus-Backend/server/model"
+	"github.com/guregu/null"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
@@ -37,9 +39,56 @@ type CanteenDate struct {
 	Dates []CanteenDish `json:"dishes"`
 }
 
+type CanteenDishPrices struct {
+	Students *CanteenDishPrice `json:"students,omitempty"`
+}
+
+type CanteenDishPrice struct {
+	BasePrice    *float64 `json:"base_price,omitempty"`
+	PricePerUnit float64  `json:"price_per_unit,omitempty"`
+}
+
 type CanteenDish struct {
-	Name     string `json:"name"`
-	DishType string `json:"dish_type"`
+	Name     string             `json:"name"`
+	DishType string             `json:"dish_type"`
+	Labels   []string           `json:"labels,omitempty"`
+	Prices   *CanteenDishPrices `json:"prices,omitempty"`
+}
+
+func (d CanteenDish) encodedLabels() null.String {
+	if len(d.Labels) == 0 {
+		return null.String{}
+	}
+	cleaned := make([]string, 0, len(d.Labels))
+	for _, l := range d.Labels {
+		if t := strings.ToUpper(strings.TrimSpace(l)); t != "" {
+			cleaned = append(cleaned, t)
+		}
+	}
+	if len(cleaned) == 0 {
+		return null.String{}
+	}
+	joined := strings.Join(cleaned, ",")
+	if len(joined) > 255 {
+		joined = joined[:255]
+	}
+	return null.StringFrom(joined)
+}
+
+func (d CanteenDish) studentPriceCents() null.Int {
+	if d.Prices == nil || d.Prices.Students == nil || d.Prices.Students.BasePrice == nil {
+		return null.Int{}
+	}
+	// A nonzero unit charge makes the total depend on the serving size.
+	// Even fixed-price items can have a unit such as "100g" with a zero rate.
+	if d.Prices.Students.PricePerUnit != 0 {
+		return null.Int{}
+	}
+	price := *d.Prices.Students.BasePrice
+	if price < 0 || math.IsNaN(price) || math.IsInf(price, 0) {
+		return null.Int{}
+	}
+	return null.IntFrom(int64(math.Round(price * 100)))
 }
 
 // dishNameDownloadCron refreshes metadata and dish names independently, so a
@@ -112,6 +161,8 @@ func storeCanteenMenu(db *gorm.DB, canteenID int64, menu CanteenDays, year, week
 			// Menus can omit closed days. Array indices are not weekday numbers.
 			weekday := int32((int(date.Weekday()) + 6) % 7)
 			for _, entry := range day.Dates {
+				labels := entry.encodedLabels()
+				priceCents := entry.studentPriceCents()
 				var dish model.Dish
 				err := tx.First(&dish, "name = ? AND cafeteriaID = ?", entry.Name, canteenID).Error
 				if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -130,9 +181,17 @@ func storeCanteenMenu(db *gorm.DB, canteenID int64, menu CanteenDays, year, week
 				// Retry partial imports and pick up menus published later in the week.
 				// Include zero-valued Monday explicitly in the lookup.
 				key := map[string]any{"dishID": dish.Dish, "year": year, "week": week, "day": weekday}
-				weekly := model.DishesOfTheWeek{DishID: dish.Dish, Year: int32(year), Week: int32(week), Day: weekday}
-				if err := tx.Where(key).FirstOrCreate(&weekly).Error; err != nil {
+				// The same dish can have different labels and prices on different dates.
+				// A correction with missing metadata must also clear the old values.
+				values := map[string]any{"labels": labels, "price_student_cents": priceCents}
+				var weekly model.DishesOfTheWeek
+				if err := tx.Where(key).Attrs(values).FirstOrCreate(&weekly).Error; err != nil {
 					return err
+				}
+				if weekly.Labels != labels || weekly.PriceStudentCents != priceCents {
+					if err := tx.Model(&weekly).Updates(values).Error; err != nil {
+						return err
+					}
 				}
 			}
 		}

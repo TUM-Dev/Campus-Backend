@@ -1,6 +1,7 @@
 package cron
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -10,6 +11,9 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/TUM-Dev/Campus-Backend/server/internal/webfetch"
+	"github.com/TUM-Dev/Campus-Backend/server/model"
+	"github.com/TUM-Dev/Campus-Backend/server/utils"
+	"github.com/guregu/null"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
@@ -29,6 +33,50 @@ func dishImportTestDB(t *testing.T) (*gorm.DB, sqlmock.Sqlmock) {
 	return db, mock
 }
 
+func TestStudentPriceCents(t *testing.T) {
+	for _, tc := range []struct {
+		name, students string
+		want           null.Int
+	}{
+		{"fixed", `{"base_price":3.40}`, null.IntFrom(340)},
+		{"fixed with unit", `{"base_price":5,"price_per_unit":0,"unit":"100g"}`, null.IntFrom(500)},
+		{"fixed with null rate", `{"base_price":2.55,"price_per_unit":null}`, null.IntFrom(255)},
+		{"weight only", `{"base_price":0,"price_per_unit":0.33,"unit":"100g"}`, null.Int{}},
+		{"base plus weight", `{"base_price":1,"price_per_unit":0.90,"unit":"100g"}`, null.Int{}},
+		{"missing base", `{"price_per_unit":0.9,"unit":"100g"}`, null.Int{}},
+		{"missing student price", `null`, null.Int{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var dish CanteenDish
+			require.NoError(t, json.Unmarshal([]byte(`{"prices":{"students":`+tc.students+`}}`), &dish))
+			require.Equal(t, tc.want, dish.studentPriceCents())
+		})
+	}
+}
+
+func TestMenuImportClearsFixedPriceWhenDishChangesToWeight(t *testing.T) {
+	db := utils.SetupTestContainer(t.Context(), t)
+	canteen := model.Canteen{Name: "MENSA_GARCHING"}
+	require.NoError(t, db.Create(&canteen).Error)
+
+	store := func(pricing string) null.Int {
+		t.Helper()
+		var menu CanteenDays
+		require.NoError(t, json.Unmarshal([]byte(`{"days":[{"date":"2026-12-15","dishes":[
+			{"name":"Pasta","dish_type":"main","prices":{"students":`+pricing+`}}
+		]}]}`), &menu))
+		require.NoError(t, storeCanteenMenu(db, canteen.CanteenID, menu, 2026, 51))
+		var servings []model.DishesOfTheWeek
+		require.NoError(t, db.Find(&servings).Error)
+		require.Len(t, servings, 1)
+		return servings[0].PriceStudentCents
+	}
+
+	require.Equal(t, null.IntFrom(300), store(`{"base_price":3}`))
+	require.False(t, store(`{"base_price":1,"price_per_unit":0.9,"unit":"100g"}`).Valid)
+	require.Equal(t, null.IntFrom(500), store(`{"base_price":5,"price_per_unit":0,"unit":"100g"}`))
+}
+
 func TestMenuImportRepairsMissingWeeklyEntries(t *testing.T) {
 	db, mock := dishImportTestDB(t)
 	menu := CanteenDays{Days: []CanteenDate{{Date: "2026-11-04", Dates: []CanteenDish{{Name: "Pasta", DishType: "Pasta"}}}}}
@@ -44,7 +92,7 @@ func TestMenuImportRepairsMissingWeeklyEntries(t *testing.T) {
 		}
 		mock.ExpectQuery("SELECT .* FROM `dishes_of_the_weeks`").WithArgs(2, int64(42), 45, 2026, 1).WillReturnRows(rows)
 		if run == 0 {
-			mock.ExpectExec("INSERT INTO `dishes_of_the_weeks`").WithArgs(2026, 45, 2, int64(42)).WillReturnResult(sqlmock.NewResult(1, 1))
+			mock.ExpectExec("INSERT INTO `dishes_of_the_weeks`").WithArgs(2026, 45, 2, int64(42), nil, nil).WillReturnResult(sqlmock.NewResult(1, 1))
 		}
 		mock.ExpectCommit()
 		require.NoError(t, storeCanteenMenu(db, 7, menu, 2026, 45))
@@ -81,7 +129,7 @@ func TestMenuImportISOYearBoundaries(t *testing.T) {
 				WithArgs(tt.day, int64(42), tt.week, tt.year, 1).
 				WillReturnRows(sqlmock.NewRows([]string{"dishesOfTheWeek", "dishID", "year", "week", "day"}))
 			mock.ExpectExec("INSERT INTO `dishes_of_the_weeks`").
-				WithArgs(tt.year, tt.week, tt.day, int64(42)).
+				WithArgs(tt.year, tt.week, tt.day, int64(42), nil, nil).
 				WillReturnResult(sqlmock.NewResult(1, 1))
 			mock.ExpectCommit()
 			require.NoError(t, storeCanteenMenu(db, 7, menu, tt.year, tt.week))

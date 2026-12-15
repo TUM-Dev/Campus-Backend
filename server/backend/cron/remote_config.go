@@ -11,6 +11,8 @@ import (
 	"strconv"
 )
 
+const remoteConfigScope = "https://www.googleapis.com/auth/firebase.remoteconfig"
+
 // Raw JSON objects preserve unrelated parameters, groups, conditions and metadata.
 type configObject map[string]json.RawMessage
 

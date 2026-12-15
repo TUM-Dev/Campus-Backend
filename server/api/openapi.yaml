@@ -5,6 +5,15 @@ openapiOptions:
         info:
           title: TUM Campus API
           version: v1
+        securityDefinitions:
+          security:
+            PushInstallation:
+              type: TYPE_API_KEY
+              in: IN_HEADER
+              name: Authorization
+              description: >-
+                Bearer followed by a space and the hex encoding of the 32-byte installation secret.
+                Use the lowercase hex SHA-256 digest of the raw bytes as device_id.
         tags:
           - name: News
             description: Articles, alerts and news sources
@@ -27,7 +36,7 @@ openapiOptions:
           - name: App feedback and updates
             description: Feedback submissions and release notes
           - name: Devices
-            description: Push notification registration is currently unavailable
+            description: Push notification registration and preferences
 
   method:
     - method: api.Campus.ListNews
@@ -124,6 +133,26 @@ openapiOptions:
       option: {tags: [App feedback and updates], summary: Get release notes for an app version}
 
     - method: api.Campus.CreateDevice
-      option: {tags: [Devices], summary: Register a device for push notifications}
+      option:
+        tags: [Devices]
+        summary: Register a device for push notifications
+        security:
+          - securityRequirement: {PushInstallation: {}}
     - method: api.Campus.DeleteDevice
-      option: {tags: [Devices], summary: Unregister a device from push notifications}
+      option:
+        tags: [Devices]
+        summary: Unregister a device from push notifications
+        security:
+          - securityRequirement: {PushInstallation: {}}
+    - method: api.Campus.GetPushPreferences
+      option:
+        tags: [Devices]
+        summary: Get push notification preferences
+        security:
+          - securityRequirement: {PushInstallation: {}}
+    - method: api.Campus.UpdatePushPreferences
+      option:
+        tags: [Devices]
+        summary: Update push notification preferences
+        security:
+          - securityRequirement: {PushInstallation: {}}

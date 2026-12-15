@@ -47,7 +47,7 @@
     },
     {
       "name": "Devices",
-      "description": "Push notification registration is currently unavailable"
+      "description": "Push notification registration and preferences"
     }
   ],
   "consumes": [
@@ -280,6 +280,11 @@
         ],
         "tags": [
           "Devices"
+        ],
+        "security": [
+          {
+            "PushInstallation": []
+          }
         ]
       }
     },
@@ -323,6 +328,89 @@
         ],
         "tags": [
           "Devices"
+        ],
+        "security": [
+          {
+            "PushInstallation": []
+          }
+        ]
+      }
+    },
+    "/device/{deviceId}/preferences": {
+      "get": {
+        "summary": "Get push notification preferences",
+        "operationId": "Campus_GetPushPreferences",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/apiPushPreferences"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "deviceId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "Devices"
+        ],
+        "security": [
+          {
+            "PushInstallation": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Update push notification preferences",
+        "operationId": "Campus_UpdatePushPreferences",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/apiPushPreferences"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "deviceId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/CampusUpdatePushPreferencesBody"
+            }
+          }
+        ],
+        "tags": [
+          "Devices"
+        ],
+        "security": [
+          {
+            "PushInstallation": []
+          }
         ]
       }
     },
@@ -817,6 +905,25 @@
           {
             "name": "minRatings",
             "description": "Optional minimum number of visible ratings required (default 1).",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "requiredLabels",
+            "description": "Optional dietary label filter: every listed label must be present on the dish (e.g. [\"VEGAN\"]).",
+            "in": "query",
+            "required": false,
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "collectionFormat": "multi"
+          },
+          {
+            "name": "maxPriceStudentCents",
+            "description": "A positive cap in euro cents includes only known fixed student prices at or below the cap. Zero disables the filter.",
             "in": "query",
             "required": false,
             "type": "integer",
@@ -1445,6 +1552,46 @@
         }
       }
     },
+    "CampusUpdatePushPreferencesBody": {
+      "type": "object",
+      "properties": {
+        "canteenIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Select at least one eat-api canteen ID to enable the daily favorite dish digest."
+        },
+        "favoriteDishes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "dietaryLabels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "notifyFavoriteDishes": {
+          "type": "boolean"
+        },
+        "notifyItStatus": {
+          "type": "boolean"
+        },
+        "notifyTuFilm": {
+          "type": "boolean"
+        },
+        "language": {
+          "$ref": "#/definitions/apiLanguage"
+        },
+        "notifyItRecovery": {
+          "type": "boolean",
+          "description": "Also notify this device when a previously alerted outage ends. Requires notify_it_status."
+        }
+      }
+    },
     "CampusVoteDishRatingBody": {
       "type": "object",
       "properties": {
@@ -1584,13 +1731,19 @@
       "type": "object",
       "properties": {
         "deviceId": {
-          "type": "string"
+          "type": "string",
+          "description": "Lowercase hex SHA-256 of the raw 32-byte installation secret."
         },
         "publicKey": {
-          "type": "string"
+          "type": "string",
+          "description": "Legacy fallback for fcm_token. Leave empty in new clients."
         },
         "deviceType": {
           "$ref": "#/definitions/apiDeviceType"
+        },
+        "fcmToken": {
+          "type": "string",
+          "description": "Firebase Cloud Messaging registration token (falls back to public_key if empty)."
         }
       }
     },
@@ -1744,6 +1897,18 @@
         "soldOutReportCount": {
           "type": "integer",
           "format": "int32"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Labels for the selected menu date. Empty for name-only queries."
+        },
+        "priceStudentCents": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Fixed student price in euro cents for that date. Zero if variable, unknown or queried by name."
         }
       }
     },
@@ -2589,6 +2754,52 @@
         }
       }
     },
+    "apiPushPreferences": {
+      "type": "object",
+      "properties": {
+        "deviceId": {
+          "type": "string"
+        },
+        "canteenIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Select at least one eat-api canteen ID to enable the daily favorite dish digest."
+        },
+        "favoriteDishes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "title": "Substring keywords or dish names to alert on (e.g. \"Kaiserschmarrn\", \"Currywurst\")"
+        },
+        "dietaryLabels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "title": "Required eat-api dietary labels (e.g. \"VEGAN\", \"VEGETARIAN\")"
+        },
+        "notifyFavoriteDishes": {
+          "type": "boolean"
+        },
+        "notifyItStatus": {
+          "type": "boolean",
+          "description": "Receive confirmed outage alerts for TUMonline, Moodle, and eduroam."
+        },
+        "notifyTuFilm": {
+          "type": "boolean"
+        },
+        "language": {
+          "$ref": "#/definitions/apiLanguage"
+        },
+        "notifyItRecovery": {
+          "type": "boolean",
+          "description": "Also notify this device when a previously alerted outage ends. Requires notify_it_status."
+        }
+      }
+    },
     "apiRatingDistribution": {
       "type": "object",
       "properties": {
@@ -2900,6 +3111,17 @@
         },
         "soldOut": {
           "type": "boolean"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "priceStudentCents": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Fixed student price in euro cents. Zero if variable or unknown."
         }
       }
     },
@@ -2951,6 +3173,14 @@
           }
         }
       }
+    }
+  },
+  "securityDefinitions": {
+    "PushInstallation": {
+      "type": "apiKey",
+      "description": "Bearer followed by a space and the hex encoding of the 32-byte installation secret. Use the lowercase hex SHA-256 digest of the raw bytes as device_id.",
+      "name": "Authorization",
+      "in": "header"
     }
   },
   "basePath": "/v1"

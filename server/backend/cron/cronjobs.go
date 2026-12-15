@@ -9,6 +9,7 @@ import (
 	"time"
 
 	pb "github.com/TUM-Dev/Campus-Backend/server/api/tumdev"
+	"github.com/TUM-Dev/Campus-Backend/server/internal/fcm"
 	"github.com/TUM-Dev/Campus-Backend/server/internal/webfetch"
 	"github.com/TUM-Dev/Campus-Backend/server/model"
 	"github.com/getsentry/sentry-go"
@@ -70,6 +71,7 @@ const (
 	NewsType            = "news"
 	FileDownloadType    = "fileDownload"
 	DishNameDownload    = "dishNameDownload"
+	DailyDishDigestType = "dailyDishDigest"
 	CanteenHeadcount    = "canteenHeadCount"
 	MovieType           = "movie"
 	FeedbackEmail       = "feedbackEmail"
@@ -117,15 +119,17 @@ func (c *CronService) RunContext(ctx context.Context) error {
 }
 
 func (c *CronService) pollOnce(ctx context.Context) {
+	now := time.Now()
 	log.Trace("Cron: checking for pending")
 	var res []model.Crontab
 
 	if err := c.db.WithContext(ctx).Model(&model.Crontab{}).
-		Find(&res, "`interval` > 0 AND (lastRun+`interval`) < ? AND type IN (?, ?, ?, ?, ?, ?, ?, ?)",
-			time.Now().Unix(),
+		Find(&res, "`interval` > 0 AND (lastRun+`interval`) < ? AND type IN (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			now.Unix(),
 			NewsType,
 			FileDownloadType,
 			DishNameDownload,
+			DailyDishDigestType,
 			CanteenHeadcount,
 			MovieType,
 			FeedbackEmail,
@@ -139,6 +143,9 @@ func (c *CronService) pollOnce(ctx context.Context) {
 	}
 
 	for _, cronjob := range res {
+		if cronjob.Type.String == DailyDishDigestType && (!fcm.Configured() || !dailyDishDigestDue(now, cronjob.LastRun)) {
+			continue
+		}
 		if !c.tryMarkRunning(cronjob.Cron) {
 			log.WithFields(log.Fields{"Cron (id)": cronjob.Cron, "type": cronjob.Type.String}).
 				Warn("Skipping cron job because previous run is still in progress")
@@ -239,6 +246,8 @@ func (c *CronService) dispatchJob(cronjob model.Crontab) error {
 		return c.fileDownloadCron()
 	case DishNameDownload:
 		return c.dishNameDownloadCron()
+	case DailyDishDigestType:
+		return c.dailyDishDigestCron()
 	case MovieType:
 		return c.movieCron()
 	case CanteenHeadcount:

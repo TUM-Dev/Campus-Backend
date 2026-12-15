@@ -177,6 +177,114 @@ The desired schema is the models plus [`legacy.sql`](server/tools/atlasloader/le
 
 The committed `.env` contains only local dev defaults. Put real secrets in `.env.local`, which is gitignored.
 
+### Optional Firebase credentials in production
+
+The usual `docker compose up -d` mounts only `/root/credentials/firebase-remote-config.json`
+read-only at `/run/secrets/firebase-remote-config.json`. Compose sets
+`GOOGLE_APPLICATION_CREDENTIALS` to this container path. The backend user
+(`1000:3000`) needs read access to the file.
+
+If the file is absent, Compose creates an empty **directory** at the host path
+ending in `.json`. The backend still starts. Keep `FCM_ENABLED` and
+`TUMONLINE_STATUS_SYNC_ENABLED` off until the key is available. If enabled
+without usable credentials, the jobs log errors or warnings, skip delivery
+and leave the published Remote Config unchanged.
+
+To install the key later, use `rmdir /root/credentials/firebase-remote-config.json`
+only if that path is an empty directory. Put the key at that exact path, set
+`FIREBASE_PROJECT_ID` in the deployment environment and recreate the container
+with `docker compose up -d --force-recreate --no-deps backend` to refresh the mount.
+
+### Register a push installation
+
+Generate 32 cryptographically random bytes **once per installation** and keep them
+in secure storage. Send the following over TLS on all four device RPCs (or REST
+equivalents), including initial registration.
+
+- Set `device_id` to lowercase hex of SHA-256 over the **raw bytes**. This ID is
+  independent of the `x-device-id` telemetry header.
+- Send `Authorization: Bearer <hex of the original 32 bytes>` (gRPC metadata key
+  `authorization`). Keep the secret out of URLs, logs and request bodies.
+- For `CreateDevice` (`POST /v1/device`), set `device_type` and `fcm_token` to the
+  platform and current Firebase registration token. Leave `public_key` empty.
+  It is accepted only as a legacy fallback for `fcm_token`.
+
+Reuse the same ID and secret for `GetPushPreferences`, `UpdatePushPreferences`,
+`DeleteDevice` and token refreshes through `CreateDevice`. A missing or malformed
+credential returns HTTP 401, a mismatched ID returns 403, and a token already
+registered to a different installation returns 409. A conflict preserves the
+previous registration. If secure storage is lost, obtain a fresh FCM token
+before registering a new installation.
+
+Menu labels and student prices refer to a specific serving date. Supply the ISO
+year, week and weekday to `ListDishRatingSummaries` to retrieve them. Queries
+by dish name alone omit these values. A nonzero student `price_per_unit`
+means the total depends on the serving size. These dishes have an unknown
+fixed price (`price_student_cents` defaults to zero) and remain visible unless
+a positive `max_price_student_cents` filter is applied.
+
+### Scheduled push notifications
+
+Keep `FCM_ENABLED=false` (the Compose default) until the backend has Firebase credentials
+and the service account can read Remote Config and send FCM messages. Set
+`FIREBASE_PROJECT_ID` and `FCM_ENABLED=true` in the deployment to allow the switches below.
+
+In **Firebase Console → Remote Config → Server**, publish four Boolean parameters.
+Start with all four set to `false`. Use unconditional defaults, optionally in a parameter group.
+
+| Switch | What it enables |
+|---|---|
+| `push_notifications_enabled` | Required for every scheduled push |
+| `push_mensa_enabled` | One favorite dish digest per weekday for opted-in devices |
+| `push_it_status_enabled` | Confirmed IT outages for opted-in devices |
+| `push_it_recovery_enabled` | Recovery alerts when IT alerts are enabled, the device opted into recoveries and FCM accepted its outage alert |
+
+Each job reads the [server template](https://firebase.google.com/docs/reference/remote-config/rest/v1/projects.namespaces/getRemoteConfig)
+once per run. A missing, invalid or conditional switch counts as off. A failed fetch
+suppresses that run. Published changes apply on the next run and do not interrupt a batch
+already in progress. IT status polls run about every five minutes. The weekday digest runs
+at 09:30 Berlin time with catch-up until noon if the scheduler missed the start.
+Muted runs are skipped without replay. The TUMonline banner sync uses the separate client
+template and remains independent.
+
+### Test Firebase Cloud Messaging on the server
+
+The standalone check uses the backend's Firebase client without starting cron jobs,
+connecting to MySQL, or checking `FCM_ENABLED` or the Remote Config switches. Build from `server/`.
+For an ARM64 server, change `amd64` to `arm64`.
+
+```bash
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /tmp/fcmtest ./tools/fcmtest
+scp /tmp/fcmtest user@server:~/fcmtest
+```
+
+On the server, use the app's Firebase project ID and the existing service account file.
+The account needs [`cloudmessaging.messages.create`](https://firebase.google.com/docs/reference/fcm/rest/v1/projects.messages/send)
+on the target project. The default check sets `validate_only` so Firebase checks the request without delivery.
+
+```bash
+export FIREBASE_PROJECT_ID='your-project-id'
+export GOOGLE_APPLICATION_CREDENTIALS='/root/credentials/firebase-remote-config.json'
+~/fcmtest
+```
+
+With Go installed on the server, you can run `go run ./tools/fcmtest` from
+`server/` instead of copying the binary. The host check alone does not verify
+container permissions. After deployment, check the mount without printing the key.
+
+```bash
+docker compose exec -T backend sh -ec 'test -f "$GOOGLE_APPLICATION_CREDENTIALS" && test -r "$GOOGLE_APPLICATION_CREDENTIALS"'
+```
+
+For a visible test, allow notifications on your own test device, background the app and
+use its FCM registration token from the same Firebase project. In Bash, hide the input
+and pass the token over stdin. FCM acceptance alone does not confirm display on the phone.
+
+```bash
+read -rsp 'Test device FCM token: ' token && printf '\n' && printf '%s\n' "$token" | ~/fcmtest -send
+unset token
+```
+
 ## 🤝 Contributing
 
 Contributions are very welcome, whether that's a bug fix, a new scraper or a whole new feature for the apps.
