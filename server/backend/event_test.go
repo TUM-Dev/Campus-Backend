@@ -54,7 +54,10 @@ func TestEventsMigrationAndGateway(t *testing.T) {
 	}
 
 	manual := []model.Event{
-		{Title: "Club fair", StartsAt: start.Add(time.Hour), Organizer: null.StringFrom("Chess Club"), Location: null.StringFrom("Garching"), Published: true},
+		{Title: "Vereinsmesse", TitleEN: null.StringFrom("Club fair"), StartsAt: start.Add(time.Hour),
+			Description: "Besucht uns", DescriptionEN: null.StringFrom("Come visit"),
+			Organizer: null.StringFrom("Schachclub"), OrganizerEN: null.StringFrom("Chess Club"),
+			Location: null.StringFrom("Garching"), LinkEN: null.StringFrom("https://example.org/signup"), Published: true},
 		{Title: "Draft", StartsAt: start},
 		{Title: "Ongoing", StartsAt: start.Add(-time.Hour), EndsAt: null.TimeFrom(start.Add(time.Hour)), Published: true},
 		{Title: "Ended", StartsAt: start.Add(-time.Hour), EndsAt: null.TimeFrom(start), Published: true},
@@ -94,7 +97,8 @@ func TestEventsMigrationAndGateway(t *testing.T) {
 	require.Len(t, visibleSources, 1)
 	require.Equal(t, "Newsroom", visibleSources[0]["title"])
 
-	events := get("/events?from=2027-01-10T12:00:00Z&until=2027-01-10T14:00:00Z", http.StatusOK)
+	const window = "/events?from=2027-01-10T12:00:00Z&until=2027-01-10T14:00:00Z"
+	events := get(window, http.StatusOK)
 	require.Len(t, events, 3)
 	require.Equal(t, "Ongoing", events[0]["title"])
 	require.Equal(t, "2027-01-10T13:00:00Z", events[0]["endsAt"])
@@ -102,11 +106,22 @@ func TestEventsMigrationAndGateway(t *testing.T) {
 	require.Equal(t, "2027-01-10T12:00:00Z", events[1]["startsAt"])
 	require.Equal(t, "Calendar", events[1]["sourceTitle"])
 	require.Equal(t, icon.FullExternalUrl(), events[1]["imageUrl"])
-	require.Equal(t, "Club fair", events[2]["title"])
-	require.Equal(t, "Chess Club", events[2]["organizer"])
+	require.Equal(t, "Vereinsmesse", events[2]["title"])
+	require.Equal(t, "Schachclub", events[2]["organizer"])
+	require.Equal(t, "Besucht uns", events[2]["description"])
 	require.Equal(t, "Garching", events[2]["location"])
 	require.Empty(t, events[2]["sourceId"])
-	require.Empty(t, events[2]["link"])
+	require.Equal(t, "https://example.org/signup", events[2]["link"])
+	require.Equal(t, events, get(window+"&language=German", http.StatusOK))
+	english := get(window+"&language=English", http.StatusOK)
+	require.Len(t, english, len(events))
+	require.Equal(t, events[1], english[1], "feed text is unchanged")
+	require.Equal(t, events[2]["id"], english[2]["id"])
+	require.Equal(t, "Club fair", english[2]["title"])
+	require.Equal(t, "Chess Club", english[2]["organizer"])
+	require.Equal(t, "Come visit", english[2]["description"])
+	require.Equal(t, "Garching", english[2]["location"])
+	get(window+"&language=99", http.StatusBadRequest)
 	get("/events?from=2027-01-10T12:00:00Z&until=2027-01-10T12:00:00Z", http.StatusBadRequest)
 
 	berlin, err := time.LoadLocation("Europe/Berlin")

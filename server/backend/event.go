@@ -13,16 +13,27 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-func (s *CampusServer) ListEventSources(ctx context.Context, _ *pb.ListEventSourcesRequest) (*pb.ListEventSourcesReply, error) {
+func (s *CampusServer) ListEventSources(ctx context.Context, req *pb.ListEventSourcesRequest) (*pb.ListEventSourcesReply, error) {
 	if err := s.checkDevice(ctx); err != nil {
 		return nil, err
 	}
 
-	var sources []model.NewsSource
-	if err := s.db.WithContext(ctx).Joins("File").
+	if req == nil {
+		req = &pb.ListEventSourcesRequest{}
+	}
+	language, err := feedLanguage(req.Language)
+	if err != nil {
+		return nil, err
+	}
+	query := s.db.WithContext(ctx).Joins("File").
 		Where(`news_sources.events_only OR EXISTS (
             SELECT 1 FROM events WHERE events.source_id = news_sources.source AND events.published
-        )`).Order("news_sources.source").Find(&sources).Error; err != nil {
+        )`)
+	if language != "" {
+		query = query.Where("news_sources.source IN (?)", preferredFeedIDs(s.db, language, 0))
+	}
+	var sources []model.NewsSource
+	if err := query.Order("news_sources.source").Find(&sources).Error; err != nil {
 		log.WithError(err).Error("listing event sources")
 		return nil, status.Error(codes.Internal, "could not list event sources")
 	}
@@ -37,6 +48,14 @@ func (s *CampusServer) ListEventSources(ctx context.Context, _ *pb.ListEventSour
 
 func (s *CampusServer) ListEvents(ctx context.Context, req *pb.ListEventsRequest) (*pb.ListEventsReply, error) {
 	if err := s.checkDevice(ctx); err != nil {
+		return nil, err
+	}
+
+	if req == nil {
+		req = &pb.ListEventsRequest{}
+	}
+	language, err := feedLanguage(req.Language)
+	if err != nil {
 		return nil, err
 	}
 
@@ -59,6 +78,9 @@ func (s *CampusServer) ListEvents(ctx context.Context, req *pb.ListEventsRequest
 	query := s.db.WithContext(ctx).Joins("Source").Joins("File").
 		Where("events.published = ?", true).
 		Where("(events.starts_at >= ? OR events.ends_at > ?)", from, from)
+	if language != "" && req.SourceId == nil {
+		query = query.Where("(events.source_id IS NULL OR events.source_id IN (?))", preferredFeedIDs(s.db, language, 0))
+	}
 	if until := req.GetUntil(); until != nil {
 		if !until.IsValid() || !until.AsTime().After(from) {
 			return nil, status.Error(codes.InvalidArgument, "until must be after from")
@@ -66,7 +88,7 @@ func (s *CampusServer) ListEvents(ctx context.Context, req *pb.ListEventsRequest
 		query = query.Where("events.starts_at < ?", until.AsTime())
 	}
 
-	if req != nil && req.SourceId != nil {
+	if req.SourceId != nil {
 		id, err := strconv.ParseInt(req.GetSourceId(), 10, 32)
 		if err != nil || id <= 0 {
 			return nil, status.Error(codes.InvalidArgument, "invalid event source ID")
@@ -82,15 +104,20 @@ func (s *CampusServer) ListEvents(ctx context.Context, req *pb.ListEventsRequest
 
 	reply := &pb.ListEventsReply{Events: make([]*pb.Event, 0, len(events))}
 	for _, event := range events {
+		preferred, fallback := event.Texts()
+		if language == model.FeedEnglish {
+			preferred, fallback = fallback, preferred
+		}
+		text := preferred.WithFallback(fallback)
 		item := &pb.Event{
 			Id:          event.ID,
-			Title:       event.Title,
-			Description: event.Description,
+			Title:       text.Title,
+			Description: text.Description,
 			StartsAt:    timestamppb.New(event.StartsAt),
 			DateOnly:    event.DateOnly,
-			Location:    event.Location.String,
-			Organizer:   event.Organizer.String,
-			Link:        event.Link.String,
+			Location:    text.Location,
+			Organizer:   text.Organizer,
+			Link:        text.Link,
 		}
 		if event.EndsAt.Valid {
 			item.EndsAt = timestamppb.New(event.EndsAt.Time)

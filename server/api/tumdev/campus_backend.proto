@@ -287,9 +287,16 @@ message ListNewsRequest {
   int32 news_source = 2;
   // the oldest time you want to be included in the response
   google.protobuf.Timestamp oldest_date_at = 3;
+  // Select the preferred feed in each group, including when news_source
+  // identifies its other edition. Omit to use original source IDs as-is.
+  optional Language language = 4;
 }
 
-message ListNewsSourcesRequest {}
+message ListNewsSourcesRequest {
+  // Select one edition per group. Standalone and mixed feeds are always
+  // included. Omit to return every news source.
+  optional Language language = 1;
+}
 
 message ListNewsSourcesReply {
   repeated NewsSource sources = 1;
@@ -980,7 +987,10 @@ message GetLibraryBusynessReply {
   BusynessSlot best_upcoming_slot = 6;
 }
 
-message ListEventSourcesRequest {}
+message ListEventSourcesRequest {
+  // Select one edition per group. Omit to include all event feeds.
+  optional Language language = 1;
+}
 
 message ListEventSourcesReply {
   repeated NewsSource sources = 1;
@@ -992,8 +1002,11 @@ message ListEventsRequest {
   google.protobuf.Timestamp from = 1;
   // Only include events starting before this instant. Defaults to unbounded.
   google.protobuf.Timestamp until = 2;
-  // Limit results to this exact feed from ListEventSources. Omit for all
-  // feeds and manually created events.
+  // Select the preferred imported feed per group. Omit to include all feeds.
+  // Manual events default to German and fall back per field in either direction.
+  optional Language language = 3;
+  // Limit results to this exact feed from ListEventSources. Explicit source
+  // selection takes precedence over the feed language preference.
   optional string source_id = 4;
 }
 

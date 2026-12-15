@@ -1,5 +1,4 @@
 {
-"basePath": "/v1",
   "swagger": "2.0",
   "info": {
     "title": "tumdev/campus_backend.proto",
@@ -817,8 +816,19 @@
             "format": "date-time"
           },
           {
+            "name": "language",
+            "description": "Select the preferred imported feed per group. Omit to include all feeds.\nManual events default to German and fall back per field in either direction.",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "enum": [
+              "German",
+              "English"
+            ]
+          },
+          {
             "name": "sourceId",
-            "description": "Limit results to this exact feed from ListEventSources. Omit for all\nfeeds and manually created events.",
+            "description": "Limit results to this exact feed from ListEventSources. Explicit source\nselection takes precedence over the feed language preference.",
             "in": "query",
             "required": false,
             "type": "string"
@@ -851,6 +861,19 @@
             }
           }
         },
+        "parameters": [
+          {
+            "name": "language",
+            "description": "Select one edition per group. Omit to include all event feeds.",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "enum": [
+              "German",
+              "English"
+            ]
+          }
+        ],
         "tags": [
           "Campus"
         ]
@@ -1120,6 +1143,17 @@
             "required": false,
             "type": "string",
             "format": "date-time"
+          },
+          {
+            "name": "language",
+            "description": "Select the preferred feed in each group, including when news_source\nidentifies its other edition. Omit to use original source IDs as-is.",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "enum": [
+              "German",
+              "English"
+            ]
           }
         ],
         "tags": [
@@ -1184,6 +1218,19 @@
             }
           }
         },
+        "parameters": [
+          {
+            "name": "language",
+            "description": "Select one edition per group. Standalone and mixed feeds are always\nincluded. Omit to return every news source.",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "enum": [
+              "German",
+              "English"
+            ]
+          }
+        ],
         "tags": [
           "Campus"
         ]
@@ -2843,5 +2890,6 @@
         }
       }
     }
-  }
+  },
+  "basePath": "/v1"
 }

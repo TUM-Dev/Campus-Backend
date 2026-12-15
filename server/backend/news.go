@@ -15,12 +15,19 @@ import (
 	"gorm.io/gorm"
 )
 
-func (s *CampusServer) ListNewsSources(ctx context.Context, _ *pb.ListNewsSourcesRequest) (*pb.ListNewsSourcesReply, error) {
+func (s *CampusServer) ListNewsSources(ctx context.Context, req *pb.ListNewsSourcesRequest) (*pb.ListNewsSourcesReply, error) {
 	if err := s.checkDevice(ctx); err != nil {
 		return nil, err
 	}
 
-	sources, err := s.getNewsSources(ctx)
+	if req == nil {
+		req = &pb.ListNewsSourcesRequest{}
+	}
+	language, err := feedLanguage(req.Language)
+	if err != nil {
+		return nil, err
+	}
+	sources, err := s.getNewsSources(ctx, language)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "could not ListNewsSources")
 	}
@@ -36,17 +43,19 @@ func (s *CampusServer) ListNewsSources(ctx context.Context, _ *pb.ListNewsSource
 	return &pb.ListNewsSourcesReply{Sources: resp}, nil
 }
 
-const CacheKeyAllNewsSources = "all_news_sources"
-
-func (s *CampusServer) getNewsSources(ctx context.Context) ([]model.NewsSource, error) {
-	if newsSources, ok := s.newsSourceCache.Get(CacheKeyAllNewsSources); ok {
+func (s *CampusServer) getNewsSources(ctx context.Context, language string) ([]model.NewsSource, error) {
+	if newsSources, ok := s.newsSourceCache.Get(language); ok {
 		return newsSources, nil
 	}
 	var sources []model.NewsSource
-	if err := s.db.WithContext(ctx).Joins("File").Where("events_only = ?", false).Find(&sources).Error; err != nil {
+	query := s.db.WithContext(ctx).Joins("File").Where("events_only = ?", false)
+	if language != "" {
+		query = query.Where("news_sources.source IN (?)", preferredFeedIDs(s.db, language, 0))
+	}
+	if err := query.Find(&sources).Error; err != nil {
 		return nil, err
 	}
-	s.newsSourceCache.Add(CacheKeyAllNewsSources, sources)
+	s.newsSourceCache.Add(language, sources)
 	return sources, nil
 }
 
@@ -55,7 +64,11 @@ func (s *CampusServer) ListNews(ctx context.Context, req *pb.ListNewsRequest) (*
 		return nil, err
 	}
 
-	var newsEntries, err = s.getNews(ctx, req.NewsSource, req.LastNewsId, req.OldestDateAt.AsTime())
+	language, err := feedLanguage(req.Language)
+	if err != nil {
+		return nil, err
+	}
+	newsEntries, err := s.getNews(ctx, req.NewsSource, req.LastNewsId, req.OldestDateAt.AsTime(), language)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "could not ListNews")
 	}
@@ -82,8 +95,8 @@ func (s *CampusServer) ListNews(ctx context.Context, req *pb.ListNewsRequest) (*
 	return &pb.ListNewsReply{News: resp}, nil
 }
 
-func (s *CampusServer) getNews(ctx context.Context, sourceID int32, lastNewsID int32, oldestDateAt time.Time) ([]model.News, error) {
-	cacheKey := fmt.Sprintf("%d_%d_%d", sourceID, oldestDateAt.UnixNano(), lastNewsID)
+func (s *CampusServer) getNews(ctx context.Context, sourceID int32, lastNewsID int32, oldestDateAt time.Time, language string) ([]model.News, error) {
+	cacheKey := fmt.Sprintf("%d_%d_%d_%s", sourceID, oldestDateAt.UnixNano(), lastNewsID, language)
 
 	if news, ok := s.newsCache.Get(cacheKey); ok {
 		return news, nil
@@ -95,7 +108,9 @@ func (s *CampusServer) getNews(ctx context.Context, sourceID int32, lastNewsID i
 		Joins("NewsSource").
 		Joins("NewsSource.File").
 		Where("NewsSource.events_only = ?", false)
-	if sourceID != 0 {
+	if language != "" {
+		tx = tx.Where("news.src IN (?)", preferredFeedIDs(s.db, language, sourceID))
+	} else if sourceID != 0 {
 		tx = tx.Where("src = ?", sourceID)
 	}
 	if oldestDateAt.Unix() != 0 {
