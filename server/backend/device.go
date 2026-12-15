@@ -2,12 +2,16 @@ package backend
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"strings"
 	"sync"
 	"time"
 
 	pb "github.com/TUM-Dev/Campus-Backend/server/api/tumdev"
-
 	"github.com/TUM-Dev/Campus-Backend/server/model"
+	"github.com/go-sql-driver/mysql"
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -15,6 +19,7 @@ import (
 	"google.golang.org/grpc/status"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	"gorm.io/gorm/logger"
 )
 
 // deviceBuffer stores all recent device calls in a buffer and flushes them to the database periodically
@@ -138,10 +143,36 @@ func deviceTypeString(dt pb.DeviceType) (string, error) {
 	}
 }
 
+// A push ID is the public SHA-256 digest of an installation secret. Verify
+// it even on first registration so retries and token rotations use the same
+// proof. The telemetry header x-device-id is unrelated and is never trusted.
+func authorizePushDevice(ctx context.Context, deviceID string) error {
+	auth := metadata.ValueFromIncomingContext(ctx, "authorization")
+	if len(auth) != 1 {
+		return status.Error(codes.Unauthenticated, "Expected one push bearer credential.")
+	}
+	scheme, token, ok := strings.Cut(auth[0], " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") || len(token) != 64 {
+		return status.Error(codes.Unauthenticated, "Invalid push bearer credential.")
+	}
+	secret, err := hex.DecodeString(token)
+	if err != nil {
+		return status.Error(codes.Unauthenticated, "Invalid push bearer credential.")
+	}
+	id := sha256.Sum256(secret)
+	if hex.EncodeToString(id[:]) != deviceID {
+		return status.Error(codes.PermissionDenied, "Credential does not match push device.")
+	}
+	return nil
+}
+
 func (s *CampusServer) CreateDevice(ctx context.Context, req *pb.CreateDeviceRequest) (*pb.CreateDeviceReply, error) {
 	s.recordDeviceIfPresent(ctx)
 	if err := ValidateCreateDevice(req); err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+	if err := authorizePushDevice(ctx, req.DeviceId); err != nil {
+		return nil, err
 	}
 	dt, err := deviceTypeString(req.DeviceType)
 	if err != nil {
@@ -151,17 +182,24 @@ func (s *CampusServer) CreateDevice(ctx context.Context, req *pb.CreateDeviceReq
 	if token == "" {
 		token = req.PublicKey
 	}
-	rec := model.PushDevice{
-		DeviceID:   req.DeviceId,
-		DeviceType: dt,
-		FCMToken:   token,
-		UpdatedAt:  time.Now(),
+	if len(token) > 512 || strings.TrimSpace(token) != token {
+		return nil, status.Error(codes.InvalidArgument, "Invalid FCM token.")
 	}
-	if err := s.db.WithContext(ctx).Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "device_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"device_type", "fcm_token", "updated_at"}),
-	}).Create(&rec).Error; err != nil {
-		log.WithError(err).Error("failed to register push device")
+
+	// MySQL ON DUPLICATE KEY UPDATE would also update a different device
+	// when its FCM token conflicts. Scope updates to the authorized ID and
+	// let the unique token index reject collisions, including concurrent ones.
+	// Duplicate-key errors and SQL traces can include the token.
+	db := s.db.WithContext(ctx).Session(&gorm.Session{Logger: logger.Discard})
+	err = db.Where(map[string]any{"device_id": req.DeviceId}).
+		Assign(map[string]any{"device_type": dt, "fcm_token": token, "updated_at": time.Now()}).
+		FirstOrCreate(&model.PushDevice{}).Error
+	if err != nil {
+		var mysqlErr *mysql.MySQLError
+		if errors.Is(err, gorm.ErrDuplicatedKey) || (errors.As(err, &mysqlErr) && mysqlErr.Number == 1062) {
+			return nil, status.Error(codes.AlreadyExists, "Push registration already exists.")
+		}
+		log.Errorf("failed to register push device (%T)", err)
 		return nil, status.Error(codes.Internal, "could not register device")
 	}
 	return &pb.CreateDeviceReply{DeviceId: req.DeviceId}, nil
@@ -171,6 +209,9 @@ func (s *CampusServer) DeleteDevice(ctx context.Context, req *pb.DeleteDeviceReq
 	s.recordDeviceIfPresent(ctx)
 	if err := ValidateDeleteDevice(req); err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+	if err := authorizePushDevice(ctx, req.DeviceId); err != nil {
+		return nil, err
 	}
 	if err := s.db.WithContext(ctx).Where("device_id = ?", req.DeviceId).Delete(&model.PushDevice{}).Error; err != nil {
 		log.WithError(err).Error("failed to delete push device")

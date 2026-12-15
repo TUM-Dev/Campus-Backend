@@ -195,6 +195,31 @@ only if that path is an empty directory. Put the key at that exact path, set
 `FIREBASE_PROJECT_ID` in the deployment environment and recreate the container
 with `docker compose up -d --force-recreate --no-deps backend` to refresh the mount.
 
+### Register a push installation
+
+Generate 32 cryptographically random bytes **once per installation** and keep them
+in secure storage. Send the following over TLS on all four device RPCs (or REST
+equivalents), including initial registration.
+
+- Set `device_id` to lowercase hex of SHA-256 over the **raw bytes**. This ID is
+  independent of the `x-device-id` telemetry header.
+- Send `Authorization: Bearer <hex of the original 32 bytes>` (gRPC metadata key
+  `authorization`). Keep the secret out of URLs, logs and request bodies.
+- For `CreateDevice` (`POST /v1/device`), set `device_type` and `fcm_token` to the
+  platform and current Firebase registration token. Leave `public_key` empty.
+  It is accepted only as a legacy fallback for `fcm_token`.
+
+Reuse the same ID and secret for `GetPushPreferences`, `UpdatePushPreferences`,
+`DeleteDevice` and token refreshes through `CreateDevice`. A missing or malformed
+credential returns HTTP 401, a mismatched ID returns 403, and a token already
+registered to a different installation returns 409. A conflict preserves the
+previous registration. If secure storage is lost, obtain a fresh FCM token
+before registering a new installation.
+
+Menu labels and student prices refer to a specific serving date. Supply the ISO
+year, week and weekday to `ListDishRatingSummaries` to retrieve them. Queries
+by dish name alone omit these values.
+
 ### Scheduled push notifications
 
 Keep `FCM_ENABLED=false` (the Compose default) until the backend has Firebase credentials

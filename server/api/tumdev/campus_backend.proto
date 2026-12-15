@@ -181,7 +181,9 @@ service Campus {
     option (google.api.http) = {get: "/canteen/busyness/{canteen_id}"};
   }
 
-  // Create an device (Android/iOS/Windows) for push notifications
+  // Register or refresh one push installation. For all four device RPCs, send
+  // authorization metadata "Bearer <hex secret>" using the same 32 random bytes.
+  // Store the secret securely on the client and reuse it across FCM token refreshes.
   rpc CreateDevice(CreateDeviceRequest) returns (CreateDeviceReply) {
     option (google.api.http) = {
       post: "/device"
@@ -252,7 +254,9 @@ enum DeviceType {
 }
 
 message CreateDeviceRequest {
+  // Lowercase hex SHA-256 of the raw 32-byte installation secret.
   string device_id = 1;
+  // Legacy fallback for fcm_token. Leave empty in new clients.
   string public_key = 2;
   DeviceType device_type = 3;
   // Firebase Cloud Messaging registration token (falls back to public_key if empty).
@@ -700,9 +704,9 @@ message DishRatingSummary {
   string latest_image_url = 11;
   bool sold_out = 12;
   int32 sold_out_report_count = 13;
-  // eat-api dietary/allergen labels (e.g. "VEGAN", "VEGETARIAN")
+  // Labels for the selected menu date. Empty for name-only queries.
   repeated string labels = 14;
-  // Student price in Euro cents (0 if unknown)
+  // Student price in euro cents for that date (0 if unknown or queried by name).
   int32 price_student_cents = 15;
 }
 

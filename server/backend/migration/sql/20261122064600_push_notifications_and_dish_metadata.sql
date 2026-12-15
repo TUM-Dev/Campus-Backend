@@ -1,17 +1,17 @@
--- Modify "dishes" table (retry-safe for interrupted MySQL DDL)
-SET @dishes_metadata_alter = (
+-- Modify "dishes_of_the_weeks" table (retry-safe for interrupted MySQL DDL)
+SET @menu_metadata_alter = (
   SELECT IF(
     EXISTS(
       SELECT 1 FROM information_schema.COLUMNS
-      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'dishes' AND COLUMN_NAME = 'labels'
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'dishes_of_the_weeks' AND COLUMN_NAME = 'labels'
     ),
     'SELECT 1',
-    'ALTER TABLE `dishes` ADD COLUMN `labels` varchar(255) NULL AFTER `cafeteriaID`, ADD COLUMN `price_student_cents` bigint NULL'
+    'ALTER TABLE `dishes_of_the_weeks` ADD COLUMN `labels` varchar(255) NULL AFTER `dishID`, ADD COLUMN `price_student_cents` bigint NULL'
   )
 );
-PREPARE dishes_metadata_stmt FROM @dishes_metadata_alter;
-EXECUTE dishes_metadata_stmt;
-DEALLOCATE PREPARE dishes_metadata_stmt;
+PREPARE menu_metadata_stmt FROM @menu_metadata_alter;
+EXECUTE menu_metadata_stmt;
+DEALLOCATE PREPARE menu_metadata_stmt;
 -- Create "push_delivery_logs" table
 CREATE TABLE IF NOT EXISTS `push_delivery_logs` (
   `id` bigint NOT NULL AUTO_INCREMENT,
@@ -25,9 +25,10 @@ CREATE TABLE IF NOT EXISTS `push_delivery_logs` (
 CREATE TABLE IF NOT EXISTS `push_devices` (
   `device_id` varchar(191) NOT NULL,
   `device_type` enum('ios','android','windows') NOT NULL,
-  `fcm_token` varchar(512) NOT NULL,
+  `fcm_token` varbinary(512) NOT NULL,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (`device_id`)
+  PRIMARY KEY (`device_id`),
+  UNIQUE INDEX `idx_push_devices_fcm_token` (`fcm_token`)
 ) CHARSET utf8mb4 COLLATE utf8mb4_unicode_ci;
 -- Create "service_status_states" table
 CREATE TABLE IF NOT EXISTS `service_status_states` (

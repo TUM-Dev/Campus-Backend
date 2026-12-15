@@ -280,6 +280,11 @@
         ],
         "tags": [
           "Devices"
+        ],
+        "security": [
+          {
+            "PushInstallation": []
+          }
         ]
       }
     },
@@ -323,6 +328,11 @@
         ],
         "tags": [
           "Devices"
+        ],
+        "security": [
+          {
+            "PushInstallation": []
+          }
         ]
       }
     },
@@ -354,6 +364,11 @@
         ],
         "tags": [
           "Devices"
+        ],
+        "security": [
+          {
+            "PushInstallation": []
+          }
         ]
       },
       "put": {
@@ -391,6 +406,11 @@
         ],
         "tags": [
           "Devices"
+        ],
+        "security": [
+          {
+            "PushInstallation": []
+          }
         ]
       }
     },
@@ -1711,10 +1731,12 @@
       "type": "object",
       "properties": {
         "deviceId": {
-          "type": "string"
+          "type": "string",
+          "description": "Lowercase hex SHA-256 of the raw 32-byte installation secret."
         },
         "publicKey": {
-          "type": "string"
+          "type": "string",
+          "description": "Legacy fallback for fcm_token. Leave empty in new clients."
         },
         "deviceType": {
           "$ref": "#/definitions/apiDeviceType"
@@ -1881,12 +1903,12 @@
           "items": {
             "type": "string"
           },
-          "title": "eat-api dietary/allergen labels (e.g. \"VEGAN\", \"VEGETARIAN\")"
+          "description": "Labels for the selected menu date. Empty for name-only queries."
         },
         "priceStudentCents": {
           "type": "integer",
           "format": "int32",
-          "title": "Student price in Euro cents (0 if unknown)"
+          "description": "Student price in euro cents for that date (0 if unknown or queried by name)."
         }
       }
     },
@@ -3150,6 +3172,14 @@
           }
         }
       }
+    }
+  },
+  "securityDefinitions": {
+    "PushInstallation": {
+      "type": "apiKey",
+      "description": "Bearer followed by a space and the hex encoding of the 32-byte installation secret. Use the lowercase hex SHA-256 digest of the raw bytes as device_id.",
+      "name": "Authorization",
+      "in": "header"
     }
   },
   "basePath": "/v1"

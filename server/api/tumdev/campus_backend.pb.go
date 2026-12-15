@@ -269,10 +269,12 @@ func (CreateFeedbackRequest_Recipient) EnumDescriptor() ([]byte, []int) {
 }
 
 type CreateDeviceRequest struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	DeviceId   string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	PublicKey  string                 `protobuf:"bytes,2,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`
-	DeviceType DeviceType             `protobuf:"varint,3,opt,name=device_type,json=deviceType,proto3,enum=api.DeviceType" json:"device_type,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Lowercase hex SHA-256 of the raw 32-byte installation secret.
+	DeviceId string `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	// Legacy fallback for fcm_token. Leave empty in new clients.
+	PublicKey  string     `protobuf:"bytes,2,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`
+	DeviceType DeviceType `protobuf:"varint,3,opt,name=device_type,json=deviceType,proto3,enum=api.DeviceType" json:"device_type,omitempty"`
 	// Firebase Cloud Messaging registration token (falls back to public_key if empty).
 	FcmToken      string `protobuf:"bytes,4,opt,name=fcm_token,json=fcmToken,proto3" json:"fcm_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -3771,9 +3773,9 @@ type DishRatingSummary struct {
 	LatestImageUrl      string                 `protobuf:"bytes,11,opt,name=latest_image_url,json=latestImageUrl,proto3" json:"latest_image_url,omitempty"`
 	SoldOut             bool                   `protobuf:"varint,12,opt,name=sold_out,json=soldOut,proto3" json:"sold_out,omitempty"`
 	SoldOutReportCount  int32                  `protobuf:"varint,13,opt,name=sold_out_report_count,json=soldOutReportCount,proto3" json:"sold_out_report_count,omitempty"`
-	// eat-api dietary/allergen labels (e.g. "VEGAN", "VEGETARIAN")
+	// Labels for the selected menu date. Empty for name-only queries.
 	Labels []string `protobuf:"bytes,14,rep,name=labels,proto3" json:"labels,omitempty"`
-	// Student price in Euro cents (0 if unknown)
+	// Student price in euro cents for that date (0 if unknown or queried by name).
 	PriceStudentCents int32 `protobuf:"varint,15,opt,name=price_student_cents,json=priceStudentCents,proto3" json:"price_student_cents,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache

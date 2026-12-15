@@ -78,7 +78,7 @@ func notifyDailyDishDigest(ctx context.Context, db *gorm.DB, push scheduledPush,
 		Table("dishes_of_the_weeks w").
 		Joins("JOIN dishes d ON d.dish = w.dishID").
 		Joins("JOIN canteens c ON c.cafeteria = d.cafeteriaID").
-		Select("DISTINCT d.name AS dishName, COALESCE(d.labels, '') AS labels, c.name AS canteenName").
+		Select("DISTINCT d.name AS dishName, COALESCE(w.labels, '') AS labels, c.name AS canteenName").
 		Where("w.year = ? AND w.week = ? AND w.day = ?", year, week, day).
 		Order("dishName, canteenName, labels").
 		Scan(&menu).Error; err != nil || len(menu) == 0 {

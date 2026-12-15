@@ -170,10 +170,10 @@ func TestDailyDishDigestSendsOnePushPerDeviceAndBerlinDate(t *testing.T) {
 
 	addDish := func(name, label string, canteenID int64, week, day int32) {
 		t.Helper()
-		dish := model.Dish{Name: name, Type: "main", CanteenID: canteenID, Labels: null.StringFrom(label)}
+		dish := model.Dish{Name: name, Type: "main", CanteenID: canteenID}
 		require.NoError(t, db.Create(&dish).Error)
 		require.NoError(t, db.Create(&model.DishesOfTheWeek{
-			DishID: dish.Dish, Year: 2026, Week: week, Day: day,
+			DishID: dish.Dish, Year: 2026, Week: week, Day: day, Labels: null.StringFrom(label),
 		}).Error)
 	}
 	addDish("Veganes Thai Curry", "VEGAN", garching.CanteenID, 46, 1)
@@ -229,6 +229,57 @@ func TestDailyDishDigestSendsOnePushPerDeviceAndBerlinDate(t *testing.T) {
 		require.NoError(t, notifyDailyDishDigest(ctx, db, sender.enabledPush(), now.AddDate(0, 0, offset)))
 	}
 	require.Len(t, sender.sent, 2)
+}
+
+func TestDailyDishDigestUsesServingDateAfterNextWeekImport(t *testing.T) {
+	ctx := t.Context()
+	db := utils.SetupTestContainer(ctx, t)
+	canteen := model.Canteen{Name: "MENSA_GARCHING"}
+	require.NoError(t, db.Create(&canteen).Error)
+	require.NoError(t, db.Create(&model.PushDevice{
+		DeviceID: "device", DeviceType: "ios", FCMToken: "fake-token",
+	}).Error)
+	require.NoError(t, db.Create(&model.PushPreference{
+		DeviceID: "device", CanteenIDs: `["mensa-garching"]`, FavoriteDishes: `["curry"]`,
+		DietaryLabels: `["VEGAN"]`, NotifyFavoriteDishes: true, Language: "en",
+	}).Error)
+
+	today := time.Date(2026, 11, 10, 8, 30, 0, 0, time.UTC)
+	nextWeek := today.AddDate(0, 0, 7)
+	store := func(date time.Time, labels []string, price *float64) {
+		t.Helper()
+		y, w := date.ISOWeek()
+		entry := CanteenDish{
+			Name: "Curry", DishType: "main", Labels: labels,
+			Prices: &CanteenDishPrices{Students: &CanteenDishPrice{BasePrice: price}},
+		}
+		menu := CanteenDays{Days: []CanteenDate{{Date: date.Format(time.DateOnly), Dates: []CanteenDish{entry}}}}
+		require.NoError(t, storeCanteenMenu(db, canteen.CanteenID, menu, y, w))
+	}
+	price := 3.40
+	store(today, []string{"MEAT"}, &price)
+	price = 5.20
+	store(nextWeek, []string{"VEGAN"}, &price)
+	sender := &recordingFCMSender{}
+	require.NoError(t, notifyDailyDishDigest(ctx, db, sender.enabledPush(), today))
+	require.Empty(t, sender.sent)
+
+	// A correction for today must clear stale metadata and leave next week intact.
+	var row model.DishesOfTheWeek
+	require.NoError(t, db.First(&row, "week = ?", 46).Error)
+	require.Equal(t, null.IntFrom(340), row.PriceStudentCents)
+	require.Equal(t, null.StringFrom("MEAT"), row.Labels)
+	store(today, nil, nil)
+	var servings []model.DishesOfTheWeek
+	require.NoError(t, db.Order("week").Find(&servings).Error)
+	require.Len(t, servings, 2)
+	require.False(t, servings[0].Labels.Valid)
+	require.False(t, servings[0].PriceStudentCents.Valid)
+	require.Equal(t, null.StringFrom("VEGAN"), servings[1].Labels)
+	require.Equal(t, null.IntFrom(520), servings[1].PriceStudentCents)
+	require.NoError(t, notifyDailyDishDigest(ctx, db, sender.enabledPush(), nextWeek))
+	require.Len(t, sender.sent, 1)
+	require.Equal(t, "2026-11-17", sender.sent[0].Data["date"])
 }
 
 func TestDailyDishDigestHundredMatchesAndMissingCanteens(t *testing.T) {

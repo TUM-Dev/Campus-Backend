@@ -160,42 +160,32 @@ func storeCanteenMenu(db *gorm.DB, canteenID int64, menu CanteenDays, year, week
 				var dish model.Dish
 				err := tx.First(&dish, "name = ? AND cafeteriaID = ?", entry.Name, canteenID).Error
 				if errors.Is(err, gorm.ErrRecordNotFound) {
-					dish = model.Dish{
-						Name:              entry.Name,
-						Type:              entry.DishType,
-						CanteenID:         canteenID,
-						Labels:            labels,
-						PriceStudentCents: priceCents,
-					}
+					dish = model.Dish{Name: entry.Name, Type: entry.DishType, CanteenID: canteenID}
 					if err := tx.Create(&dish).Error; err != nil {
 						return err
 					}
 					addDishTagsToMapping(dish.Dish, dish.Name, tx)
 				} else if err != nil {
 					return err
-				} else {
-					updates := map[string]any{}
-					if dish.Type != entry.DishType {
-						updates["type"] = entry.DishType
-					}
-					if labels.Valid && dish.Labels != labels {
-						updates["labels"] = labels
-					}
-					if priceCents.Valid && dish.PriceStudentCents != priceCents {
-						updates["price_student_cents"] = priceCents
-					}
-					if len(updates) > 0 {
-						if err := tx.Model(&dish).Updates(updates).Error; err != nil {
-							return err
-						}
+				} else if dish.Type != entry.DishType {
+					if err := tx.Model(&dish).Update("type", entry.DishType).Error; err != nil {
+						return err
 					}
 				}
 				// Retry partial imports and pick up menus published later in the week.
 				// Include zero-valued Monday explicitly in the lookup.
 				key := map[string]any{"dishID": dish.Dish, "year": year, "week": week, "day": weekday}
-				weekly := model.DishesOfTheWeek{DishID: dish.Dish, Year: int32(year), Week: int32(week), Day: weekday}
-				if err := tx.Where(key).FirstOrCreate(&weekly).Error; err != nil {
+				// The same dish can have different labels and prices on different dates.
+				// A correction with missing metadata must also clear the old values.
+				values := map[string]any{"labels": labels, "price_student_cents": priceCents}
+				var weekly model.DishesOfTheWeek
+				if err := tx.Where(key).Attrs(values).FirstOrCreate(&weekly).Error; err != nil {
 					return err
+				}
+				if weekly.Labels != labels || weekly.PriceStudentCents != priceCents {
+					if err := tx.Model(&weekly).Updates(values).Error; err != nil {
+						return err
+					}
 				}
 			}
 		}

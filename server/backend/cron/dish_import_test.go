@@ -44,7 +44,7 @@ func TestMenuImportRepairsMissingWeeklyEntries(t *testing.T) {
 		}
 		mock.ExpectQuery("SELECT .* FROM `dishes_of_the_weeks`").WithArgs(2, int64(42), 45, 2026, 1).WillReturnRows(rows)
 		if run == 0 {
-			mock.ExpectExec("INSERT INTO `dishes_of_the_weeks`").WithArgs(2026, 45, 2, int64(42)).WillReturnResult(sqlmock.NewResult(1, 1))
+			mock.ExpectExec("INSERT INTO `dishes_of_the_weeks`").WithArgs(2026, 45, 2, int64(42), nil, nil).WillReturnResult(sqlmock.NewResult(1, 1))
 		}
 		mock.ExpectCommit()
 		require.NoError(t, storeCanteenMenu(db, 7, menu, 2026, 45))
@@ -81,7 +81,7 @@ func TestMenuImportISOYearBoundaries(t *testing.T) {
 				WithArgs(tt.day, int64(42), tt.week, tt.year, 1).
 				WillReturnRows(sqlmock.NewRows([]string{"dishesOfTheWeek", "dishID", "year", "week", "day"}))
 			mock.ExpectExec("INSERT INTO `dishes_of_the_weeks`").
-				WithArgs(tt.year, tt.week, tt.day, int64(42)).
+				WithArgs(tt.year, tt.week, tt.day, int64(42), nil, nil).
 				WillReturnResult(sqlmock.NewResult(1, 1))
 			mock.ExpectCommit()
 			require.NoError(t, storeCanteenMenu(db, 7, menu, tt.year, tt.week))

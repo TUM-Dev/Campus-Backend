@@ -208,13 +208,19 @@ func (s *CampusServer) ListDishRatingSummaries(ctx context.Context, req *pb.List
 		return nil, err
 	}
 
-	var dishes []model.Dish
+	type summaryDish struct {
+		Dish              int64
+		Name              string
+		Labels            null.String `gorm:"column:labels"`
+		PriceStudentCents null.Int    `gorm:"column:price_student_cents"`
+	}
+	var dishes []summaryDish
 	var orderedNames []string
 	if useMenuDate {
 		err = tx.Table("dishes_of_the_weeks weekly").
 			Joins("JOIN dishes d ON d.dish = weekly.dishID").
 			Where("weekly.day = ? AND weekly.week = ? AND weekly.year = ? AND d.cafeteriaID = ?", req.Day, req.Week, req.Year, canteenID).
-			Select("DISTINCT d.dish, d.name, d.type, d.cafeteriaID, d.labels, d.price_student_cents").
+			Select("DISTINCT d.dish, d.name, weekly.labels, weekly.price_student_cents").
 			Order("d.name ASC").
 			Find(&dishes).Error
 		if err != nil {
@@ -234,14 +240,14 @@ func (s *CampusServer) ListDishRatingSummaries(ctx context.Context, req *pb.List
 				uniqueNames = append(uniqueNames, n)
 			}
 		}
-		err = tx.Where("cafeteriaID = ? AND name IN ?", canteenID, uniqueNames).Find(&dishes).Error
+		err = tx.Table("dishes").Select("dish, name").Where("cafeteriaID = ? AND name IN ?", canteenID, uniqueNames).Find(&dishes).Error
 		if err != nil {
 			log.WithError(err).Error("while loading requested dishes for rating summaries")
 			return nil, status.Error(codes.Internal, "Could not load dishes.")
 		}
 	}
 
-	dishByName := make(map[string]model.Dish, len(dishes))
+	dishByName := make(map[string]summaryDish, len(dishes))
 	dishIDs := make([]int64, 0, len(dishes))
 	for _, d := range dishes {
 		dishByName[d.Name] = d
@@ -478,14 +484,14 @@ func (s *CampusServer) ListTopRatedDishes(ctx context.Context, req *pb.ListTopRa
 		Joins("JOIN dishes d ON d.dish = weekly.dishID").
 		Joins("JOIN canteens c ON c.cafeteria = d.cafeteriaID").
 		Joins("JOIN dish_rating_statistics s ON s.dishID = d.dish AND s.cafeteriaID = d.cafeteriaID").
-		Select("DISTINCT d.dish AS dishID, c.name AS canteenName, d.name AS dishName, d.labels AS labels, d.price_student_cents AS price_student_cents, s.average AS average, s.rating_count AS rating_count").
+		Select("DISTINCT d.dish AS dishID, c.name AS canteenName, d.name AS dishName, weekly.labels AS labels, weekly.price_student_cents AS price_student_cents, s.average AS average, s.rating_count AS rating_count").
 		Where("weekly.year = ? AND weekly.week = ? AND weekly.day = ? AND s.rating_count >= ?", req.Year, req.Week, req.Day, minRatings)
 
 	if req.GetCanteenId() != "" {
 		q = q.Where("c.name = ?", model.CanteenEnumName(req.CanteenId))
 	}
 	if req.MaxPriceStudentCents > 0 {
-		q = q.Where("d.price_student_cents IS NOT NULL AND d.price_student_cents <= ?", req.MaxPriceStudentCents)
+		q = q.Where("weekly.price_student_cents IS NOT NULL AND weekly.price_student_cents <= ?", req.MaxPriceStudentCents)
 	}
 
 	var rows []topRatedDishRow

@@ -98,7 +98,9 @@ type CampusClient interface {
 	GetCanteenHeadCount(ctx context.Context, in *GetCanteenHeadCountRequest, opts ...grpc.CallOption) (*GetCanteenHeadCountReply, error)
 	// Returns live canteen occupancy alongside typical 15-minute weekday busyness curves and quieter-slot hints.
 	GetCanteenBusyness(ctx context.Context, in *GetCanteenBusynessRequest, opts ...grpc.CallOption) (*GetCanteenBusynessReply, error)
-	// Create an device (Android/iOS/Windows) for push notifications
+	// Register or refresh one push installation. For all four device RPCs, send
+	// authorization metadata "Bearer <hex secret>" using the same 32 random bytes.
+	// Store the secret securely on the client and reuse it across FCM token refreshes.
 	CreateDevice(ctx context.Context, in *CreateDeviceRequest, opts ...grpc.CallOption) (*CreateDeviceReply, error)
 	// Delete a device from push notifications
 	DeleteDevice(ctx context.Context, in *DeleteDeviceRequest, opts ...grpc.CallOption) (*DeleteDeviceReply, error)
@@ -524,7 +526,9 @@ type CampusServer interface {
 	GetCanteenHeadCount(context.Context, *GetCanteenHeadCountRequest) (*GetCanteenHeadCountReply, error)
 	// Returns live canteen occupancy alongside typical 15-minute weekday busyness curves and quieter-slot hints.
 	GetCanteenBusyness(context.Context, *GetCanteenBusynessRequest) (*GetCanteenBusynessReply, error)
-	// Create an device (Android/iOS/Windows) for push notifications
+	// Register or refresh one push installation. For all four device RPCs, send
+	// authorization metadata "Bearer <hex secret>" using the same 32 random bytes.
+	// Store the secret securely on the client and reuse it across FCM token refreshes.
 	CreateDevice(context.Context, *CreateDeviceRequest) (*CreateDeviceReply, error)
 	// Delete a device from push notifications
 	DeleteDevice(context.Context, *DeleteDeviceRequest) (*DeleteDeviceReply, error)

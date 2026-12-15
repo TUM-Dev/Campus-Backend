@@ -84,6 +84,9 @@ func (s *CampusServer) GetPushPreferences(ctx context.Context, req *pb.GetPushPr
 	if req.GetDeviceId() == "" {
 		return nil, status.Error(codes.InvalidArgument, "device_id is required.")
 	}
+	if err := authorizePushDevice(ctx, req.DeviceId); err != nil {
+		return nil, err
+	}
 	var dev model.PushDevice
 	if err := s.db.WithContext(ctx).Select("device_id").First(&dev, "device_id = ?", req.DeviceId).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -109,6 +112,9 @@ func (s *CampusServer) UpdatePushPreferences(ctx context.Context, req *pb.Update
 	s.recordDeviceIfPresent(ctx)
 	if req.GetDeviceId() == "" {
 		return nil, status.Error(codes.InvalidArgument, "device_id is required.")
+	}
+	if err := authorizePushDevice(ctx, req.DeviceId); err != nil {
+		return nil, err
 	}
 	canteens := normalizeStringList(req.CanteenIds, model.CanteenEatAPIID)
 	favorites := normalizeStringList(req.FavoriteDishes, nil)
