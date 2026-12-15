@@ -47,7 +47,7 @@ services:
       - DB_NAME=${DB_NAME}
       - SENTRY_DSN=${SENTRY_DSN}
       - OMDB_API_KEY=${OMDB_API_KEY}
-      - GOOGLE_APPLICATION_CREDENTIALS=/run/secrets/firebase/firebase-remote-config.json
+      - GOOGLE_APPLICATION_CREDENTIALS=/run/secrets/firebase-remote-config.json
       - FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID:-}
       - FCM_ENABLED=${FCM_ENABLED:-false}
       - TUMONLINE_STATUS_SYNC_ENABLED=${TUMONLINE_STATUS_SYNC_ENABLED:-false}
@@ -58,8 +58,8 @@ services:
       - SMTP_PORT=${SMTP_PORT:-587}
     volumes:
       - backend-storage:/Storage
-      # An empty directory is valid. Keep the Cloud SQL key outside this mount.
-      - /root/credentials/firebase:/run/secrets/firebase:ro
+      # Short syntax lets the backend start with an empty directory if the key is missing.
+      - /root/credentials/firebase-remote-config.json:/run/secrets/firebase-remote-config.json:ro
     user: 1000:3000
     read_only: true
     depends_on:

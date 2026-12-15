@@ -105,6 +105,25 @@ func TestScheduledPushNeedsLocalOptIn(t *testing.T) {
 	require.Zero(t, push)
 }
 
+func TestFirebaseJobsWithEmptyCredentialDirectory(t *testing.T) {
+	// Compose creates a directory at the JSON path when the bind source is missing.
+	t.Setenv("GOOGLE_APPLICATION_CREDENTIALS", t.TempDir())
+	t.Setenv("FIREBASE_PROJECT_ID", "project")
+	t.Setenv("FCM_ENABLED", "true")
+	t.Setenv("TUMONLINE_STATUS_SYNC_ENABLED", "true")
+
+	push, err := loadScheduledPush(t.Context())
+	require.Error(t, err)
+	require.Zero(t, push)
+
+	service := &CronService{client: &http.Client{Transport: httpTestTransport(func(req *http.Request) (*http.Response, error) {
+		require.Equal(t, tumonlineStatusURL, req.URL.String())
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(statusPage("", "")))}, nil
+	})}}
+	require.ErrorContains(t, service.dailyDishDigestCron(), "loading push switches")
+	require.ErrorContains(t, service.tumonlineStatusCron(), "remote config credentials")
+}
+
 func TestITPushSwitchesDoNotReplayMutedTransitions(t *testing.T) {
 	ctx := context.Background()
 	db := utils.SetupTestContainer(ctx, t)

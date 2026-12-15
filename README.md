@@ -179,20 +179,21 @@ The committed `.env` contains only local dev defaults. Put real secrets in `.env
 
 ### Optional Firebase credentials in production
 
-Use the usual `docker compose up -d` command. Compose mounts the dedicated host
-directory `/root/credentials/firebase/` read-only at `/run/secrets/firebase/` and
-creates an empty directory if needed. The backend starts without the JSON file.
-Keep unrelated credentials, including the Cloud SQL key, outside this directory.
+The usual `docker compose up -d` mounts only `/root/credentials/firebase-remote-config.json`
+read-only at `/run/secrets/firebase-remote-config.json`. Compose sets
+`GOOGLE_APPLICATION_CREDENTIALS` to this container path. The backend user
+(`1000:3000`) needs read access to the file.
 
-To enable Firebase, place the service account at
-`/root/credentials/firebase/firebase-remote-config.json`. If the file is in
-`/root/credentials/`, move it into the `firebase/` subdirectory. The backend user
-(`1000:3000`) needs directory traversal and file read access. Compose sets
-`GOOGLE_APPLICATION_CREDENTIALS` to the corresponding container path.
+If the file is absent, Compose creates an empty **directory** at the host path
+ending in `.json`. The backend still starts. Keep `FCM_ENABLED` and
+`TUMONLINE_STATUS_SYNC_ENABLED` off until the key is available. If enabled
+without usable credentials, the jobs log errors or warnings, skip delivery
+and leave the published Remote Config unchanged.
 
-Keep `FIREBASE_PROJECT_ID` and `TUMONLINE_STATUS_SYNC_ENABLED` in the deployment
-environment. If using a private Compose override, remove its old single-file
-mount and `GOOGLE_APPLICATION_CREDENTIALS` setting so the key remains optional.
+To install the key later, use `rmdir /root/credentials/firebase-remote-config.json`
+only if that path is an empty directory. Put the key at that exact path, set
+`FIREBASE_PROJECT_ID` in the deployment environment and recreate the container
+with `docker compose up -d --force-recreate --no-deps backend` to refresh the mount.
 
 ### Scheduled push notifications
 
@@ -235,8 +236,16 @@ on the target project. The default check sets `validate_only` so Firebase checks
 
 ```bash
 export FIREBASE_PROJECT_ID='your-project-id'
-export GOOGLE_APPLICATION_CREDENTIALS='/path/to/service-account.json'
+export GOOGLE_APPLICATION_CREDENTIALS='/root/credentials/firebase-remote-config.json'
 ~/fcmtest
+```
+
+With Go installed on the server, you can run `go run ./tools/fcmtest` from
+`server/` instead of copying the binary. The host check alone does not verify
+container permissions. After deployment, check the mount without printing the key.
+
+```bash
+docker compose exec -T backend sh -ec 'test -f "$GOOGLE_APPLICATION_CREDENTIALS" && test -r "$GOOGLE_APPLICATION_CREDENTIALS"'
 ```
 
 For a visible test, allow notifications on your own test device, background the app and
