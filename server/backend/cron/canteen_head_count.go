@@ -192,6 +192,9 @@ func berlinOccupancyBucket(now time.Time) (sampleDate string, weekday int32, buc
 
 func recordHeadCountHistory(db *gorm.DB, canteenID string, count uint32, percent float32, now time.Time) error {
 	sampleDate, weekday, bucket := berlinOccupancyBucket(now)
+	if !model.IsCanteenBusynessDay(weekday) {
+		return nil
+	}
 	row := model.CanteenHeadCountHistory{
 		CanteenID:   canteenID,
 		SampleDate:  sampleDate,

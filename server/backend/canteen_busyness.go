@@ -59,6 +59,9 @@ func (s *CampusServer) getCanteenBusynessAt(ctx context.Context, input *pb.GetCa
 	if err != nil {
 		return nil, err
 	}
+	if !model.IsCanteenBusynessDay(weekday) {
+		return &pb.GetCanteenBusynessReply{Current: current, Weekday: weekday}, nil
+	}
 
 	todayStr := localNow.Format("2006-01-02")
 	cutoff := localNow.AddDate(0, 0, -busynessWindowDays).Format("2006-01-02")

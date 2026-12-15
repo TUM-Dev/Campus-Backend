@@ -32,6 +32,13 @@ func TestHeadcountCanReturnToZero(t *testing.T) {
 	require.NoError(t, updateDb(&CanteenApInformation{CanteenId: "mensa-garching", MaxCount: 1000}, 0, db))
 }
 
+func TestCanteenHeadCountHistorySkipsWeekends(t *testing.T) {
+	db, _ := headcountTestDB(t)
+	saturday := time.Date(2026, time.November, 20, 23, 5, 0, 0, time.UTC) // 00:05 Berlin
+	require.NoError(t, recordHeadCountHistory(db, "mensa-garching", 20, 2, saturday))
+	require.NoError(t, recordHeadCountHistory(db, "mensa-garching", 10, 1, saturday.Add(24*time.Hour)))
+}
+
 func TestRecordAndPruneHeadCountHistory(t *testing.T) {
 	ctx := context.Background()
 	db := utils.SetupTestContainer(ctx, t)

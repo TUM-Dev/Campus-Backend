@@ -5106,6 +5106,7 @@ type GetCanteenBusynessRequest struct {
 	// Canteen ID (eat-api id or enum name, e.g. "mensa-garching").
 	CanteenId string `protobuf:"bytes,1,opt,name=canteen_id,json=canteenId,proto3" json:"canteen_id,omitempty"`
 	// Optional weekday: 0 (Monday) - 6 (Sunday). Defaults to today in Europe/Berlin when omitted.
+	// Saturday and Sunday return the live head count without typical slots, comparison or lunch suggestions.
 	Weekday       *int32 `protobuf:"varint,2,opt,name=weekday,proto3,oneof" json:"weekday,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
