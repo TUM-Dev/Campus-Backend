@@ -59,9 +59,9 @@ func TestStudentCouncilMigration(t *testing.T) {
 				// Reproduce a deployment where SQL succeeded but the obsolete Go migration failed.
 				require.NoError(t, db.Exec("DELETE FROM migrations WHERE id = '20261105020000'").Error)
 				require.NoError(t, migration.Migrate(db))
-				// MySQL DDL can survive an interrupted migration without its ID being recorded.
-				require.NoError(t, db.Exec("DELETE FROM migrations WHERE id IN ('20261105185936', '20261106000000')").Error)
-				require.NoError(t, db.Exec("DELETE FROM crontab WHERE type = 'tumonlineStatus'").Error)
+				// Reproduce interrupted DDL before the later crontab enum extensions.
+				require.NoError(t, db.Exec("DELETE FROM migrations WHERE id IN ('20261105185936', '20261106000000', '20261122185213')").Error)
+				require.NoError(t, db.Exec("DELETE FROM crontab WHERE type IN ('tumonlineStatus', 'dailyDishDigest')").Error)
 				require.NoError(t, migration.Migrate(db))
 				var count int64
 				require.NoError(t, db.Table("student_council_collections").Where("name = ?", "preserved").Count(&count).Error)
