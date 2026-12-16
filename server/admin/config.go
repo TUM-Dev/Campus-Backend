@@ -12,7 +12,22 @@ import (
 	"github.com/crewjam/saml"
 )
 
-const defaultSAMLIDPMetadataURL = "https://tumidp.lrz.de/idp/shibboleth"
+const (
+	defaultSAMLIDPMetadataURL = "https://tumidp.lrz.de/idp/shibboleth"
+	defaultOIDCIssuer         = "https://tumidp.lrz.de/idp/shibboleth"
+	defaultOIDCAuthURL        = "https://login.tum.de/idp/profile/oidc/authorize"
+	defaultOIDCTokenURL       = "https://login.tum.de/idp/profile/oidc/token"
+	defaultOIDCJWKSURL        = "https://login.tum.de/idp/profile/oidc/keyset"
+)
+
+type OIDCConfig struct {
+	ClientID         string
+	ClientSecret     string
+	Issuer           string
+	AuthorizationURL string
+	TokenURL         string
+	JWKSURL          string
+}
 
 type SAMLConfig struct {
 	EntityID         string
@@ -30,8 +45,9 @@ type Config struct {
 	// An unsalted digest is only safe for a long, randomly generated password.
 	PasswordSHA256  string
 	SAML            SAMLConfig
+	OIDC            OIDCConfig
 	AllowedSubjects []string
-	// httpClient overrides the client used to fetch SAML IdP metadata in tests.
+	// httpClient overrides the client used for SAML metadata and OIDC token/JWKS requests in tests.
 	httpClient *http.Client
 }
 
@@ -53,6 +69,14 @@ func ConfigFromEnv() (Config, error) {
 			CertPEM:          certPEM,
 			KeyPEM:           keyPEM,
 			SubjectAttribute: strings.TrimSpace(os.Getenv("ADMIN_SAML_SUBJECT_ATTRIBUTE")),
+		},
+		OIDC: OIDCConfig{
+			ClientID:         strings.TrimSpace(os.Getenv("ADMIN_OIDC_CLIENT_ID")),
+			ClientSecret:     strings.TrimSpace(os.Getenv("ADMIN_OIDC_CLIENT_SECRET")),
+			Issuer:           strings.TrimSpace(os.Getenv("ADMIN_OIDC_ISSUER")),
+			AuthorizationURL: strings.TrimSpace(os.Getenv("ADMIN_OIDC_AUTH_URL")),
+			TokenURL:         strings.TrimSpace(os.Getenv("ADMIN_OIDC_TOKEN_URL")),
+			JWKSURL:          strings.TrimSpace(os.Getenv("ADMIN_OIDC_JWKS_URL")),
 		},
 	}
 	for subject := range strings.SplitSeq(os.Getenv("ADMIN_ALLOWED_SUBJECTS"), ",") {
@@ -85,8 +109,41 @@ func (c Config) passwordEnabled() bool {
 func (c Config) samlEnabled() bool {
 	return c.SAML.EntityID != "" || c.SAML.IDPMetadataURL != "" ||
 		c.SAML.CertPEM != "" || c.SAML.KeyPEM != "" ||
-		c.SAML.SubjectAttribute != "" || c.SAML.idpMetadata != nil ||
-		len(c.AllowedSubjects) > 0
+		c.SAML.SubjectAttribute != "" || c.SAML.idpMetadata != nil
+}
+
+func (c Config) oidcEnabled() bool {
+	return c.OIDC.ClientID != "" || c.OIDC.ClientSecret != "" ||
+		c.OIDC.Issuer != "" || c.OIDC.AuthorizationURL != "" ||
+		c.OIDC.TokenURL != "" || c.OIDC.JWKSURL != ""
+}
+
+func (c Config) oidcIssuer() string {
+	if c.OIDC.Issuer != "" {
+		return c.OIDC.Issuer
+	}
+	return defaultOIDCIssuer
+}
+
+func (c Config) oidcAuthURL() string {
+	if c.OIDC.AuthorizationURL != "" {
+		return c.OIDC.AuthorizationURL
+	}
+	return defaultOIDCAuthURL
+}
+
+func (c Config) oidcTokenURL() string {
+	if c.OIDC.TokenURL != "" {
+		return c.OIDC.TokenURL
+	}
+	return defaultOIDCTokenURL
+}
+
+func (c Config) oidcJWKSURL() string {
+	if c.OIDC.JWKSURL != "" {
+		return c.OIDC.JWKSURL
+	}
+	return defaultOIDCJWKSURL
 }
 
 func (c Config) samlEntityID() string {
@@ -104,15 +161,15 @@ func (c Config) samlIDPMetadataURL() string {
 }
 
 func (c Config) configured() bool {
-	return c.BaseURL != "" || c.passwordEnabled() || c.samlEnabled()
+	return c.BaseURL != "" || c.passwordEnabled() || c.samlEnabled() || c.oidcEnabled() || len(c.AllowedSubjects) > 0
 }
 
 func (c Config) validate() error {
 	if !c.configured() {
 		return nil
 	}
-	if !c.passwordEnabled() && !c.samlEnabled() {
-		return fmt.Errorf("admin requires ADMIN_PASSWORD_SHA256 and/or SAML settings when ADMIN_BASE_URL is set")
+	if !c.passwordEnabled() && !c.samlEnabled() && !c.oidcEnabled() {
+		return fmt.Errorf("admin requires ADMIN_PASSWORD_SHA256, SAML, and/or OIDC settings when ADMIN_BASE_URL or ADMIN_ALLOWED_SUBJECTS is set")
 	}
 	if c.passwordEnabled() {
 		if _, err := c.passwordDigest(); err != nil {
@@ -137,6 +194,37 @@ func (c Config) validate() error {
 		if err := c.validateSAML(); err != nil {
 			return err
 		}
+	}
+	if c.oidcEnabled() {
+		if err := c.validateOIDC(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c Config) validateOIDC() error {
+	if c.OIDC.ClientID == "" || c.OIDC.ClientSecret == "" || len(c.AllowedSubjects) == 0 {
+		return fmt.Errorf("admin OIDC requires a client ID, client secret and explicit ADMIN_ALLOWED_SUBJECTS allowlist")
+	}
+	for _, subject := range c.AllowedSubjects {
+		if subject == "" || len(subject) > 255 {
+			return fmt.Errorf("invalid admin allowlisted subject")
+		}
+	}
+	for name, value := range map[string]string{
+		"ADMIN_OIDC_ISSUER":    c.oidcIssuer(),
+		"ADMIN_OIDC_AUTH_URL":  c.oidcAuthURL(),
+		"ADMIN_OIDC_TOKEN_URL": c.oidcTokenURL(),
+		"ADMIN_OIDC_JWKS_URL":  c.oidcJWKSURL(),
+	} {
+		u, err := url.Parse(value)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+			return fmt.Errorf("%s must be an absolute HTTPS URL without credentials, query or fragment", name)
+		}
+	}
+	if len(c.oidcIssuer()) > 255 {
+		return fmt.Errorf("admin OIDC issuer is too long")
 	}
 	return nil
 }
