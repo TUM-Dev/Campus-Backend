@@ -46,6 +46,7 @@ func Models() []any {
 		&model.NewExamResultsSubscriber{},
 		&model.News{},
 		&model.NewsAlert{},
+		&model.NewsCacheVersion{},
 		&model.NewsSource{},
 		&model.PushDeliveryLog{},
 		&model.PushDevice{},
