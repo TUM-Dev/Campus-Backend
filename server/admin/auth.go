@@ -149,7 +149,8 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("POST /admin/feeds", s.protected(s.saveFeed))
 	mux.HandleFunc("GET /admin/events", s.protected(s.events))
 	mux.HandleFunc("GET /admin/events/{id}", s.protected(s.editEvent))
-	mux.HandleFunc("POST /admin/events/{id}", s.protected(s.editEvent))
+	// Two 10,000-character descriptions can expand to 240 KB when URL-encoded.
+	mux.HandleFunc("POST /admin/events/{id}", s.protectedWithLimit(s.editEvent, 320<<10))
 	mux.HandleFunc("POST /admin/events/{id}/visibility", s.protected(s.eventVisibility))
 	mux.HandleFunc("GET /admin/groups", s.protected(s.groups))
 	mux.HandleFunc("GET /admin/councils", s.protected(s.councils))
@@ -294,6 +295,10 @@ func (s *server) sessionAllowed(session model.AdminSession) bool {
 type adminHandler func(http.ResponseWriter, *http.Request, model.AdminSession)
 
 func (s *server) protected(next adminHandler) http.HandlerFunc {
+	return s.protectedWithLimit(next, 64<<10)
+}
+
+func (s *server) protectedWithLimit(next adminHandler, limit int64) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie(sessionCookie)
 		if err != nil || len(cookie.Value) != 64 {
@@ -320,7 +325,7 @@ func (s *server) protected(next adminHandler) http.HandlerFunc {
 			return
 		}
 		if r.Method == http.MethodPost {
-			r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			if err := r.ParseForm(); err != nil {
 				http.Error(w, "Invalid or oversized form.", http.StatusBadRequest)
 				return

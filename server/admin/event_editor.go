@@ -109,40 +109,70 @@ func (s *server) editEvent(w http.ResponseWriter, r *http.Request, session model
 	s.renderStatus(w, status, "event-editor", data)
 }
 
+type eventTextFields struct {
+	Label, Lang, Suffix string
+	model.EventText
+}
+
+func (input eventInput) Languages() []eventTextFields {
+	return []eventTextFields{
+		{"German", "de", "", input.EventText},
+		{"English", "en", "_en", input.English},
+	}
+}
+
 func (input *eventInput) readForm(form url.Values) {
-	input.Title = strings.TrimSpace(form.Get("title"))
-	input.Description = strings.TrimSpace(strings.ReplaceAll(form.Get("description"), "\r\n", "\n"))
-	input.Organizer = strings.TrimSpace(form.Get("organizer"))
-	input.Location = strings.TrimSpace(form.Get("location"))
-	input.Link = strings.TrimSpace(form.Get("link"))
+	read := func(suffix string) model.EventText {
+		return model.EventText{
+			Title:       strings.TrimSpace(form.Get("title" + suffix)),
+			Description: strings.TrimSpace(strings.ReplaceAll(form.Get("description"+suffix), "\r\n", "\n")),
+			Organizer:   strings.TrimSpace(form.Get("organizer" + suffix)),
+			Location:    strings.TrimSpace(form.Get("location" + suffix)),
+			Link:        strings.TrimSpace(form.Get("link" + suffix)),
+		}
+	}
+	input.EventText, input.English = read(""), read("_en")
 	input.StartDate, input.StartTime = form.Get("start_date"), form.Get("start_time")
 	input.EndDate, input.EndTime = form.Get("end_date"), form.Get("end_time")
 }
 
 func (input eventInput) event(zone *time.Location) (model.Event, error) {
 	var event model.Event
-	if input.Title == "" || utf8.RuneCountInString(input.Title) > 255 {
-		return event, errors.New("enter a title of up to 255 characters")
+	if input.Title == "" && input.English.Title == "" {
+		return event, errors.New("enter an event title in German or English")
 	}
-	if utf8.RuneCountInString(input.Organizer) > 255 || utf8.RuneCountInString(input.Location) > 512 || utf8.RuneCountInString(input.Description) > 10000 {
-		return event, errors.New("use up to 255 characters for the organizer, 512 for the location and 10,000 for the description")
-	}
-	if input.Link != "" {
-		u, err := url.Parse(input.Link)
-		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || utf8.RuneCountInString(input.Link) > 512 {
-			return event, errors.New("enter an HTTPS link of up to 512 characters without credentials")
+	for _, text := range input.Languages() {
+		for _, field := range []struct {
+			name, value string
+			limit       int
+		}{
+			{"title", text.Title, 255},
+			{"organizer", text.Organizer, 255},
+			{"location", text.Location, 512},
+			{"description", text.Description, 10000},
+		} {
+			if utf8.RuneCountInString(field.value) > field.limit {
+				return event, fmt.Errorf("shorten the %s %s to %d characters or fewer", text.Label, field.name, field.limit)
+			}
+		}
+		if text.Link != "" {
+			u, err := url.Parse(text.Link)
+			if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || utf8.RuneCountInString(text.Link) > 512 {
+				return event, fmt.Errorf("enter an HTTPS link of up to 512 characters without credentials for the %s version", text.Label)
+			}
 		}
 	}
 	start, err := eventTime(input.StartDate, input.StartTime, zone)
 	if err != nil {
 		return event, err
 	}
+	optional := func(value string) null.String { return null.NewString(value, value != "") }
 	event = model.Event{
 		ID: input.ID, Title: input.Title, Description: input.Description,
-		Organizer: null.NewString(input.Organizer, input.Organizer != ""),
-		Location:  null.NewString(input.Location, input.Location != ""),
-		Link:      null.NewString(input.Link, input.Link != ""),
-		StartsAt:  start, DateOnly: input.StartTime == "",
+		Organizer: optional(input.Organizer), Location: optional(input.Location), Link: optional(input.Link),
+		TitleEN: optional(input.English.Title), DescriptionEN: optional(input.English.Description),
+		OrganizerEN: optional(input.English.Organizer), LocationEN: optional(input.English.Location), LinkEN: optional(input.English.Link),
+		StartsAt: start, DateOnly: input.StartTime == "",
 	}
 	if input.EndTime != "" || input.EndDate != "" {
 		if event.DateOnly || input.EndTime == "" {
@@ -195,7 +225,11 @@ func (s *server) saveEvent(tx *gorm.DB, subject, revision string, event *model.E
 		return errStaleEvent
 	}
 	// Include zero values so unpublishing and clearing optional fields work.
-	if err := tx.Model(&current).Select("title", "description", "organizer", "location", "link", "starts_at", "ends_at", "date_only", "published").Updates(event).Error; err != nil {
+	if err := tx.Model(&current).Select(
+		"title", "description", "organizer", "location", "link",
+		"title_en", "description_en", "organizer_en", "location_en", "link_en",
+		"starts_at", "ends_at", "date_only", "published",
+	).Updates(event).Error; err != nil {
 		return err
 	}
 	return recordEventChange(tx, subject, "event.update", before, s.eventInput(*event))

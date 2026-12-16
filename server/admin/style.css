@@ -208,11 +208,15 @@ dd { margin: 0; overflow-wrap: anywhere; }
 }
 .event-editor .source-form { margin-top: 0; }
 .event-editor textarea { width: 100%; padding: .5rem .7rem; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--field-border); resize: vertical; outline-offset: 4px; }
-.event-dates { border: 0; border-top: 1px solid var(--border); min-width: 0; margin: .25rem 0 0; padding: .75rem 0 0; }
-.event-dates legend { font-weight: 600; padding: 0 .75rem 0 0; }
+.event-language-help { margin: 0; }
+.event-language { display: grid; gap: .75rem; }
+.event-language, .event-dates { border: 0; border-top: 1px solid var(--border); min-width: 0; margin: .25rem 0 0; padding: .75rem 0 0; }
+.event-language legend, .event-dates legend { font-weight: 600; padding: 0 .75rem 0 0; }
 .event-dates small { display: block; margin-top: .5rem; }
 .event-message { margin: 0 0 1rem; border-left: 3px solid var(--primary); }
 .event-preview { max-height: calc(100vh - 2rem); overflow: auto; }
+.event-preview .event-info { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.event-language-label { display: block; margin-bottom: .35rem; color: var(--primary); font-size: .85rem; font-weight: 600; }
 .event-preview img { max-width: 100%; margin-top: 1rem; }
 .event-copy { white-space: pre-wrap; margin: 1rem 0; }
 @media (max-width: 900px) {
