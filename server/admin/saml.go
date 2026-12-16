@@ -279,7 +279,7 @@ func (s *server) samlACS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.allowedSubject(subject) {
-		log.Warn("admin SAML login denied by subject allowlist")
+		log.WithField("subject", subject).Warn("admin SAML login denied by subject allowlist")
 		http.Error(w, "This account does not have admin access.", http.StatusForbidden)
 		return
 	}

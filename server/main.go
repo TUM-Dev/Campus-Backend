@@ -14,6 +14,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/TUM-Dev/Campus-Backend/server/admin"
 	"github.com/TUM-Dev/Campus-Backend/server/utils"
