@@ -174,7 +174,8 @@ The desired schema is the models plus [`legacy.sql`](server/tools/atlasloader/le
 | `SENTRY_DSN` | | Error reporting via [Sentry](https://sentry.io) |
 | `OMDB_API_KEY` | | Movie metadata from [OMDb](https://omdbapi.com/apikey.aspx) |
 | `SMTP_URL`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | | Sending feedback emails |
-| `ADMIN_BASE_URL`, `ADMIN_PASSWORD_SHA256` | | Enable the `/admin/` dashboard; set both or neither. The HTTPS origin exactly as browsers send it (lowercase, no `:443`, no trailing slash), and the hex SHA-256 of a randomly generated password (`openssl rand -base64 32`). |
+| `ADMIN_BASE_URL`, `ADMIN_PASSWORD_SHA256` | | Enable the `/admin/` dashboard with a shared password. `ADMIN_BASE_URL` is the HTTPS origin exactly as browsers send it (lowercase, no `:443`, no trailing slash), and `ADMIN_PASSWORD_SHA256` is the hex SHA-256 of a randomly generated password (`openssl rand -base64 32`). Can be used alone or alongside SAML. |
+| `ADMIN_SAML_CERT_PEM` / `ADMIN_SAML_CERT_FILE`, `ADMIN_SAML_KEY_PEM` / `ADMIN_SAML_KEY_FILE`, `ADMIN_ALLOWED_SUBJECTS`, `ADMIN_SAML_ENTITY_ID`, `ADMIN_SAML_IDP_METADATA_URL`, `ADMIN_SAML_SUBJECT_ATTRIBUTE` | | Enable temporary SAML 2.0 SP login on `/admin/` (e.g. for TUM Shibboleth self-service provisioning). Requires `ADMIN_BASE_URL`, an RSA SP certificate/key pair, and a comma-separated `ADMIN_ALLOWED_SUBJECTS` allowlist. SP metadata is served at `/admin/saml/metadata`; `ADMIN_SAML_IDP_METADATA_URL` defaults to `https://tumidp.lrz.de/idp/shibboleth`. |
 
 The committed `.env` contains only local dev defaults. Put real secrets in `.env.local`, which is gitignored.
 

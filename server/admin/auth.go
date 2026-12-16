@@ -37,6 +37,7 @@ type server struct {
 	started        time.Time
 	templates      *template.Template
 	passwordDigest []byte
+	saml           *samlProvider
 }
 
 // New returns the admin handler, or 404s when all required settings are unset.
@@ -55,26 +56,67 @@ func newHandler(db *gorm.DB, jobs *cron.CronService, version string, cfg Config)
 	if err != nil {
 		return nil, fmt.Errorf("parse admin templates: %w", err)
 	}
-	passwordDigest, err := cfg.passwordDigest()
-	if err != nil {
-		return nil, err
+	var passwordDigest []byte
+	if cfg.passwordEnabled() {
+		passwordDigest, err = cfg.passwordDigest()
+		if err != nil {
+			return nil, err
+		}
 	}
-	// Sessions of an earlier password stay revoked even if that password is configured again.
-	revoke := db.Where("issuer <> ? OR expires_at <= ?", cfg.sessionIssuer(), time.Now().Unix()).Delete(&model.AdminSession{})
-	if revoke.Error != nil {
-		return nil, fmt.Errorf("revoke admin sessions of other passwords: %w", revoke.Error)
+	var samlAuth *samlProvider
+	if cfg.samlEnabled() {
+		client := cfg.httpClient
+		if client == nil {
+			client = &http.Client{Timeout: 10 * time.Second}
+		}
+		samlAuth, err = newSAMLProvider(cfg, client)
+		if err != nil {
+			return nil, err
+		}
 	}
 	s := &server{
 		db: db, cfg: cfg, cron: jobs, version: version, started: time.Now(),
-		templates: templates, passwordDigest: passwordDigest,
+		templates: templates, passwordDigest: passwordDigest, saml: samlAuth,
+	}
+	// Sessions of an earlier password, disabled method, or removed subject stay revoked even if restored later.
+	if err := s.revokeDisallowedSessions(); err != nil {
+		return nil, fmt.Errorf("revoke disallowed admin sessions: %w", err)
 	}
 	return s.handler(), nil
+}
+
+func (s *server) revokeDisallowedSessions() error {
+	now := time.Now().Unix()
+	switch {
+	case s.cfg.passwordEnabled() && s.saml != nil:
+		return s.db.Where(
+			"expires_at <= ? OR NOT ((issuer = ? AND subject = ?) OR (issuer = ? AND subject IN ?))",
+			now, s.cfg.sessionIssuer(), passwordSubject, s.saml.idpEntityID, s.cfg.AllowedSubjects,
+		).Delete(&model.AdminSession{}).Error
+	case s.cfg.passwordEnabled():
+		return s.db.Where(
+			"expires_at <= ? OR issuer <> ? OR subject <> ?",
+			now, s.cfg.sessionIssuer(), passwordSubject,
+		).Delete(&model.AdminSession{}).Error
+	default:
+		return s.db.Where(
+			"expires_at <= ? OR issuer <> ? OR subject NOT IN ?",
+			now, s.saml.idpEntityID, s.cfg.AllowedSubjects,
+		).Delete(&model.AdminSession{}).Error
+	}
 }
 
 func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /admin/login", s.loginPage)
-	mux.HandleFunc("POST /admin/login", s.passwordLogin)
+	if s.cfg.passwordEnabled() {
+		mux.HandleFunc("POST /admin/login", s.passwordLogin)
+	}
+	if s.saml != nil {
+		mux.HandleFunc("GET /admin/saml/metadata", s.samlMetadata)
+		mux.HandleFunc("GET /admin/saml/login", s.samlLogin)
+		mux.HandleFunc("POST /admin/saml/acs", s.samlACS)
+	}
 	mux.HandleFunc("GET /admin/signed-out", func(w http.ResponseWriter, r *http.Request) {
 		s.render(w, "signed-out", nil)
 	})
@@ -134,11 +176,16 @@ func clearCookie(w http.ResponseWriter, name string) {
 }
 
 type loginView struct {
-	Failed bool
+	Failed          bool
+	PasswordEnabled bool
+	SAMLEnabled     bool
 }
 
-func (s *server) loginPage(w http.ResponseWriter, r *http.Request) {
-	s.render(w, "login", loginView{})
+func (s *server) loginPage(w http.ResponseWriter, _ *http.Request) {
+	s.render(w, "login", loginView{
+		PasswordEnabled: s.cfg.passwordEnabled(),
+		SAMLEnabled:     s.saml != nil,
+	})
 }
 
 func (s *server) passwordLogin(w http.ResponseWriter, r *http.Request) {
@@ -155,7 +202,11 @@ func (s *server) passwordLogin(w http.ResponseWriter, r *http.Request) {
 	submitted := sha256.Sum256([]byte(r.PostForm.Get("password")))
 	if subtle.ConstantTimeCompare(submitted[:], s.passwordDigest) != 1 {
 		log.Warn("admin password login failed")
-		s.renderStatus(w, http.StatusUnauthorized, "login", loginView{Failed: true})
+		s.renderStatus(w, http.StatusUnauthorized, "login", loginView{
+			Failed:          true,
+			PasswordEnabled: s.cfg.passwordEnabled(),
+			SAMLEnabled:     s.saml != nil,
+		})
 		return
 	}
 	if err := s.startSession(w, r, s.cfg.sessionIssuer(), passwordSubject, time.Now().Add(sessionLifetime)); err != nil {
@@ -195,9 +246,24 @@ func (s *server) sameOrigin(r *http.Request) bool {
 	return origin == "" || origin == s.cfg.BaseURL
 }
 
+func (s *server) allowedSubject(subject string) bool {
+	for _, allowed := range s.cfg.AllowedSubjects {
+		if subtle.ConstantTimeCompare([]byte(subject), []byte(allowed)) == 1 {
+			return true
+		}
+	}
+	return false
+}
+
 // sessionAllowed reports whether the current configuration still accepts the session.
 func (s *server) sessionAllowed(session model.AdminSession) bool {
-	return session.Issuer == s.cfg.sessionIssuer() && session.Subject == passwordSubject
+	if s.cfg.passwordEnabled() && session.Issuer == s.cfg.sessionIssuer() && session.Subject == passwordSubject {
+		return true
+	}
+	if s.saml != nil && session.Issuer == s.saml.idpEntityID && s.allowedSubject(session.Subject) {
+		return true
+	}
+	return false
 }
 
 type adminHandler func(http.ResponseWriter, *http.Request, model.AdminSession)
