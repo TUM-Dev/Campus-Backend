@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/TUM-Dev/Campus-Backend/server/admin"
 	"github.com/TUM-Dev/Campus-Backend/server/utils"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
@@ -97,6 +98,17 @@ func main() {
 	httpMux.Handle("/files/", http.StripPrefix("/files/", utils.PublicFileServer("/Storage")))
 	httpMux.Handle("/rating-images/", http.StripPrefix("/rating-images/", campusService.RatingImageHandler()))
 	httpMux.Handle("/swagger/", http.FileServer(http.FS(swagfs)))
+
+	adminConfig, err := admin.ConfigFromEnv()
+	if err != nil {
+		log.WithError(err).Fatal("invalid admin configuration")
+	}
+	adminHandler, err := admin.New(db, cronService, Version, adminConfig)
+	if err != nil {
+		log.WithError(err).Fatal("could not initialize admin")
+	}
+	httpMux.Handle("/admin", adminHandler)
+	httpMux.Handle("/admin/", adminHandler)
 
 	// Main GRPC Server
 	grpcServer := grpc.NewServer(

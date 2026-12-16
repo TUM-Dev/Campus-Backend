@@ -1,0 +1,34 @@
+{{define "header"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} | Campus admin</title>
+<link rel="stylesheet" href="/admin/style.css">
+</head>
+<body>
+<header class="app-header"><div class="app-header-inner">
+<a class="brand" href="/admin/"><span class="brand-mark">C</span><span>Campus Backend<small>Admin workspace</small></span></a>
+<div class="account"><div class="account-identity"><small>Signed in</small><span title="{{.Subject}}">{{.Subject}}</span></div>
+<form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="button button-quiet">Sign out</button></form></div>
+</div>
+</header>
+<div class="app-nav"><nav aria-label="Admin navigation">
+<a href="/admin/" {{if eq .Nav "status"}}aria-current="page"{{end}}>{{template "icon-status"}}System status</a>
+</nav></div>
+<main aria-label="{{.Title}}"><h1 class="sr-only">{{.Title}}</h1>{{end}}
+{{define "footer"}}</main></body></html>{{end}}
+{{define "icon-status"}}<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>{{end}}
+{{define "standalone-header"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.}} | Campus admin</title>
+<link rel="stylesheet" href="/admin/style.css">
+</head>
+<body>
+<header class="app-header"><div class="app-header-inner">
+<a class="brand" href="/admin/"><span class="brand-mark">C</span><span>Campus Backend<small>Admin workspace</small></span></a>
+</div></header>
+<main>{{end}}
