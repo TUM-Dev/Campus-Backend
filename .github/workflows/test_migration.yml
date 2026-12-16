@@ -2,6 +2,14 @@ name: Migration Test
 on:
   pull_request:
     branches: [ main ]
+    paths:
+      - 'server/model/**'
+      - 'server/backend/migration/**'
+      - 'server/tools/atlasloader/**'
+      - 'server/atlas.hcl'
+      - 'server/go.mod'
+      - 'server/go.sum'
+      - '.github/workflows/test_migration.yml'
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref }}
   cancel-in-progress: true
