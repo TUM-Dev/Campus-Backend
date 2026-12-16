@@ -8,7 +8,8 @@ It runs in production at `api.tum.app`.
 | Path | What |
 |---|---|
 | `server/` | The Go module `github.com/TUM-Dev/Campus-Backend/server`. Run all `go` commands from here. |
-| `server/main.go` | Entry point. Uses `cmux` to split port `:50051` into gRPC (HTTP/2, `content-type: application/grpc`) and HTTP/1, and runs the grpc-gateway under `/v1/`. Also serves `/health`, `/metrics` (Prometheus), `/swagger/` and `/files/` (from `/Storage`). |
+| `server/main.go` | Entry point. Uses `cmux` to split port `:50051` into gRPC (HTTP/2, `content-type: application/grpc`) and HTTP/1, and runs the grpc-gateway under `/v1/`. Also serves `/admin/` (when configured), `/health`, `/metrics` (Prometheus), `/swagger/` and `/files/` (from `/Storage`). |
+| `server/admin/` | Server-rendered HTML admin dashboard (`/admin/`) for system status, news/event feeds, manual/imported events, student directory, cafeteria ratings, and audit history. Supports shared-password, SAML 2.0 SP, and optional OIDC authentication. |
 | `server/api/tumdev/campus_backend.proto` | **The single API definition.** The `*.pb.go`, `*.pb.gw.go`, `*_grpc.pb.go` and `*.swagger.json` files next to it are generated. Don't edit them by hand. |
 | `server/backend/` | `CampusServer` (see `rpcserver.go`) implements `pb.CampusServer`, with one file per domain (`news.go`, `cafeteria.go`, `movie.go`, …). |
 | `server/backend/cron/` | `CronService`. Every 30 s it polls the `crontab` table and runs due jobs in goroutines. |
@@ -87,6 +88,7 @@ Notes:
   - `SENTRY_DSN`
   - `OMDB_API_KEY` (movie metadata)
   - `SMTP_URL`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` (feedback emails)
+  - `ADMIN_BASE_URL`, `ADMIN_PASSWORD_SHA256`, `ADMIN_ALLOWED_SUBJECTS`, `ADMIN_SAML_*`, `ADMIN_OIDC_*` (enable `/admin/` dashboard; returns 404 when unset; password, SAML, and OIDC can be enabled independently or together)
   - `CI_EXIT_AFTER_MIGRATION=true` (exit after migrating, used by CI)
 - The root `.env` is committed and holds only local dev defaults. Never put real secrets in it. Use `.env.local`, which is gitignored.
 
