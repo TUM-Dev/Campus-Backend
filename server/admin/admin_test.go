@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -159,6 +160,7 @@ func TestAdminSessionsAndReadOnlyPages(t *testing.T) {
 			response := adminRequest(handler, http.MethodGet, path, nil, cookie)
 			require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 		}
+		require.Contains(t, adminRequest(handler, http.MethodGet, "/admin/", nil, cookie).Body.String(), "test-build")
 	})
 	t.Run("expired sessions cannot view admin data", func(t *testing.T) {
 		require.NoError(t, db.Model(&session).UpdateColumn("expires_at", time.Now().Add(-time.Minute).Unix()).Error)
@@ -291,4 +293,26 @@ func TestAdminPasswordRotationRevokesSessions(t *testing.T) {
 		require.Equal(t, http.StatusSeeOther, response.Code)
 		require.Equal(t, "/admin/login", response.Header().Get("Location"))
 	})
+}
+
+func TestAdminStatusPageSurvivesDatabaseErrors(t *testing.T) {
+	db := utils.SetupTestContainer(context.Background(), t)
+	cfg := testConfig(t)
+	handler, err := newHandler(db, cron.New(db), "test-build", cfg)
+	require.NoError(t, err)
+	cookie, _ := signIn(t, db, handler, cfg)
+	require.NoError(t, db.Callback().Query().Before("gorm:query").Register("fail_crontab", func(tx *gorm.DB) {
+		if tx.Statement.Table == "crontab" {
+			_ = tx.AddError(errors.New("database unavailable"))
+		}
+	}))
+
+	response := adminRequest(handler, http.MethodGet, "/admin/", nil, cookie)
+	require.Equal(t, http.StatusServiceUnavailable, response.Code)
+	body := response.Body.String()
+	require.Contains(t, body, "test-build")
+	require.Contains(t, body, "Unavailable")
+	require.Contains(t, body, "Cron jobs unavailable")
+	require.NotContains(t, body, "News sources", "counts read before the failure must not be shown")
+	require.NotContains(t, body, "database unavailable")
 }
