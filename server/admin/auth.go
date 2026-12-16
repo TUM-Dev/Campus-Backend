@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/TUM-Dev/Campus-Backend/server/backend/cron"
@@ -38,6 +39,7 @@ type server struct {
 	templates      *template.Template
 	passwordDigest []byte
 	saml           *samlProvider
+	oidc           *oidcProvider
 }
 
 // New returns the admin handler, or 404s when all required settings are unset.
@@ -63,20 +65,27 @@ func newHandler(db *gorm.DB, jobs *cron.CronService, version string, cfg Config)
 			return nil, err
 		}
 	}
+	client := cfg.httpClient
+	if client == nil {
+		client = &http.Client{Timeout: 10 * time.Second}
+	}
 	var samlAuth *samlProvider
 	if cfg.samlEnabled() {
-		client := cfg.httpClient
-		if client == nil {
-			client = &http.Client{Timeout: 10 * time.Second}
-		}
 		samlAuth, err = newSAMLProvider(cfg, client)
+		if err != nil {
+			return nil, err
+		}
+	}
+	var oidcAuth *oidcProvider
+	if cfg.oidcEnabled() {
+		oidcAuth, err = newOIDCProvider(cfg, client)
 		if err != nil {
 			return nil, err
 		}
 	}
 	s := &server{
 		db: db, cfg: cfg, cron: jobs, version: version, started: time.Now(),
-		templates: templates, passwordDigest: passwordDigest, saml: samlAuth,
+		templates: templates, passwordDigest: passwordDigest, saml: samlAuth, oidc: oidcAuth,
 	}
 	// Sessions of an earlier password, disabled method, or removed subject stay revoked even if restored later.
 	if err := s.revokeDisallowedSessions(); err != nil {
@@ -86,24 +95,21 @@ func newHandler(db *gorm.DB, jobs *cron.CronService, version string, cfg Config)
 }
 
 func (s *server) revokeDisallowedSessions() error {
-	now := time.Now().Unix()
-	switch {
-	case s.cfg.passwordEnabled() && s.saml != nil:
-		return s.db.Where(
-			"expires_at <= ? OR NOT ((issuer = ? AND subject = ?) OR (issuer = ? AND subject IN ?))",
-			now, s.cfg.sessionIssuer(), passwordSubject, s.saml.idpEntityID, s.cfg.AllowedSubjects,
-		).Delete(&model.AdminSession{}).Error
-	case s.cfg.passwordEnabled():
-		return s.db.Where(
-			"expires_at <= ? OR issuer <> ? OR subject <> ?",
-			now, s.cfg.sessionIssuer(), passwordSubject,
-		).Delete(&model.AdminSession{}).Error
-	default:
-		return s.db.Where(
-			"expires_at <= ? OR issuer <> ? OR subject NOT IN ?",
-			now, s.saml.idpEntityID, s.cfg.AllowedSubjects,
-		).Delete(&model.AdminSession{}).Error
+	var clauses []string
+	args := []any{time.Now().Unix()}
+	if s.cfg.passwordEnabled() {
+		clauses = append(clauses, "(issuer = ? AND subject = ?)")
+		args = append(args, s.cfg.sessionIssuer(), passwordSubject)
 	}
+	if s.saml != nil {
+		clauses = append(clauses, "(issuer = ? AND subject IN ?)")
+		args = append(args, s.saml.idpEntityID, s.cfg.AllowedSubjects)
+	}
+	if s.oidc != nil {
+		clauses = append(clauses, "(issuer = ? AND subject IN ?)")
+		args = append(args, s.oidc.issuer, s.cfg.AllowedSubjects)
+	}
+	return s.db.Where("expires_at <= ? OR NOT ("+strings.Join(clauses, " OR ")+")", args...).Delete(&model.AdminSession{}).Error
 }
 
 func (s *server) handler() http.Handler {
@@ -116,6 +122,10 @@ func (s *server) handler() http.Handler {
 		mux.HandleFunc("GET /admin/saml/metadata", s.samlMetadata)
 		mux.HandleFunc("GET /admin/saml/login", s.samlLogin)
 		mux.HandleFunc("POST /admin/saml/acs", s.samlACS)
+	}
+	if s.oidc != nil {
+		mux.HandleFunc("GET /admin/oidc/login", s.oidcLogin)
+		mux.HandleFunc("GET /admin/callback", s.oidcCallback)
 	}
 	mux.HandleFunc("GET /admin/signed-out", func(w http.ResponseWriter, r *http.Request) {
 		s.render(w, "signed-out", nil)
@@ -179,12 +189,14 @@ type loginView struct {
 	Failed          bool
 	PasswordEnabled bool
 	SAMLEnabled     bool
+	OIDCEnabled     bool
 }
 
 func (s *server) loginPage(w http.ResponseWriter, _ *http.Request) {
 	s.render(w, "login", loginView{
 		PasswordEnabled: s.cfg.passwordEnabled(),
 		SAMLEnabled:     s.saml != nil,
+		OIDCEnabled:     s.oidc != nil,
 	})
 }
 
@@ -206,6 +218,7 @@ func (s *server) passwordLogin(w http.ResponseWriter, r *http.Request) {
 			Failed:          true,
 			PasswordEnabled: s.cfg.passwordEnabled(),
 			SAMLEnabled:     s.saml != nil,
+			OIDCEnabled:     s.oidc != nil,
 		})
 		return
 	}
@@ -261,6 +274,9 @@ func (s *server) sessionAllowed(session model.AdminSession) bool {
 		return true
 	}
 	if s.saml != nil && session.Issuer == s.saml.idpEntityID && s.allowedSubject(session.Subject) {
+		return true
+	}
+	if s.oidc != nil && session.Issuer == s.oidc.issuer && s.allowedSubject(session.Subject) {
 		return true
 	}
 	return false
