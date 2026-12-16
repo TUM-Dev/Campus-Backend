@@ -185,10 +185,10 @@ read-only at `/run/secrets/firebase-remote-config.json`. Compose sets
 (`1000:3000`) needs read access to the file.
 
 If the file is absent, Compose creates an empty **directory** at the host path
-ending in `.json`. The backend still starts. Keep `FCM_ENABLED` and
-`TUMONLINE_STATUS_SYNC_ENABLED` off until the key is available. If enabled
-without usable credentials, the jobs log errors or warnings, skip delivery
-and leave the published Remote Config unchanged.
+ending in `.json`. The backend still starts. Until the key is available, leave
+`FIREBASE_PROJECT_ID` unset or explicitly set `FCM_ENABLED=false` and
+`TUMONLINE_STATUS_SYNC_ENABLED=false`. Without usable credentials, enabled jobs
+log errors or warnings, skip delivery and leave the published Remote Config unchanged.
 
 To install the key later, use `rmdir /root/credentials/firebase-remote-config.json`
 only if that path is an empty directory. Put the key at that exact path, set
@@ -225,9 +225,14 @@ a positive `max_price_student_cents` filter is applied.
 
 ### Scheduled push notifications
 
-Keep `FCM_ENABLED=false` (the Compose default) until the backend has Firebase credentials
-and the service account can read Remote Config and send FCM messages. Set
-`FIREBASE_PROJECT_ID` and `FCM_ENABLED=true` in the deployment to allow the switches below.
+Production Compose defaults `FCM_ENABLED` to `true` when unset. Local Compose defaults
+to `false`. Scheduled pushes require `FIREBASE_PROJECT_ID`, a service account that can
+read Remote Config and send FCM messages, and the server switches below. Check the
+published switches before deploying, since enabled categories can send on the next run.
+
+To disable scheduled pushes for a deployment, set `FCM_ENABLED=false` and recreate
+the backend container with `docker compose up -d --no-deps backend`. An explicitly
+empty value also disables delivery in production.
 
 In **Firebase Console → Remote Config → Server**, publish four Boolean parameters.
 Start with all four set to `false`. Use unconditional defaults, optionally in a parameter group.

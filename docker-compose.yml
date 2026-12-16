@@ -49,7 +49,7 @@ services:
       - OMDB_API_KEY=${OMDB_API_KEY}
       - GOOGLE_APPLICATION_CREDENTIALS=/run/secrets/firebase-remote-config.json
       - FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID:-}
-      - FCM_ENABLED=${FCM_ENABLED:-false}
+      - FCM_ENABLED=${FCM_ENABLED-true}
       - TUMONLINE_STATUS_SYNC_ENABLED=${TUMONLINE_STATUS_SYNC_ENABLED:-false}
       - SMTP_PASSWORD=${SMTP_PASSWORD}
       - SMTP_URL=${SMTP_URL:-postout.lrz.de}
