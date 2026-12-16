@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       mysql:
-        image: mysql:26
+        image: mirror.gcr.io/library/mysql:26
         ports:
           - 3306:3306
         env:
