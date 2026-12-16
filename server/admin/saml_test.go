@@ -67,7 +67,7 @@ func newFakeSAMLIdP(t *testing.T) *fakeSAMLIdP {
 	return &fakeSAMLIdP{idp: idp, metadata: idp.Metadata()}
 }
 
-func (f *fakeSAMLIdP) signResponse(t *testing.T, spMetadata *saml.EntityDescriptor, authnReq *saml.AuthnRequest, subject string, sessionExpiry *time.Time) string {
+func (f *fakeSAMLIdP) signResponse(t *testing.T, spMetadata *saml.EntityDescriptor, authnReq *saml.AuthnRequest, subject string, sessionExpiry *time.Time, extraAttrs ...saml.Attribute) string {
 	t.Helper()
 	now := time.Now().UTC()
 	req := &saml.IdpAuthnRequest{
@@ -78,6 +78,14 @@ func (f *fakeSAMLIdP) signResponse(t *testing.T, spMetadata *saml.EntityDescript
 		SPSSODescriptor:         &spMetadata.SPSSODescriptors[0],
 		ACSEndpoint:             &spMetadata.SPSSODescriptors[0].AssertionConsumerServices[0],
 	}
+	attrs := append([]saml.Attribute{
+		{
+			FriendlyName: "eduPersonPrincipalName",
+			Name:         oidEduPersonPN,
+			NameFormat:   samlAttrNameFormat,
+			Values:       []saml.AttributeValue{{Type: "xs:string", Value: subject}},
+		},
+	}, extraAttrs...)
 	assertion := &saml.Assertion{
 		ID:           "id-" + secret(),
 		IssueInstant: now,
@@ -125,14 +133,7 @@ func (f *fakeSAMLIdP) signResponse(t *testing.T, spMetadata *saml.EntityDescript
 		},
 		AttributeStatements: []saml.AttributeStatement{
 			{
-				Attributes: []saml.Attribute{
-					{
-						FriendlyName: "eduPersonPrincipalName",
-						Name:         "urn:oid:1.3.6.1.4.1.5923.1.1.1.6",
-						NameFormat:   "urn:oasis:names:tc:SAML:2.0:attrname-format:uri",
-						Values:       []saml.AttributeValue{{Type: "xs:string", Value: subject}},
-					},
-				},
+				Attributes: attrs,
 			},
 		},
 	}
@@ -177,7 +178,7 @@ func TestSAMLConfigValidation(t *testing.T) {
 		require.Equal(t, defaultSAMLIDPMetadataURL, cfg.samlIDPMetadataURL())
 	})
 
-	t.Run("missing allowlist rejected", func(t *testing.T) {
+	t.Run("SAML without env allowlist is valid", func(t *testing.T) {
 		cfg := Config{
 			BaseURL: "https://admin.example",
 			SAML: SAMLConfig{
@@ -185,7 +186,7 @@ func TestSAMLConfigValidation(t *testing.T) {
 				KeyPEM:  keyPEM,
 			},
 		}
-		require.ErrorContains(t, cfg.validate(), "ADMIN_ALLOWED_SUBJECTS")
+		require.NoError(t, cfg.validate())
 	})
 
 	t.Run("mismatched cert and key rejected", func(t *testing.T) {
@@ -239,6 +240,55 @@ func TestExtractSAMLSubject(t *testing.T) {
 	}, ""))
 }
 
+func TestExtractSAMLName(t *testing.T) {
+	t.Run("prefers displayName", func(t *testing.T) {
+		assertion := &saml.Assertion{
+			AttributeStatements: []saml.AttributeStatement{
+				{
+					Attributes: []saml.Attribute{
+						{Name: oidDisplayName, Values: []saml.AttributeValue{{Value: "Ada Lovelace"}}},
+						{Name: oidGivenName, Values: []saml.AttributeValue{{Value: "Augusta"}}},
+						{Name: oidSurname, Values: []saml.AttributeValue{{Value: "King"}}},
+					},
+				},
+			},
+		}
+		require.Equal(t, "Ada Lovelace", extractSAMLName(assertion))
+	})
+
+	t.Run("falls back to givenName and sn", func(t *testing.T) {
+		assertion := &saml.Assertion{
+			AttributeStatements: []saml.AttributeStatement{
+				{
+					Attributes: []saml.Attribute{
+						{Name: oidGivenName, Values: []saml.AttributeValue{{Value: "Max"}}},
+						{Name: oidSurname, Values: []saml.AttributeValue{{Value: "Mustermann"}}},
+					},
+				},
+			},
+		}
+		require.Equal(t, "Max Mustermann", extractSAMLName(assertion))
+	})
+
+	t.Run("falls back to cn", func(t *testing.T) {
+		assertion := &saml.Assertion{
+			AttributeStatements: []saml.AttributeStatement{
+				{
+					Attributes: []saml.Attribute{
+						{FriendlyName: "cn", Values: []saml.AttributeValue{{Value: "Erika Musterfrau"}}},
+					},
+				},
+			},
+		}
+		require.Equal(t, "Erika Musterfrau", extractSAMLName(assertion))
+	})
+
+	t.Run("returns empty when absent", func(t *testing.T) {
+		require.Equal(t, "", extractSAMLName(&saml.Assertion{}))
+		require.Equal(t, "", extractSAMLName(nil))
+	})
+}
+
 func TestAdminSAMLLoginAndCoexistence(t *testing.T) {
 	db := utils.SetupTestContainer(context.Background(), t)
 	_, _, spCertPEM, spKeyPEM := generateTestCertAndKey(t, "admin.example")
@@ -266,6 +316,12 @@ func TestAdminSAMLLoginAndCoexistence(t *testing.T) {
 	require.Equal(t, "https://admin.example/admin/saml/metadata", spMeta.EntityID)
 	require.Len(t, spMeta.SPSSODescriptors, 1)
 	require.Equal(t, "https://admin.example/admin/saml/acs", spMeta.SPSSODescriptors[0].AssertionConsumerServices[0].Location)
+	require.Len(t, spMeta.SPSSODescriptors[0].AttributeConsumingServices, 1)
+	requested := make([]string, 0, len(spMeta.SPSSODescriptors[0].AttributeConsumingServices[0].RequestedAttributes))
+	for _, attr := range spMeta.SPSSODescriptors[0].AttributeConsumingServices[0].RequestedAttributes {
+		requested = append(requested, attr.Name)
+	}
+	require.Equal(t, []string{oidEduPersonPN, oidDisplayName, oidGivenName, oidSurname}, requested)
 
 	// 2. Login page offers both SAML and password login.
 	loginPageResp := adminRequest(handler, http.MethodGet, "/admin/login", nil, nil)
@@ -302,11 +358,16 @@ func TestAdminSAMLLoginAndCoexistence(t *testing.T) {
 	require.Equal(t, http.StatusForbidden, deniedResp.Code)
 	requireNoSession(t, deniedResp)
 
-	// 6. Accepts allowlisted subject and starts an authenticated admin session.
+	// 6. Accepts allowlisted subject, saves SAML display name, and starts an authenticated admin session.
 	startResp2 := adminRequest(handler, http.MethodGet, "/admin/saml/login", nil, nil)
 	samlCookie2 := findCookie(t, startResp2, samlLoginCookie)
 	authnReq2, relayState2 := decodeRedirectAuthnRequest(t, startResp2.Header().Get("Location"))
-	validSAML := fakeIdP.signResponse(t, &spMeta, authnReq2, "ab12cde@tum.de", nil)
+	validSAML := fakeIdP.signResponse(t, &spMeta, authnReq2, "ab12cde@tum.de", nil, saml.Attribute{
+		FriendlyName: "displayName",
+		Name:         oidDisplayName,
+		NameFormat:   samlAttrNameFormat,
+		Values:       []saml.AttributeValue{{Type: "xs:string", Value: "Max Mustermann"}},
+	})
 
 	acsResp := adminRequest(handler, http.MethodPost, "/admin/saml/acs", url.Values{
 		"SAMLResponse": {validSAML},
@@ -321,9 +382,15 @@ func TestAdminSAMLLoginAndCoexistence(t *testing.T) {
 	require.Equal(t, fakeIdP.metadata.EntityID, session.Issuer)
 	require.Equal(t, "ab12cde@tum.de", session.Subject)
 
+	var adminUser model.AdminUser
+	require.NoError(t, db.First(&adminUser, "subject = ?", "ab12cde@tum.de").Error)
+	require.Equal(t, "Max Mustermann", adminUser.DisplayName)
+	require.True(t, adminUser.LastLoginAt.Valid)
+
 	dashResp := adminRequest(handler, http.MethodGet, "/admin/", nil, sessionC)
 	require.Equal(t, http.StatusOK, dashResp.Code)
 	require.Contains(t, dashResp.Body.String(), "ab12cde@tum.de")
+	require.Contains(t, dashResp.Body.String(), "Max Mustermann")
 
 	// 7. Password login continues to work alongside SAML.
 	pwCookie, pwSession := signIn(t, db, handler, cfg)
@@ -331,10 +398,10 @@ func TestAdminSAMLLoginAndCoexistence(t *testing.T) {
 	pwDash := adminRequest(handler, http.MethodGet, "/admin/", nil, pwCookie)
 	require.Equal(t, http.StatusOK, pwDash.Code)
 
-	// 8. Removing the SAML subject revokes the SAML session on restart while keeping password session alive.
-	cfgRevoked := cfg
-	cfgRevoked.AllowedSubjects = []string{"other@tum.de"}
-	handlerAfterRevoke, err := New(db, cron.New(db), "test", cfgRevoked)
+	// 8. Removing the SAML subject from admin_users revokes the SAML session on restart while keeping password session alive.
+	require.NoError(t, db.Create(&model.AdminUser{Subject: "other@tum.de", AddedBy: "admin"}).Error)
+	require.NoError(t, db.Delete(&model.AdminUser{}, "subject = ?", "ab12cde@tum.de").Error)
+	handlerAfterRevoke, err := New(db, cron.New(db), "test", cfg)
 	require.NoError(t, err)
 
 	revokedDash := adminRequest(handlerAfterRevoke, http.MethodGet, "/admin/", nil, sessionC)

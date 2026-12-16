@@ -141,19 +141,18 @@ func TestOIDCConfigValidation(t *testing.T) {
 		require.False(t, cfg.oidcEnabled())
 	})
 
-	t.Run("OIDC requires client credentials and allowlist", func(t *testing.T) {
+	t.Run("OIDC requires client credentials", func(t *testing.T) {
 		cfg := Config{
 			BaseURL: "https://admin.example",
 			OIDC:    OIDCConfig{ClientID: "only-id"},
 		}
-		require.ErrorContains(t, cfg.validate(), "ADMIN_ALLOWED_SUBJECTS")
+		require.ErrorContains(t, cfg.validate(), "client ID and client secret")
 	})
 
 	t.Run("OIDC defaults TUM endpoints", func(t *testing.T) {
 		cfg := Config{
-			BaseURL:         "https://admin.example",
-			AllowedSubjects: []string{"approved-subject"},
-			OIDC:            OIDCConfig{ClientID: "client", ClientSecret: "secret"},
+			BaseURL: "https://admin.example",
+			OIDC:    OIDCConfig{ClientID: "client", ClientSecret: "secret"},
 		}
 		require.NoError(t, cfg.validate())
 		require.Equal(t, defaultOIDCIssuer, cfg.oidcIssuer())

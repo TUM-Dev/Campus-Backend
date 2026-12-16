@@ -24,11 +24,11 @@ import (
 const pageSize = 50
 
 type page struct {
-	Title, Nav, Subject, CSRF string
+	Title, Nav, Subject, DisplayName, CSRF string
 }
 
 func basePage(title, nav string, session model.AdminSession) page {
-	return page{Title: title, Nav: nav, Subject: session.Subject, CSRF: session.CSRFToken}
+	return page{Title: title, Nav: nav, Subject: session.Subject, DisplayName: session.DisplayName, CSRF: session.CSRFToken}
 }
 
 func (s *server) render(w http.ResponseWriter, name string, data any) {
@@ -568,12 +568,15 @@ type auditChange struct {
 
 type auditEntry struct {
 	model.AdminAudit
-	Title, ActionLabel, Target string
-	Created, InvalidDetails    bool
-	Changes                    []auditChange
+	Title, ActionLabel, Target, ActorName string
+	Created, InvalidDetails               bool
+	Changes                               []auditChange
 }
 
 func auditView(entry model.AdminAudit) auditEntry {
+	if entry.Action == "user.add" || entry.Action == "user.remove" {
+		return userAuditView(entry)
+	}
 	if entry.EventID.Valid {
 		return eventAuditView(entry)
 	}
@@ -643,8 +646,31 @@ func (s *server) audit(w http.ResponseWriter, r *http.Request, session model.Adm
 		entries = entries[:pageSize]
 	}
 	data := auditPage{page: basePage("Change history", "audit", session), pagination: paging}
+	subjects := make([]string, 0, len(entries))
+	seen := make(map[string]struct{}, len(entries))
 	for _, entry := range entries {
-		data.Entries = append(data.Entries, auditView(entry))
+		if _, ok := seen[entry.Subject]; !ok {
+			seen[entry.Subject] = struct{}{}
+			subjects = append(subjects, entry.Subject)
+		}
+	}
+	names := make(map[string]string, len(subjects))
+	if len(subjects) > 0 {
+		var users []model.AdminUser
+		if err := s.db.WithContext(r.Context()).Select("subject", "display_name").Where("subject IN ?", subjects).Find(&users).Error; err != nil {
+			s.internalError(w, err)
+			return
+		}
+		for _, user := range users {
+			if user.DisplayName != "" {
+				names[user.Subject] = user.DisplayName
+			}
+		}
+	}
+	for _, entry := range entries {
+		view := auditView(entry)
+		view.ActorName = names[entry.Subject]
+		data.Entries = append(data.Entries, view)
 	}
 	s.render(w, "audit", data)
 }

@@ -190,6 +190,11 @@ func (c Config) validate() error {
 	if canonical := canonicalOrigin(u); c.BaseURL != canonical {
 		return fmt.Errorf("ADMIN_BASE_URL must be written as browsers send it in the Origin header, e.g. %q", canonical)
 	}
+	for _, subject := range c.AllowedSubjects {
+		if subject == "" || len(subject) > 255 {
+			return fmt.Errorf("invalid admin allowlisted subject")
+		}
+	}
 	if c.samlEnabled() {
 		if err := c.validateSAML(); err != nil {
 			return err
@@ -204,13 +209,8 @@ func (c Config) validate() error {
 }
 
 func (c Config) validateOIDC() error {
-	if c.OIDC.ClientID == "" || c.OIDC.ClientSecret == "" || len(c.AllowedSubjects) == 0 {
-		return fmt.Errorf("admin OIDC requires a client ID, client secret and explicit ADMIN_ALLOWED_SUBJECTS allowlist")
-	}
-	for _, subject := range c.AllowedSubjects {
-		if subject == "" || len(subject) > 255 {
-			return fmt.Errorf("invalid admin allowlisted subject")
-		}
+	if c.OIDC.ClientID == "" || c.OIDC.ClientSecret == "" {
+		return fmt.Errorf("admin OIDC requires a client ID and client secret")
 	}
 	for name, value := range map[string]string{
 		"ADMIN_OIDC_ISSUER":    c.oidcIssuer(),
@@ -235,14 +235,6 @@ func (c Config) validateSAML() error {
 	}
 	if _, _, err := parseSAMLKeyPair(c.SAML.CertPEM, c.SAML.KeyPEM); err != nil {
 		return err
-	}
-	if len(c.AllowedSubjects) == 0 {
-		return fmt.Errorf("admin SAML requires an explicit ADMIN_ALLOWED_SUBJECTS allowlist")
-	}
-	for _, subject := range c.AllowedSubjects {
-		if subject == "" || len(subject) > 255 {
-			return fmt.Errorf("invalid admin allowlisted subject")
-		}
 	}
 	if len(c.samlEntityID()) > 255 {
 		return fmt.Errorf("ADMIN_SAML_ENTITY_ID is too long")

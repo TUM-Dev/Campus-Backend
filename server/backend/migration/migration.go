@@ -17,6 +17,7 @@ func Models() []any {
 	return []any{
 		&model.AdminSession{},
 		&model.AdminAudit{},
+		&model.AdminUser{},
 		&model.Canteen{},
 		&model.CanteenRating{},
 		&model.CanteenRatingTag{},

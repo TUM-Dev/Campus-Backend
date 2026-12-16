@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -165,6 +166,9 @@ func (s *server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	var claims struct {
 		AuthorizedParty string `json:"azp"`
+		Name            string `json:"name"`
+		GivenName       string `json:"given_name"`
+		FamilyName      string `json:"family_name"`
 	}
 	if err := idToken.Claims(&claims); err != nil || (len(idToken.Audience) > 1 && claims.AuthorizedParty != s.oidc.clientID) ||
 		(claims.AuthorizedParty != "" && claims.AuthorizedParty != s.oidc.clientID) {
@@ -172,9 +176,22 @@ func (s *server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "SSO login failed.", http.StatusUnauthorized)
 		return
 	}
-	if !s.allowedSubject(idToken.Subject) {
+	_, allowed, err := s.allowedSubject(r.Context(), idToken.Subject)
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	if !allowed {
 		log.Warn("admin login denied by subject allowlist")
 		http.Error(w, "This account does not have admin access.", http.StatusForbidden)
+		return
+	}
+	displayName := strings.TrimSpace(claims.Name)
+	if displayName == "" {
+		displayName = strings.TrimSpace(claims.GivenName + " " + claims.FamilyName)
+	}
+	if err := s.recordUserLogin(r.Context(), idToken.Subject, truncateUTF8(displayName, 255)); err != nil {
+		s.internalError(w, err)
 		return
 	}
 	expires := minTime(time.Now().Add(sessionLifetime), idToken.Expiry)

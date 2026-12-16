@@ -16,8 +16,10 @@ import (
 
 	"github.com/TUM-Dev/Campus-Backend/server/backend/cron"
 	"github.com/TUM-Dev/Campus-Backend/server/model"
+	"github.com/guregu/null"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 //go:embed templates/*.html style.css
@@ -92,11 +94,46 @@ func newHandler(db *gorm.DB, jobs *cron.CronService, version string, cfg Config)
 		db: db, cfg: cfg, cron: jobs, version: version, started: time.Now(), eventZone: eventZone,
 		templates: templates, passwordDigest: passwordDigest, saml: samlAuth, oidc: oidcAuth,
 	}
+	if err := s.seedAllowedSubjects(); err != nil {
+		return nil, fmt.Errorf("seed admin allowlist: %w", err)
+	}
 	// Sessions of an earlier password, disabled method, or removed subject stay revoked even if restored later.
 	if err := s.revokeDisallowedSessions(); err != nil {
 		return nil, fmt.Errorf("revoke disallowed admin sessions: %w", err)
 	}
 	return s.handler(), nil
+}
+
+// seedAllowedSubjects imports ADMIN_ALLOWED_SUBJECTS once when admin_users is empty.
+func (s *server) seedAllowedSubjects() error {
+	if len(s.cfg.AllowedSubjects) == 0 {
+		return nil
+	}
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		var count int64
+		if err := tx.Model(&model.AdminUser{}).Count(&count).Error; err != nil {
+			return err
+		}
+		if count > 0 {
+			return nil
+		}
+		seen := make(map[string]struct{}, len(s.cfg.AllowedSubjects))
+		users := make([]model.AdminUser, 0, len(s.cfg.AllowedSubjects))
+		for _, subject := range s.cfg.AllowedSubjects {
+			if _, ok := seen[subject]; ok {
+				continue
+			}
+			seen[subject] = struct{}{}
+			users = append(users, model.AdminUser{
+				Subject: subject,
+				AddedBy: "env",
+			})
+		}
+		if len(users) == 0 {
+			return nil
+		}
+		return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&users).Error
+	})
 }
 
 func (s *server) revokeDisallowedSessions() error {
@@ -107,12 +144,12 @@ func (s *server) revokeDisallowedSessions() error {
 		args = append(args, s.cfg.sessionIssuer(), passwordSubject)
 	}
 	if s.saml != nil {
-		clauses = append(clauses, "(issuer = ? AND subject IN ?)")
-		args = append(args, s.saml.idpEntityID, s.cfg.AllowedSubjects)
+		clauses = append(clauses, "(issuer = ? AND subject IN (SELECT subject FROM admin_users))")
+		args = append(args, s.saml.idpEntityID)
 	}
 	if s.oidc != nil {
-		clauses = append(clauses, "(issuer = ? AND subject IN ?)")
-		args = append(args, s.oidc.issuer, s.cfg.AllowedSubjects)
+		clauses = append(clauses, "(issuer = ? AND subject IN (SELECT subject FROM admin_users))")
+		args = append(args, s.oidc.issuer)
 	}
 	return s.db.Where("expires_at <= ? OR NOT ("+strings.Join(clauses, " OR ")+")", args...).Delete(&model.AdminSession{}).Error
 }
@@ -155,6 +192,9 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("GET /admin/groups", s.protected(s.groups))
 	mux.HandleFunc("GET /admin/councils", s.protected(s.councils))
 	mux.HandleFunc("GET /admin/ratings", s.protected(s.ratings))
+	mux.HandleFunc("GET /admin/users", s.protected(s.users))
+	mux.HandleFunc("POST /admin/users", s.protected(s.addUser))
+	mux.HandleFunc("POST /admin/users/{id}/delete", s.protected(s.deleteUser))
 	mux.HandleFunc("GET /admin/audit", s.protected(s.audit))
 	mux.HandleFunc("POST /admin/logout", s.protected(s.logout))
 	mux.Handle("GET /admin", http.RedirectHandler("/admin/", http.StatusSeeOther))
@@ -269,27 +309,49 @@ func (s *server) sameOrigin(r *http.Request) bool {
 	return origin == "" || origin == s.cfg.BaseURL
 }
 
-func (s *server) allowedSubject(subject string) bool {
-	for _, allowed := range s.cfg.AllowedSubjects {
-		if subtle.ConstantTimeCompare([]byte(subject), []byte(allowed)) == 1 {
-			return true
-		}
+func (s *server) allowedSubject(ctx context.Context, subject string) (*model.AdminUser, bool, error) {
+	if subject == "" || len(subject) > 255 {
+		return nil, false, nil
 	}
-	return false
+	var user model.AdminUser
+	err := s.db.WithContext(ctx).Where("subject = ?", subject).First(&user).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if subtle.ConstantTimeCompare([]byte(user.Subject), []byte(subject)) != 1 {
+		return nil, false, nil
+	}
+	return &user, true, nil
 }
 
-// sessionAllowed reports whether the current configuration still accepts the session.
-func (s *server) sessionAllowed(session model.AdminSession) bool {
+func (s *server) recordUserLogin(ctx context.Context, subject, displayName string) error {
+	updates := map[string]any{
+		"last_login_at": null.TimeFrom(time.Now().UTC()),
+	}
+	if displayName != "" {
+		updates["display_name"] = displayName
+	}
+	return s.db.WithContext(ctx).Model(&model.AdminUser{}).Where("subject = ?", subject).Updates(updates).Error
+}
+
+// sessionAllowed reports whether the current configuration and allowlist still accept the session,
+// and populates session.DisplayName when known.
+func (s *server) sessionAllowed(ctx context.Context, session *model.AdminSession) (bool, error) {
 	if s.cfg.passwordEnabled() && session.Issuer == s.cfg.sessionIssuer() && session.Subject == passwordSubject {
-		return true
+		return true, nil
 	}
-	if s.saml != nil && session.Issuer == s.saml.idpEntityID && s.allowedSubject(session.Subject) {
-		return true
+	if (s.saml != nil && session.Issuer == s.saml.idpEntityID) || (s.oidc != nil && session.Issuer == s.oidc.issuer) {
+		user, ok, err := s.allowedSubject(ctx, session.Subject)
+		if err != nil || !ok {
+			return false, err
+		}
+		session.DisplayName = user.DisplayName
+		return true, nil
 	}
-	if s.oidc != nil && session.Issuer == s.oidc.issuer && s.allowedSubject(session.Subject) {
-		return true
-	}
-	return false
+	return false, nil
 }
 
 type adminHandler func(http.ResponseWriter, *http.Request, model.AdminSession)
@@ -315,7 +377,12 @@ func (s *server) protectedWithLimit(next adminHandler, limit int64) http.Handler
 			s.internalError(w, err)
 			return
 		}
-		if !s.sessionAllowed(session) {
+		allowed, err := s.sessionAllowed(r.Context(), &session)
+		if err != nil {
+			s.internalError(w, err)
+			return
+		}
+		if !allowed {
 			if err := s.db.WithContext(r.Context()).Delete(&model.AdminSession{}, "token_hash = ?", session.TokenHash).Error; err != nil {
 				s.internalError(w, err)
 				return

@@ -7,4 +7,6 @@ type AdminSession struct {
 	CSRFToken string `gorm:"column:csrf_token;type:char(64);not null"`
 	// ExpiresAt is a Unix timestamp in seconds, so it does not depend on the connection's time zone.
 	ExpiresAt int64 `gorm:"column:expires_at;type:bigint;not null;index"`
+	// DisplayName is populated in memory from admin_users for UI display.
+	DisplayName string `gorm:"-"`
 }

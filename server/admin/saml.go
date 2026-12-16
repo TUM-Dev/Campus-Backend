@@ -26,15 +26,22 @@ import (
 )
 
 const (
-	samlLoginCookie   = "__Host-campus-admin-saml"
-	samlLoginLifetime = 10 * time.Minute
-	maxIDPMetadataLen = 4 << 20
+	samlLoginCookie    = "__Host-campus-admin-saml"
+	samlLoginLifetime  = 10 * time.Minute
+	maxIDPMetadataLen  = 4 << 20
+	samlAttrNameFormat = "urn:oasis:names:tc:SAML:2.0:attrname-format:uri"
+	oidEduPersonPN     = "urn:oid:1.3.6.1.4.1.5923.1.1.1.6"
+	oidUID             = "urn:oid:0.9.2342.19200300.100.1.1"
+	oidDisplayName     = "urn:oid:2.16.840.1.113730.3.1.241"
+	oidGivenName       = "urn:oid:2.5.4.42"
+	oidSurname         = "urn:oid:2.5.4.4"
+	oidCommonName      = "urn:oid:2.5.4.3"
 )
 
 var defaultSAMLSubjectAttributes = []string{
-	"urn:oid:1.3.6.1.4.1.5923.1.1.1.6", // eduPersonPrincipalName
+	oidEduPersonPN, // eduPersonPrincipalName
 	"eduPersonPrincipalName",
-	"urn:oid:0.9.2342.19200300.100.1.1", // uid
+	oidUID, // uid
 	"uid",
 }
 
@@ -206,8 +213,61 @@ func clearCrossSiteCookie(w http.ResponseWriter, name string) {
 	})
 }
 
+func (p *samlProvider) metadata() *saml.EntityDescriptor {
+	meta := p.sp.Metadata()
+	if len(meta.SPSSODescriptors) > 0 {
+		isDefault := true
+		isRequired := true
+		isOptional := false
+		meta.SPSSODescriptors[0].AttributeConsumingServices = []saml.AttributeConsumingService{
+			{
+				Index:     0,
+				IsDefault: &isDefault,
+				ServiceNames: []saml.LocalizedName{
+					{Lang: "en", Value: "TUM Campus Backend Admin"},
+				},
+				RequestedAttributes: []saml.RequestedAttribute{
+					{
+						Attribute: saml.Attribute{
+							FriendlyName: "eduPersonPrincipalName",
+							Name:         oidEduPersonPN,
+							NameFormat:   samlAttrNameFormat,
+						},
+						IsRequired: &isRequired,
+					},
+					{
+						Attribute: saml.Attribute{
+							FriendlyName: "displayName",
+							Name:         oidDisplayName,
+							NameFormat:   samlAttrNameFormat,
+						},
+						IsRequired: &isOptional,
+					},
+					{
+						Attribute: saml.Attribute{
+							FriendlyName: "givenName",
+							Name:         oidGivenName,
+							NameFormat:   samlAttrNameFormat,
+						},
+						IsRequired: &isOptional,
+					},
+					{
+						Attribute: saml.Attribute{
+							FriendlyName: "sn",
+							Name:         oidSurname,
+							NameFormat:   samlAttrNameFormat,
+						},
+						IsRequired: &isOptional,
+					},
+				},
+			},
+		}
+	}
+	return meta
+}
+
 func (s *server) samlMetadata(w http.ResponseWriter, _ *http.Request) {
-	buf, err := xml.MarshalIndent(s.saml.sp.Metadata(), "", "  ")
+	buf, err := xml.MarshalIndent(s.saml.metadata(), "", "  ")
 	if err != nil {
 		s.internalError(w, err)
 		return
@@ -278,7 +338,12 @@ func (s *server) samlACS(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "SAML login failed.", http.StatusUnauthorized)
 		return
 	}
-	if !s.allowedSubject(subject) {
+	_, allowed, err := s.allowedSubject(r.Context(), subject)
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	if !allowed {
 		log.WithField("subject", subject).Warn("admin SAML login denied by subject allowlist")
 		http.Error(w, "This account does not have admin access.", http.StatusForbidden)
 		return
@@ -293,6 +358,11 @@ func (s *server) samlACS(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "SAML session has already expired.", http.StatusUnauthorized)
 		return
 	}
+	displayName := extractSAMLName(assertion)
+	if err := s.recordUserLogin(r.Context(), subject, displayName); err != nil {
+		s.internalError(w, err)
+		return
+	}
 	if err := s.startSession(w, r, s.saml.idpEntityID, subject, expires); err != nil {
 		s.internalError(w, err)
 		return
@@ -300,11 +370,11 @@ func (s *server) samlACS(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/admin/", http.StatusSeeOther)
 }
 
-func extractSAMLSubject(assertion *saml.Assertion, preferredAttr string) string {
+func findSAMLAttr(assertion *saml.Assertion, names ...string) string {
 	if assertion == nil {
 		return ""
 	}
-	findAttr := func(name string) string {
+	for _, name := range names {
 		for _, stmt := range assertion.AttributeStatements {
 			for _, attr := range stmt.Attributes {
 				if attr.Name == name || attr.FriendlyName == name {
@@ -316,18 +386,52 @@ func extractSAMLSubject(assertion *saml.Assertion, preferredAttr string) string 
 				}
 			}
 		}
+	}
+	return ""
+}
+
+func extractSAMLSubject(assertion *saml.Assertion, preferredAttr string) string {
+	if assertion == nil {
 		return ""
 	}
 	if preferredAttr != "" {
-		return findAttr(preferredAttr)
+		return findSAMLAttr(assertion, preferredAttr)
 	}
-	for _, attrName := range defaultSAMLSubjectAttributes {
-		if val := findAttr(attrName); val != "" {
-			return val
-		}
+	if val := findSAMLAttr(assertion, defaultSAMLSubjectAttributes...); val != "" {
+		return val
 	}
 	if assertion.Subject != nil && assertion.Subject.NameID != nil {
 		return strings.TrimSpace(assertion.Subject.NameID.Value)
 	}
 	return ""
+}
+
+func extractSAMLName(assertion *saml.Assertion) string {
+	if assertion == nil {
+		return ""
+	}
+	if displayName := findSAMLAttr(assertion, oidDisplayName, "displayName"); displayName != "" {
+		return truncateUTF8(displayName, 255)
+	}
+	given := findSAMLAttr(assertion, oidGivenName, "givenName")
+	surname := findSAMLAttr(assertion, oidSurname, "sn")
+	if combined := strings.TrimSpace(given + " " + surname); combined != "" {
+		return truncateUTF8(combined, 255)
+	}
+	if cn := findSAMLAttr(assertion, oidCommonName, "cn"); cn != "" {
+		return truncateUTF8(cn, 255)
+	}
+	return ""
+}
+
+func truncateUTF8(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	// Walk back from maxBytes to avoid splitting a multi-byte UTF-8 rune.
+	i := maxBytes
+	for i > 0 && (s[i]&0xc0) == 0x80 {
+		i--
+	}
+	return strings.TrimSpace(s[:i])
 }
