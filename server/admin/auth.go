@@ -40,6 +40,7 @@ type server struct {
 	passwordDigest []byte
 	saml           *samlProvider
 	oidc           *oidcProvider
+	eventZone      *time.Location
 }
 
 // New returns the admin handler, or 404s when all required settings are unset.
@@ -54,6 +55,10 @@ func New(db *gorm.DB, jobs *cron.CronService, version string, cfg Config) (http.
 }
 
 func newHandler(db *gorm.DB, jobs *cron.CronService, version string, cfg Config) (http.Handler, error) {
+	eventZone, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		return nil, fmt.Errorf("load event time zone: %w", err)
+	}
 	templates, err := template.New("admin").Funcs(template.FuncMap{"interval": intervalLabel}).ParseFS(assets, "templates/*.html")
 	if err != nil {
 		return nil, fmt.Errorf("parse admin templates: %w", err)
@@ -84,7 +89,7 @@ func newHandler(db *gorm.DB, jobs *cron.CronService, version string, cfg Config)
 		}
 	}
 	s := &server{
-		db: db, cfg: cfg, cron: jobs, version: version, started: time.Now(),
+		db: db, cfg: cfg, cron: jobs, version: version, started: time.Now(), eventZone: eventZone,
 		templates: templates, passwordDigest: passwordDigest, saml: samlAuth, oidc: oidcAuth,
 	}
 	// Sessions of an earlier password, disabled method, or removed subject stay revoked even if restored later.
@@ -142,6 +147,10 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("GET /admin/{$}", s.protected(s.dashboard))
 	mux.HandleFunc("GET /admin/feeds", s.protected(s.feeds))
 	mux.HandleFunc("POST /admin/feeds", s.protected(s.saveFeed))
+	mux.HandleFunc("GET /admin/events", s.protected(s.events))
+	mux.HandleFunc("GET /admin/events/{id}", s.protected(s.editEvent))
+	mux.HandleFunc("POST /admin/events/{id}", s.protected(s.editEvent))
+	mux.HandleFunc("POST /admin/events/{id}/visibility", s.protected(s.eventVisibility))
 	mux.HandleFunc("GET /admin/groups", s.protected(s.groups))
 	mux.HandleFunc("GET /admin/councils", s.protected(s.councils))
 	mux.HandleFunc("GET /admin/ratings", s.protected(s.ratings))

@@ -1,0 +1,70 @@
+{{define "event-editor"}}{{template "header" .}}
+<div class="event-heading">
+  <div><a href="/admin/events">← Events</a><h2>{{.Title}}</h2></div>
+  {{if .Input.ID}}<span class="badge {{if .Input.Published}}event-published{{end}}">{{if .Input.Published}}Published{{else}}Draft{{end}}</span>{{end}}
+</div>
+{{if .Saved}}<p class="notice event-message" role="status">{{if .Input.Published}}Changes saved. The event is published.{{else}}Draft saved. Only admins can see this event.{{end}}</p>{{end}}
+{{if .Error}}<p class="notice notice-warning event-message" role="alert">{{.Error}}</p>{{end}}
+<div class="feeds-layout event-editor">
+<form method="post" class="panel source-form" action="/admin/events/{{if .Input.ID}}{{.Input.ID}}{{else}}new{{end}}">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="revision" value="{{.Revision}}">
+  {{with .Input}}
+  <div class="form-field"><label for="title">Event title</label>
+    <input id="title" name="title" value="{{.Title}}" maxlength="255" required>
+  </div>
+  <div class="form-row">
+    <div class="form-field"><label for="organizer">Organizer</label>
+      <input id="organizer" name="organizer" list="organizations" maxlength="255" value="{{.Organizer}}" placeholder="Choose a group or enter a name">
+      <datalist id="organizations">{{range $.Organizers}}<option value="{{.}}"></option>{{end}}</datalist>
+    </div>
+    <div class="form-field"><label for="location">Location</label>
+      <input id="location" name="location" value="{{.Location}}" maxlength="512">
+    </div>
+  </div>
+  <fieldset class="event-dates">
+    <legend>Schedule · Europe/Berlin</legend>
+    <div class="form-row">
+      <div class="form-field"><label for="start_date">Start date</label>
+        <input type="date" id="start_date" name="start_date" value="{{.StartDate}}" required></div>
+      <div class="form-field"><label for="start_time">Start time</label>
+        <input type="time" id="start_time" name="start_time" value="{{.StartTime}}"></div>
+      <div class="form-field"><label for="end_date">End date</label>
+        <input type="date" id="end_date" name="end_date" value="{{.EndDate}}"></div>
+      <div class="form-field"><label for="end_time">End time</label>
+        <input type="time" id="end_time" name="end_time" value="{{.EndTime}}"></div>
+    </div>
+    <small class="muted">Only the start date is required. Leave the end date blank for a same-day event.</small>
+  </fieldset>
+  <div class="form-field"><label for="description">Description</label>
+    <textarea id="description" rows="5" name="description" maxlength="10000">{{.Description}}</textarea>
+  </div>
+  <div class="form-field"><label for="link">Event or registration link</label>
+    <input type="url" name="link" id="link" value="{{.Link}}" placeholder="https://…" maxlength="512">
+  </div>
+  <div class="form-actions">
+    <button class="button button-secondary" name="action" value="preview">Preview</button>
+    <button class="button button-secondary" name="action" value="draft">{{if .Published}}Unpublish and save draft{{else}}Save draft{{end}}</button>
+    <button class="button button-primary" name="action" value="publish">{{if .Published}}Save changes{{else}}Publish event{{end}}</button>
+  </div>
+  {{end}}
+</form>
+<aside class="panel source-create event-preview">
+  <div class="panel-heading"><h2>Event preview</h2></div>
+  {{with .Preview}}
+    <div class="event-info">
+      <p class="event-when">{{.When}}</p>
+      <h2>{{.Title}}</h2>
+      {{if .Organizer}}<div>{{.Organizer}}</div>{{end}}
+      {{if .Location}}<div class="muted">{{.Location}}</div>{{end}}
+      {{if .ImageURL}}<img src="{{.ImageURL}}" alt="">{{end}}
+      {{if .Description}}<p class="event-copy">{{.Description}}</p>{{end}}
+      {{if .Link}}<a href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{.Link}} ↗</a>{{end}}
+    </div>
+    <p class="notice">Select Preview to refresh this view after editing.</p>
+  {{else}}
+    <p class="muted">Enter a title and start date, then select Preview to review the listing before saving.</p>
+  {{end}}
+</aside>
+</div>
+{{template "footer"}}{{end}}

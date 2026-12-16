@@ -1,0 +1,68 @@
+{{define "event-details"}}
+<div class="event-date" aria-hidden="true"><span>{{.Month}}</span><strong>{{.Day}}</strong></div>
+<div class="event-info">
+  <p class="event-when">{{.When}}</p>
+  <h2>{{.Title}}</h2>
+  {{if .Organizer}}<div>{{.Organizer}}</div>{{end}}
+  {{if .Location}}<div class="muted">{{.Location}}</div>{{end}}
+  {{if or .Description .Link .ImageURL}}
+  <details class="event-description"><summary>Event details</summary>
+    {{if .ImageURL}}<img src="{{.ImageURL}}" alt="" loading="lazy">{{end}}
+    {{if .Description}}<p>{{.Description}}</p>{{end}}
+    {{if .Link}}<a href="{{.Link}}" target="_blank" rel="noopener noreferrer">Open event link ↗</a>{{end}}
+  </details>
+  {{end}}
+</div>
+{{end}}
+
+{{define "events"}}{{template "header" .}}
+<div class="event-heading"><div><h2>Events</h2><span class="muted">All dates and times use Europe/Berlin.</span></div><a class="button button-primary" href="/admin/events/new">New event</a></div>
+<form class="filter-bar" action="/admin/events" method="get">
+  <div class="form-field"><label for="period">Dates</label>
+    <select name="period" id="period">
+      <option value="upcoming">Today and upcoming</option>
+      <option value="past" {{if eq .Period "past"}}selected{{end}}>Past</option>
+      <option value="all" {{if eq .Period "all"}}selected{{end}}>All dates</option>
+    </select>
+  </div>
+  <div class="form-field"><label for="status">Publication</label>
+    <select name="status" id="status">
+      <option value="">All statuses</option>
+      <option value="published" {{if eq .Status "published"}}selected{{end}}>Published</option>
+      <option value="draft" {{if eq .Status "draft"}}selected{{end}}>Drafts</option>
+      <option value="hidden" {{if eq .Status "hidden"}}selected{{end}}>Hidden</option>
+    </select>
+  </div>
+  <div class="form-field"><label for="origin">Source</label>
+    <select name="origin" id="origin">
+      <option value="">All sources</option>
+      <option value="manual" {{if eq .Origin "manual"}}selected{{end}}>Manual</option>
+      <option value="feed" {{if eq .Origin "feed"}}selected{{end}}>Imported</option>
+    </select>
+  </div>
+  <button class="button button-secondary">Apply filters</button>
+  {{if .Query}}<a class="button button-quiet" href="/admin/events">Reset</a>{{end}}
+</form>
+<div class="event-list">
+{{range .Events}}
+<article class="event-card" id="event-{{.ID}}">
+  {{template "event-details" .}}
+  <div class="event-meta">
+    <span class="badge {{if .Published}}event-published{{end}}">{{if .Published}}Published{{else if .Imported}}Hidden{{else}}Draft{{end}}</span>
+    <small class="muted">{{if .Imported}}{{.Source}}{{else}}Manual{{end}}</small>
+  </div>
+  <div class="event-actions">
+  {{if .Imported}}
+    <form method="post" action="{{printf "/admin/events/%d/visibility?%s" .ID $.Query}}">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      {{if .Published}}<button class="button button-secondary" name="action" value="hide">Hide</button>
+      {{else}}<button class="button button-secondary" name="action" value="restore">Restore</button>{{end}}
+    </form>
+  {{else}}
+    <a class="button button-secondary" href="/admin/events/{{.ID}}">Edit</a>
+  {{end}}
+  </div>
+</article>
+{{else}}<div class="empty-state">{{template "icon-calendar"}}<h2>No matching events</h2><p>Try a different date range or publication status.</p></div>{{end}}
+</div>
+{{template "pagination" .}}{{template "footer"}}{{end}}

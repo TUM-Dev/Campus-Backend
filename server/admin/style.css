@@ -183,3 +183,38 @@ dd { margin: 0; overflow-wrap: anywhere; }
 }
 .login-panel { max-width: 420px; margin: 3rem auto; }
 .form-error { font-weight: 600; }
+
+.event-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
+.event-heading h2 { margin: 0; font-size: 1.6rem; }
+.event-list { display: grid; gap: .75rem; }
+.event-card { display: grid; grid-template-columns: 58px minmax(0, 1fr) minmax(120px, 20%) 88px; align-items: start; gap: 1.25rem; padding: 1.25rem; background: var(--surface); border: 1px solid var(--border); }
+.event-date { display: grid; text-align: center; border: 1px solid var(--border); }
+.event-date span { text-transform: uppercase; font-weight: 650; font-size: .75rem; letter-spacing: .08em; color: var(--primary); background: var(--surface-soft); padding: .18rem; }
+.event-date strong { font-size: 1.45rem; line-height: 1.7; }
+.event-info, .event-meta { overflow-wrap: anywhere; }
+.event-info h2 { margin-bottom: .15rem; }
+.event-when { color: var(--muted); font-size: .85rem; margin-bottom: .2rem; }
+.event-description summary { color: var(--primary); margin-top: .5rem; font-size: .85rem; }
+.event-description p { margin: .5rem 0; white-space: pre-wrap; }
+.event-description img { margin-top: .8rem; max-width: 100%; max-height: 200px; }
+.event-meta { display: grid; justify-items: start; gap: .4rem; }
+.event-published { color: var(--primary); }
+.event-actions .button { width: 100%; }
+@media (max-width: 760px) {
+  .event-card { grid-template-columns: 48px minmax(0, 1fr) auto; gap: .8rem; padding: 1rem; }
+  .event-card .event-info { grid-column: 2 / -1; }
+  .event-meta { grid-column: 2; }
+  .event-actions { grid-column: 3; }
+}
+.event-editor .source-form { margin-top: 0; }
+.event-editor textarea { width: 100%; padding: .5rem .7rem; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--field-border); resize: vertical; outline-offset: 4px; }
+.event-dates { border: 0; border-top: 1px solid var(--border); min-width: 0; margin: .25rem 0 0; padding: .75rem 0 0; }
+.event-dates legend { font-weight: 600; padding: 0 .75rem 0 0; }
+.event-dates small { display: block; margin-top: .5rem; }
+.event-message { margin: 0 0 1rem; border-left: 3px solid var(--primary); }
+.event-preview { max-height: calc(100vh - 2rem); overflow: auto; }
+.event-preview img { max-width: 100%; margin-top: 1rem; }
+.event-copy { white-space: pre-wrap; margin: 1rem 0; }
+@media (max-width: 900px) {
+  .event-preview { grid-row: 1; max-height: none; }
+}
