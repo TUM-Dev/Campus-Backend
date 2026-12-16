@@ -39,10 +39,10 @@ const (
 )
 
 var defaultSAMLSubjectAttributes = []string{
-	oidEduPersonPN, // eduPersonPrincipalName
-	"eduPersonPrincipalName",
 	oidUID, // uid
 	"uid",
+	oidEduPersonPN, // eduPersonPrincipalName
+	"eduPersonPrincipalName",
 }
 
 type samlLoginFlow struct {
@@ -229,8 +229,8 @@ func (p *samlProvider) metadata() *saml.EntityDescriptor {
 				RequestedAttributes: []saml.RequestedAttribute{
 					{
 						Attribute: saml.Attribute{
-							FriendlyName: "eduPersonPrincipalName",
-							Name:         oidEduPersonPN,
+							FriendlyName: "uid",
+							Name:         oidUID,
 							NameFormat:   samlAttrNameFormat,
 						},
 						IsRequired: &isRequired,
@@ -241,7 +241,7 @@ func (p *samlProvider) metadata() *saml.EntityDescriptor {
 							Name:         oidDisplayName,
 							NameFormat:   samlAttrNameFormat,
 						},
-						IsRequired: &isOptional,
+						IsRequired: &isRequired,
 					},
 					{
 						Attribute: saml.Attribute{
