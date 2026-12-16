@@ -65,6 +65,8 @@ jobs:
       - name: pre-commit
         uses: pre-commit/action@v3.0.1
         continue-on-error: ${{ github.ref == 'refs/heads/main' }}
+        env:
+          SKIP: ${{ steps.changes.outputs.proto == 'true' && '' || 'regen-protobuf' }}
 
       - uses: ls-lint/action@v2.3.2
         with:
