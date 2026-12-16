@@ -8,7 +8,7 @@
 <tbody>
 {{range .Users}}
 <tr>
-  <td>{{if .DisplayName}}{{.DisplayName}}{{else}}<span class="muted">Not signed in yet</span>{{end}}</td>
+  <td>{{if .DisplayName}}{{.DisplayName}}{{else if .LastLoginAt.Valid}}<span class="muted">Not provided</span>{{else}}<span class="muted">Not signed in yet</span>{{end}}</td>
   <td><code>{{.Subject}}</code></td>
   <td>{{.CreatedAt.UTC.Format "02 Jan 2006"}}{{if .AddedBy}}<br><small class="muted">by {{.AddedBy}}</small>{{end}}</td>
   <td>{{if .LastLoginAt.Valid}}{{.LastLoginAt.Time.UTC.Format "02 Jan 2006 15:04 UTC"}}{{else}}<span class="muted">Never</span>{{end}}</td>
@@ -30,7 +30,7 @@
 </div><aside class="panel source-create" id="add-user"><div class="panel-heading"><h2>Add admin user</h2></div>
 <form class="source-form" method="post" action="/admin/users">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
-<div class="form-field"><label for="new-subject">Subject</label><input id="new-subject" name="subject" required maxlength="255" placeholder="e.g. ab12cde@tum.de"><small class="muted">Exact SAML eduPersonPrincipalName (or OIDC subject) returned by TUM Login.</small></div>
+<div class="form-field"><label for="new-subject">Subject</label><input id="new-subject" name="subject" required maxlength="255" placeholder="e.g. ab12cde"><small class="muted">TUM ID (SAML uid or OIDC preferred_username).</small></div>
 <div class="form-field"><label for="new-display-name">Name (optional)</label><input id="new-display-name" name="display_name" maxlength="255" placeholder="e.g. Max Mustermann"><small class="muted">Updated automatically from SAML when the person signs in.</small></div>
 <button class="button button-primary button-wide">Add user</button>
 </form>

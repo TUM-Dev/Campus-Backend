@@ -317,11 +317,16 @@ func TestAdminSAMLLoginAndCoexistence(t *testing.T) {
 	require.Len(t, spMeta.SPSSODescriptors, 1)
 	require.Equal(t, "https://admin.example/admin/saml/acs", spMeta.SPSSODescriptors[0].AssertionConsumerServices[0].Location)
 	require.Len(t, spMeta.SPSSODescriptors[0].AttributeConsumingServices, 1)
-	requested := make([]string, 0, len(spMeta.SPSSODescriptors[0].AttributeConsumingServices[0].RequestedAttributes))
-	for _, attr := range spMeta.SPSSODescriptors[0].AttributeConsumingServices[0].RequestedAttributes {
+	attrs := spMeta.SPSSODescriptors[0].AttributeConsumingServices[0].RequestedAttributes
+	requested := make([]string, 0, len(attrs))
+	for _, attr := range attrs {
 		requested = append(requested, attr.Name)
 	}
-	require.Equal(t, []string{oidEduPersonPN, oidDisplayName, oidGivenName, oidSurname}, requested)
+	require.Equal(t, []string{oidUID, oidDisplayName, oidGivenName, oidSurname}, requested)
+	require.NotNil(t, attrs[0].IsRequired)
+	require.True(t, *attrs[0].IsRequired)
+	require.NotNil(t, attrs[1].IsRequired)
+	require.True(t, *attrs[1].IsRequired)
 
 	// 2. Login page offers both SAML and password login.
 	loginPageResp := adminRequest(handler, http.MethodGet, "/admin/login", nil, nil)
