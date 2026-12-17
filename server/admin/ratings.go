@@ -77,7 +77,10 @@ type ratingEntry struct {
 	DeviceHash null.String
 	Timestamp  time.Time
 	Reports    int64
-	Tags       []ratingTag `gorm:"-"`
+	// Next is the following card's ID, so a single action can return there
+	// once this card has left the filtered list.
+	Next int64       `gorm:"-"`
+	Tags []ratingTag `gorm:"-"`
 	// Reasons and device totals are loaded after the page query.
 	Reasons       []string `gorm:"-"`
 	DeviceRatings int64    `gorm:"-"`
@@ -140,8 +143,13 @@ func parseRatingFilter(query url.Values) (ratingFilter, error) {
 		}
 		f.CanteenID = id
 	}
+	// The list shows live (visible) ratings unless the moderator asks for
+	// hidden ones or everything.
+	if f.Status == model.RatingStatusVisible {
+		f.Status = ""
+	}
 	switch f.Status {
-	case "", model.RatingStatusVisible, model.RatingStatusHidden:
+	case "", "all", model.RatingStatusHidden:
 	case "reported":
 		if !kind.reports {
 			return f, errors.New("only dish ratings can be reported")
@@ -171,7 +179,9 @@ func (f ratingFilter) scope(db *gorm.DB) *gorm.DB {
 func (f ratingFilter) matching(db *gorm.DB) *gorm.DB {
 	q := f.scope(db)
 	switch f.Status {
-	case model.RatingStatusVisible, model.RatingStatusHidden:
+	case "":
+		q = q.Where("r.status = ?", model.RatingStatusVisible)
+	case model.RatingStatusHidden:
 		q = q.Where("r.status = ?", f.Status)
 	case "reported":
 		q = q.Where("EXISTS (SELECT 1 FROM dish_rating_reports rep WHERE rep.rating_id = r.dishRating)")
@@ -318,6 +328,9 @@ func (s *server) ratings(w http.ResponseWriter, r *http.Request, session model.A
 	if data.HasNext {
 		data.Entries = data.Entries[:pageSize]
 	}
+	for i := 0; i+1 < len(data.Entries); i++ {
+		data.Entries[i].Next = data.Entries[i+1].ID
+	}
 	if err := s.loadRatingDetails(db, filter.Kind, data.Entries); err != nil {
 		s.internalError(w, err)
 		return
@@ -447,10 +460,21 @@ func (s *server) moderateRatings(w http.ResponseWriter, r *http.Request, session
 		retry("mixed")
 		return
 	}
+	var next int64
 	if single != "" {
-		var id string
-		action, id, _ = strings.Cut(single, ":")
-		ids = []string{id}
+		// "hide:ID" or "hide:ID:NEXT", where NEXT is the following card.
+		parts := strings.Split(single, ":")
+		if len(parts) < 2 || len(parts) > 3 {
+			http.Error(w, "Invalid rating action.", http.StatusBadRequest)
+			return
+		}
+		action, ids = parts[0], parts[1:2]
+		if len(parts) == 3 {
+			if next, err = strconv.ParseInt(parts[2], 10, 64); err != nil || next < 0 {
+				http.Error(w, "Invalid rating action.", http.StatusBadRequest)
+				return
+			}
+		}
 	} else if strings.HasSuffix(action, "-matching") {
 		action, scope = strings.TrimSuffix(action, "-matching"), "matching"
 	}
@@ -557,11 +581,17 @@ func (s *server) moderateRatings(w http.ResponseWriter, r *http.Request, session
 		back.Set("done", action)
 		back.Set("ids", strings.Join(ids, ","))
 	}
-	// Return a single-rating action to the same card so the moderator keeps
-	// their place; the card itself now offers the opposite action.
+	// Keep the moderator's place after a single-rating action: the same card
+	// if it is still listed, otherwise the next one. The result banner with
+	// Undo stays pinned at the top.
 	anchor := "#moderation-result"
-	if r.PostForm.Get("rating") != "" && len(changed) == 1 {
-		anchor = fmt.Sprintf("#rating-%d", changed[0].ID)
+	if single != "" && len(changed) == 1 {
+		switch {
+		case filter.Status == "all" || filter.Status == "reported":
+			anchor = fmt.Sprintf("#rating-%d", changed[0].ID)
+		case next > 0:
+			anchor = fmt.Sprintf("#rating-%d", next)
+		}
 	}
 	http.Redirect(w, r, "/admin/ratings?"+back.Encode()+anchor, http.StatusSeeOther)
 }

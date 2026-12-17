@@ -373,7 +373,7 @@ tr:target td { background: var(--surface-soft); }
 .segmented a:hover { color: var(--primary); text-decoration: none; }
 .segmented a[aria-current="page"] { color: var(--primary); border-bottom-color: var(--primary); }
 .button-danger { color: #fff; background: #b3261e; }
-.moderation-result { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin: 0 0 1rem; color: var(--text); border-left: 3px solid var(--primary); font-size: .9rem; }
+.moderation-result { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin: 0 0 1rem; color: var(--text); border-left: 3px solid var(--primary); font-size: .9rem; }
 .moderation-result p { margin: 0; }
 .filter-bar input[type="search"] { min-width: 14rem; }
 .filter-chip { margin: 0 0 1rem; color: var(--text); }

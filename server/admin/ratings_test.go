@@ -55,8 +55,17 @@ func TestAdminCafeteriaRatings(t *testing.T) {
 	require.NotContains(t, all.Body.String(), "<script>rating</script>")
 	require.Contains(t, all.Body.String(), "Cleanliness")
 	// The hidden rating is listed and flagged but excluded from the average.
-	require.Contains(t, all.Body.String(), "Moderated comment")
-	require.Contains(t, all.Body.String(), "Hidden</span>")
+	require.NotContains(t, all.Body.String(), "Moderated comment", "hidden ratings are left out by default")
+	withHidden := adminRequest(handler, http.MethodGet, "/admin/ratings?status=all", nil, cookie)
+	require.Contains(t, withHidden.Body.String(), "Moderated comment")
+	require.Contains(t, withHidden.Body.String(), "Hidden</span>")
+	require.Contains(t, all.Body.String(), ">Hide selected<")
+	require.NotContains(t, all.Body.String(), ">Restore selected<")
+	onlyHidden := adminRequest(handler, http.MethodGet, "/admin/ratings?status=hidden", nil, cookie).Body.String()
+	require.Contains(t, onlyHidden, ">Restore selected<")
+	require.NotContains(t, onlyHidden, ">Hide selected<")
+	require.Contains(t, onlyHidden, "Moderated comment")
+	require.NotContains(t, onlyHidden, "Good choice of meals.")
 	filter := fmt.Sprintf("/admin/ratings?canteen=%d", canteens[0].CanteenID)
 	filtered := adminRequest(handler, http.MethodGet, filter, nil, cookie)
 	require.Equal(t, http.StatusOK, filtered.Code, filtered.Body.String())
@@ -64,7 +73,7 @@ func TestAdminCafeteriaRatings(t *testing.T) {
 	require.NotContains(t, filtered.Body.String(), "Long queue.")
 	empty := adminRequest(handler, http.MethodGet, fmt.Sprintf("/admin/ratings?canteen=%d", canteens[2].CanteenID), nil, cookie)
 	require.Equal(t, http.StatusOK, empty.Code)
-	require.Contains(t, empty.Body.String(), "No ratings yet")
+	require.Contains(t, empty.Body.String(), "Nothing to moderate")
 	require.NotContains(t, empty.Body.String(), "0.00")
 	require.Equal(t, http.StatusBadRequest, adminRequest(handler, http.MethodGet, "/admin/ratings?canteen=-1", nil, cookie).Code)
 	require.Equal(t, http.StatusNotFound, adminRequest(handler, http.MethodGet, "/admin/ratings?canteen=2147483647", nil, cookie).Code)
@@ -145,7 +154,7 @@ func TestAdminRatingModeration(t *testing.T) {
 	// Selection mistakes return to the list with an explanation and change nothing.
 	empty := post("/admin/ratings/moderate?status=visible", url.Values{"kind": {"canteen"}, "action": {"hide"}})
 	require.Equal(t, http.StatusSeeOther, empty.Code)
-	require.Equal(t, "/admin/ratings?done=empty&status=visible#moderation-result", empty.Header().Get("Location"))
+	require.Equal(t, "/admin/ratings?done=empty#moderation-result", empty.Header().Get("Location"))
 	require.Contains(t, get("/admin/ratings?done=empty"), "Tick at least one rating")
 	mixed := post("/admin/ratings/moderate", url.Values{"kind": {"canteen"}, "rating": single["rating"], "ids": {fmt.Sprint(ratings[1].CanteenRating)}})
 	require.Equal(t, http.StatusSeeOther, mixed.Code)
@@ -170,7 +179,7 @@ func TestAdminRatingModeration(t *testing.T) {
 	response := post("/admin/ratings/moderate?status=visible&page=1", single)
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	location := response.Header().Get("Location")
-	require.Equal(t, fmt.Sprintf("/admin/ratings?done=hide&ids=%d&page=1&status=visible#rating-%d", ratings[0].CanteenRating, ratings[0].CanteenRating), location)
+	require.Equal(t, fmt.Sprintf("/admin/ratings?done=hide&ids=%d&page=1#moderation-result", ratings[0].CanteenRating), location)
 	current, timestamp := status(ratings[0].CanteenRating)
 	require.Equal(t, model.RatingStatusHidden, current)
 	require.Equal(t, created, timestamp)
@@ -213,19 +222,19 @@ func TestAdminRatingModeration(t *testing.T) {
 	// Acting on every match needs a narrowing filter and the count the moderator saw.
 	// Acting on every match needs a narrowing filter and only covers ratings
 	// that existed when the page was rendered.
-	devicePage := get("/admin/ratings?device=troll-device-hash")
+	devicePage := get("/admin/ratings?device=troll-device-hash&status=hidden")
 	upto := fmt.Sprint(ratings[1].CanteenRating)
 	require.Contains(t, devicePage, `name="upto" value="`+upto+`"`)
 	restoreDevice := url.Values{"kind": {"canteen"}, "action": {"restore-matching"}, "upto": {upto}}
 	require.Equal(t, http.StatusBadRequest, post("/admin/ratings/moderate", restoreDevice).Code)
-	require.Equal(t, http.StatusBadRequest, post("/admin/ratings/moderate?device=troll-device-hash", url.Values{"kind": {"canteen"}, "action": {"restore-matching"}}).Code)
+	require.Equal(t, http.StatusBadRequest, post("/admin/ratings/moderate?device=troll-device-hash&status=hidden", url.Values{"kind": {"canteen"}, "action": {"restore-matching"}}).Code)
 	late := model.CanteenRating{CanteenID: canteen.CanteenID, Points: 1, Comment: "Posted after the page loaded", DeviceHash: troll, Status: model.RatingStatusHidden, Timestamp: created}
 	require.NoError(t, db.Create(&late).Error)
 	require.Contains(t, devicePage, "Restore all 2 hidden matches")
 	// The rendered form must post back to the same filter.
-	require.Contains(t, devicePage, `action="/admin/ratings/moderate?device=troll-device-hash"`)
+	require.Contains(t, devicePage, `action="/admin/ratings/moderate?device=troll-device-hash&amp;status=hidden"`)
 	require.NotContains(t, devicePage, "Great pasta")
-	response = post("/admin/ratings/moderate?device=troll-device-hash", restoreDevice)
+	response = post("/admin/ratings/moderate?device=troll-device-hash&status=hidden", restoreDevice)
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	require.Contains(t, response.Header().Get("Location"), "device=troll-device-hash")
 	current, _ = status(late.CanteenRating)
@@ -259,6 +268,16 @@ func TestAdminRatingModeration(t *testing.T) {
 	require.Equal(t, session.Subject, entry.Subject)
 	require.Equal(t, "rating.hide", entry.Action)
 
+	// In the default list a hidden card disappears, so a single action returns
+	// to the card that followed it; the Undo banner stays pinned above.
+	// The list is newest first, so the salad bar rating is followed by the pasta one.
+	next := fmt.Sprintf("hide:%d:%d", ratings[3].CanteenRating, ratings[2].CanteenRating)
+	require.Contains(t, get("/admin/ratings"), fmt.Sprintf(`value="%s"`, next))
+	response = post("/admin/ratings/moderate", url.Values{"kind": {"canteen"}, "rating": {next}})
+	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
+	require.True(t, strings.HasSuffix(response.Header().Get("Location"), fmt.Sprintf("#rating-%d", ratings[2].CanteenRating)))
+	require.NotContains(t, get("/admin/ratings"), "Nice salad bar")
+	require.Equal(t, http.StatusBadRequest, post("/admin/ratings/moderate", url.Values{"kind": {"canteen"}, "rating": {"hide:1:x"}}).Code)
 	require.Equal(t, http.StatusBadRequest, adminRequest(handler, http.MethodGet, "/admin/ratings?status=reported", nil, cookie).Code)
 	require.Equal(t, http.StatusBadRequest, adminRequest(handler, http.MethodGet, "/admin/ratings?kind=bogus", nil, cookie).Code)
 }
@@ -303,7 +322,7 @@ func TestAdminDishRatingModeration(t *testing.T) {
 	// Restoring through the "all matches" path overrules and clears the reports,
 	// so one more report cannot immediately auto-hide the rating again.
 	form = url.Values{"csrf": {session.CSRFToken}, "kind": {"dish"}, "action": {"restore-matching"}, "upto": {fmt.Sprint(ratings[1].DishRating)}}
-	response = adminRequest(handler, http.MethodPost, "/admin/ratings/moderate?kind=dish&q=spam", form, cookie)
+	response = adminRequest(handler, http.MethodPost, "/admin/ratings/moderate?kind=dish&q=spam&status=hidden", form, cookie)
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	require.NoError(t, db.First(&hidden, ratings[0].DishRating).Error)
 	require.Equal(t, model.RatingStatusVisible, hidden.Status)
