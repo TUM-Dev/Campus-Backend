@@ -72,6 +72,7 @@ type ratingEntry struct {
 	Comment    string
 	Status     string
 	Image      string
+	UpdatedAt  null.Time
 	DeviceHash null.String
 	Timestamp  time.Time
 	Reports    int64
@@ -175,8 +176,9 @@ func (f ratingFilter) matching(db *gorm.DB) *gorm.DB {
 		q = q.Where("EXISTS (SELECT 1 FROM dish_rating_reports rep WHERE rep.rating_id = r.dishRating)")
 	}
 	if f.Search != "" {
-		escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(f.Search)
-		q = q.Where("r.comment LIKE ?", "%"+escaped+"%")
+		// "!" as the escape character works regardless of NO_BACKSLASH_ESCAPES.
+		escaped := strings.NewReplacer(`!`, `!!`, `%`, `!%`, `_`, `!_`).Replace(f.Search)
+		q = q.Where("r.comment LIKE ? ESCAPE '!'", "%"+escaped+"%")
 	}
 	if f.Device != "" {
 		q = q.Where("r.device_hash = ?", f.Device)
@@ -195,10 +197,12 @@ type ratingsPage struct {
 	Hidden   int64
 	Average  null.Float
 	// Matching counts the ratings that pass every filter, split by status.
-	Matching, MatchingVisible, MatchingHidden int64
-	Entries                                   []ratingEntry
-	Notice                                    *moderationNotice
-	MaxBulk                                   int
+	// MatchingMaxID bounds "act on all matches" to ratings that existed when
+	// the page was rendered.
+	Matching, MatchingVisible, MatchingHidden, MatchingMaxID int64
+	Entries                                                  []ratingEntry
+	Notice                                                   *moderationNotice
+	MaxBulk                                                  int
 }
 
 // ModerateURL is the form target. It is built in Go because html/template
@@ -286,15 +290,15 @@ func (s *server) ratings(w http.ResponseWriter, r *http.Request, session model.A
 		return
 	}
 	data.Count, data.Hidden, data.Average = stats.Count, stats.Hidden, stats.Average
-	var matching struct{ Total, Visible, Hidden int64 }
-	if err := filter.matching(db).Select("COUNT(*) AS total, COALESCE(SUM(r.status = ?), 0) AS visible, COALESCE(SUM(r.status = ?), 0) AS hidden",
+	var matching struct{ Total, Visible, Hidden, MaxID int64 }
+	if err := filter.matching(db).Select("COUNT(*) AS total, COALESCE(SUM(r.status = ?), 0) AS visible, COALESCE(SUM(r.status = ?), 0) AS hidden, COALESCE(MAX(r."+filter.Kind.idColumn+"), 0) AS max_id",
 		model.RatingStatusVisible, model.RatingStatusHidden).Scan(&matching).Error; err != nil {
 		s.internalError(w, err)
 		return
 	}
-	data.Matching, data.MatchingVisible, data.MatchingHidden = matching.Total, matching.Visible, matching.Hidden
+	data.Matching, data.MatchingVisible, data.MatchingHidden, data.MatchingMaxID = matching.Total, matching.Visible, matching.Hidden, matching.MaxID
 
-	columns := fmt.Sprintf("r.%s AS id, %s AS place, r.points, r.comment, r.status, r.image, r.device_hash, r.timestamp", filter.Kind.idColumn, filter.Kind.place)
+	columns := fmt.Sprintf("r.%s AS id, %s AS place, r.points, r.comment, r.status, r.image, r.updated_at, r.device_hash, r.timestamp", filter.Kind.idColumn, filter.Kind.place)
 	if filter.Kind.reports {
 		columns += ", (SELECT COUNT(*) FROM dish_rating_reports rep WHERE rep.rating_id = r.dishRating) AS reports"
 	}
@@ -402,7 +406,7 @@ func parseIDs(values []string, limit int) ([]int64, error) {
 	return ids, nil
 }
 
-var errMatchingChanged = errors.New("the matching ratings changed since the page was loaded")
+var errTooManyMatches = errors.New("too many matching ratings")
 
 // moderateRatings hides or restores ratings. The form carries the action and
 // the rating IDs; the URL query carries the list filter to return to.
@@ -450,32 +454,29 @@ func (s *server) moderateRatings(w http.ResponseWriter, r *http.Request, session
 		http.Error(w, "Search for text or filter by device before acting on all matching ratings.", http.StatusBadRequest)
 		return
 	}
-	expected, err := strconv.ParseInt(r.PostForm.Get("expected"), 10, 64)
-	if scope == "matching" && (err != nil || expected < 1 || expected > maxMatchingModeration) {
-		http.Error(w, fmt.Sprintf("Acting on all matching ratings is limited to %d at a time.", maxMatchingModeration), http.StatusBadRequest)
+	// Ratings submitted after the page was rendered have higher IDs; leave
+	// them for the moderator to review instead of acting on them unseen.
+	upto, err := strconv.ParseInt(r.PostForm.Get("upto"), 10, 64)
+	if scope == "matching" && (err != nil || upto < 1) {
+		http.Error(w, "Reload the page and try again.", http.StatusBadRequest)
 		return
 	}
 
 	var changed []ratingAuditItem
 	err = s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
-		q := filter.Kind.withPlace(tx).Clauses(clause.Locking{Strength: "UPDATE", Table: clause.Table{Name: "r"}})
+		var q *gorm.DB
 		if scope == "matching" {
-			// Re-check the count the moderator saw so a filter that has
-			// since grown cannot hide more than was shown.
-			var count int64
-			if err := filter.matching(tx).Where("r.status = ?", from).Count(&count).Error; err != nil {
-				return err
-			}
-			if count != expected {
-				return errMatchingChanged
-			}
-			q = filter.matching(tx).Clauses(clause.Locking{Strength: "UPDATE", Table: clause.Table{Name: "r"}})
+			q = filter.matching(tx).Where("r."+filter.Kind.idColumn+" <= ?", upto).Limit(maxMatchingModeration + 1)
 		} else {
-			q = q.Where("r."+filter.Kind.idColumn+" IN ?", targets)
+			q = filter.Kind.withPlace(tx).Where("r."+filter.Kind.idColumn+" IN ?", targets)
 		}
-		if err := q.Select(fmt.Sprintf("r.%s AS id, %s AS place, r.points, r.comment, r.device_hash", filter.Kind.idColumn, filter.Kind.place)).
+		if err := q.Clauses(clause.Locking{Strength: "UPDATE", Table: clause.Table{Name: "r"}}).
+			Select(fmt.Sprintf("r.%s AS id, %s AS place, r.points, r.comment, r.device_hash", filter.Kind.idColumn, filter.Kind.place)).
 			Where("r.status = ?", from).Order("r." + filter.Kind.idColumn).Scan(&changed).Error; err != nil {
 			return err
+		}
+		if len(changed) > maxMatchingModeration {
+			return errTooManyMatches
 		}
 		if len(changed) == 0 {
 			return nil
@@ -490,10 +491,17 @@ func (s *server) moderateRatings(w http.ResponseWriter, r *http.Request, session
 			Updates(map[string]any{"status": to, "timestamp": gorm.Expr("timestamp")}).Error; err != nil {
 			return err
 		}
+		// Restoring overrules the user reports. Clear them, or the next
+		// report would push the rating over the auto-hide threshold again.
+		if filter.Kind.reports && action == "restore" {
+			if err := tx.Where("rating_id IN ?", changedIDs).Delete(&model.DishRatingReport{}).Error; err != nil {
+				return err
+			}
+		}
 		return recordRatingModeration(tx, session.Subject, action, filter.Kind.Key, changed)
 	})
-	if errors.Is(err, errMatchingChanged) {
-		http.Error(w, "The matching ratings changed since the page was loaded. Go back, reload the page and try again.", http.StatusConflict)
+	if errors.Is(err, errTooManyMatches) {
+		http.Error(w, fmt.Sprintf("More than %d ratings match. Narrow the search or device filter and try again.", maxMatchingModeration), http.StatusBadRequest)
 		return
 	}
 	if err != nil {
@@ -515,10 +523,16 @@ func (s *server) moderateRatings(w http.ResponseWriter, r *http.Request, session
 		back.Set("done", action)
 		back.Set("ids", strings.Join(ids, ","))
 	}
-	http.Redirect(w, r, "/admin/ratings?"+back.Encode()+"#moderation-result", http.StatusSeeOther)
+	// Return a single-rating action to the same card so the moderator keeps
+	// their place; the card itself now offers the opposite action.
+	anchor := "#moderation-result"
+	if r.PostForm.Get("rating") != "" && len(changed) == 1 {
+		anchor = fmt.Sprintf("#rating-%d", changed[0].ID)
+	}
+	http.Redirect(w, r, "/admin/ratings?"+back.Encode()+anchor, http.StatusSeeOther)
 }
 
-// withPlace selects from the kind's table with the joins needed for the place name.
+// withPlace selects from the kind's table, aliased as r, with the joins needed for the place name.
 func (k ratingKind) withPlace(db *gorm.DB) *gorm.DB {
 	return db.Table(k.table + " AS r").Joins(k.joins)
 }

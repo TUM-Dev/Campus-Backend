@@ -176,7 +176,6 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("GET /admin/groups", s.protected(s.groups))
 	mux.HandleFunc("GET /admin/councils", s.protected(s.councils))
 	mux.HandleFunc("GET /admin/ratings", s.protected(s.ratings))
-	// Bulk forms carry up to 500 IDs plus the CSRF token.
 	mux.HandleFunc("POST /admin/ratings/moderate", s.protected(s.moderateRatings))
 	mux.HandleFunc("GET /admin/ratings/{kind}/{id}/image", s.protected(s.ratingImage))
 	mux.HandleFunc("GET /admin/users", s.protected(s.users))

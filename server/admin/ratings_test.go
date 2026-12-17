@@ -17,6 +17,7 @@ import (
 	"github.com/TUM-Dev/Campus-Backend/server/utils"
 	"github.com/guregu/null"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 func TestAdminCafeteriaRatings(t *testing.T) {
@@ -134,7 +135,7 @@ func TestAdminRatingModeration(t *testing.T) {
 	require.Contains(t, page, "Show all from this device")
 	require.Contains(t, page, fmt.Sprintf(`src="/admin/ratings/canteen/%d/image"`, ratings[0].CanteenRating))
 	require.Contains(t, page, "2 ratings")
-	require.Contains(t, page, "Submitted before device tracking")
+	require.Contains(t, page, "No device ID; cannot be grouped by device")
 
 	// Requests without CSRF token, for the wrong list, or without a target are rejected.
 	single := url.Values{"kind": {"canteen"}, "rating": {fmt.Sprintf("hide:%d", ratings[0].CanteenRating)}}
@@ -143,6 +144,17 @@ func TestAdminRatingModeration(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, post("/admin/ratings/moderate", url.Values{"kind": {"dish"}, "rating": single["rating"]}).Code)
 	require.Equal(t, http.StatusBadRequest, post("/admin/ratings/moderate", url.Values{"kind": {"canteen"}, "action": {"hide"}}).Code)
 	require.Equal(t, http.StatusBadRequest, post("/admin/ratings/moderate", url.Values{"kind": {"canteen"}, "action": {"delete"}, "ids": {"1"}}).Code)
+	for _, malformed := range []string{"hide:", "hide:abc", "hide:-1", "delete:1", "hide"} {
+		require.Equal(t, http.StatusBadRequest, post("/admin/ratings/moderate", url.Values{"kind": {"canteen"}, "rating": {malformed}}).Code, malformed)
+	}
+	foreign := url.Values{"csrf": {session.CSRFToken}, "kind": {"canteen"}, "rating": single["rating"]}
+	foreignReq := httptest.NewRequest(http.MethodPost, "https://admin.example/admin/ratings/moderate", strings.NewReader(foreign.Encode()))
+	foreignReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	foreignReq.Header.Set("Origin", "https://evil.example")
+	foreignReq.AddCookie(cookie)
+	foreignResp := httptest.NewRecorder()
+	handler.ServeHTTP(foreignResp, foreignReq)
+	require.Equal(t, http.StatusForbidden, foreignResp.Code)
 	current, _ := status(ratings[0].CanteenRating)
 	require.Equal(t, model.RatingStatusVisible, current)
 
@@ -150,11 +162,11 @@ func TestAdminRatingModeration(t *testing.T) {
 	response := post("/admin/ratings/moderate?status=visible&page=1", single)
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	location := response.Header().Get("Location")
-	require.Equal(t, fmt.Sprintf("/admin/ratings?done=hide&ids=%d&page=1&status=visible#moderation-result", ratings[0].CanteenRating), location)
+	require.Equal(t, fmt.Sprintf("/admin/ratings?done=hide&ids=%d&page=1&status=visible#rating-%d", ratings[0].CanteenRating, ratings[0].CanteenRating), location)
 	current, timestamp := status(ratings[0].CanteenRating)
 	require.Equal(t, model.RatingStatusHidden, current)
 	require.Equal(t, created, timestamp)
-	result := get(strings.TrimSuffix(location, "#moderation-result"))
+	result := get(location[:strings.Index(location, "#")])
 	require.Contains(t, result, "Hid 1 rating.")
 	require.Contains(t, result, `value="restore">Undo</button>`)
 	require.NotContains(t, result, "done=hide", "pagination and forms must not repeat the result")
@@ -191,10 +203,16 @@ func TestAdminRatingModeration(t *testing.T) {
 	}
 
 	// Acting on every match needs a narrowing filter and the count the moderator saw.
-	restoreDevice := url.Values{"kind": {"canteen"}, "action": {"restore-matching"}, "expected": {"2"}}
-	require.Equal(t, http.StatusBadRequest, post("/admin/ratings/moderate", restoreDevice).Code)
-	require.Equal(t, http.StatusConflict, post("/admin/ratings/moderate?device=troll-device-hash", url.Values{"kind": {"canteen"}, "action": {"restore-matching"}, "expected": {"3"}}).Code)
+	// Acting on every match needs a narrowing filter and only covers ratings
+	// that existed when the page was rendered.
 	devicePage := get("/admin/ratings?device=troll-device-hash")
+	upto := fmt.Sprint(ratings[1].CanteenRating)
+	require.Contains(t, devicePage, `name="upto" value="`+upto+`"`)
+	restoreDevice := url.Values{"kind": {"canteen"}, "action": {"restore-matching"}, "upto": {upto}}
+	require.Equal(t, http.StatusBadRequest, post("/admin/ratings/moderate", restoreDevice).Code)
+	require.Equal(t, http.StatusBadRequest, post("/admin/ratings/moderate?device=troll-device-hash", url.Values{"kind": {"canteen"}, "action": {"restore-matching"}}).Code)
+	late := model.CanteenRating{CanteenID: canteen.CanteenID, Points: 1, Comment: "Posted after the page loaded", DeviceHash: troll, Status: model.RatingStatusHidden, Timestamp: created}
+	require.NoError(t, db.Create(&late).Error)
 	require.Contains(t, devicePage, "Restore all 2 hidden matches")
 	// The rendered form must post back to the same filter.
 	require.Contains(t, devicePage, `action="/admin/ratings/moderate?device=troll-device-hash"`)
@@ -202,12 +220,16 @@ func TestAdminRatingModeration(t *testing.T) {
 	response = post("/admin/ratings/moderate?device=troll-device-hash", restoreDevice)
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	require.Contains(t, response.Header().Get("Location"), "device=troll-device-hash")
+	current, _ = status(late.CanteenRating)
+	require.Equal(t, model.RatingStatusHidden, current, "ratings newer than the page must not be changed unseen")
 	// Search treats LIKE wildcards literally: "%" only matches the comment containing it.
 	searchPage := get("/admin/ratings?q=%25")
 	require.Contains(t, searchPage, "Great pasta")
 	require.NotContains(t, searchPage, "Nice salad bar")
 	require.Contains(t, searchPage, "Hide the visible match")
-	response = post("/admin/ratings/moderate?q=DROP+TABLE", url.Values{"kind": {"canteen"}, "action": {"hide-matching"}, "expected": {"1"}})
+	underscore := get("/admin/ratings?q=a_d")
+	require.Contains(t, underscore, "0</strong> ratings match", "_ must not act as a wildcard")
+	response = post("/admin/ratings/moderate?q=DROP+TABLE", url.Values{"kind": {"canteen"}, "action": {"hide-matching"}, "upto": {upto}})
 	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 	current, _ = status(ratings[0].CanteenRating)
 	require.Equal(t, model.RatingStatusHidden, current)
@@ -269,4 +291,21 @@ func TestAdminDishRatingModeration(t *testing.T) {
 	audit := adminRequest(handler, http.MethodGet, "/admin/audit", nil, cookie).Body.String()
 	require.Contains(t, audit, "1 dish rating<")
 	require.Contains(t, audit, "Spaghetti · MENSA_ARCISSTR")
+
+	// Restoring through the "all matches" path overrules and clears the reports,
+	// so one more report cannot immediately auto-hide the rating again.
+	form = url.Values{"csrf": {session.CSRFToken}, "kind": {"dish"}, "action": {"restore-matching"}, "upto": {fmt.Sprint(ratings[1].DishRating)}}
+	response = adminRequest(handler, http.MethodPost, "/admin/ratings/moderate?kind=dish&q=spam", form, cookie)
+	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
+	require.NoError(t, db.First(&hidden, ratings[0].DishRating).Error)
+	require.Equal(t, model.RatingStatusVisible, hidden.Status)
+	var reports int64
+	require.NoError(t, db.Model(&model.DishRatingReport{}).Count(&reports).Error)
+	require.Zero(t, reports)
+	edited := adminRequest(handler, http.MethodGet, "/admin/ratings?kind=dish", nil, cookie).Body.String()
+	require.NotContains(t, edited, "Edited ")
+	require.NoError(t, db.Model(&model.DishRating{}).Where("dishRating = ?", ratings[1].DishRating).
+		Updates(map[string]any{"updated_at": time.Now(), "timestamp": gorm.Expr("timestamp")}).Error)
+	edited = adminRequest(handler, http.MethodGet, "/admin/ratings?kind=dish", nil, cookie).Body.String()
+	require.Contains(t, edited, "Edited ")
 }
