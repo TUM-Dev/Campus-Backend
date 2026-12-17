@@ -62,7 +62,7 @@ Notes:
 
 ### Adding a cron job
 1. Add a type constant in `backend/cron/cronjobs.go`.
-2. Add it to the `IN (...)` query and to the `switch`.
+2. Add it to `handledTypes` and to the `switch`.
 3. Add the value to the `type` enum in `model/crontab.go`.
 4. Generate the migration with `atlas migrate diff --env gorm <short_name>`, append the `INSERT` for the `crontab` row to the generated file, then run `atlas migrate hash --env gorm`.
 

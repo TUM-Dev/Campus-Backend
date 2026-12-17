@@ -3,7 +3,9 @@ package cron
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/TUM-Dev/Campus-Backend/server/model"
 	"github.com/TUM-Dev/Campus-Backend/server/utils"
@@ -35,12 +37,17 @@ func TestRecordResultPersistsFailuresAndSuccesses(t *testing.T) {
 	service.recordResult(job.Cron, errors.New("upstream failed"))
 	require.NoError(t, db.First(&job, job.Cron).Error)
 	require.Equal(t, "failed", job.LastResult.String)
+	require.Equal(t, "upstream failed", job.LastError.String)
 	require.True(t, job.LastFinished.Valid)
 	require.False(t, job.LastSuccess.Valid)
 
 	service.recordResult(job.Cron, nil)
-	require.NoError(t, db.First(&job, job.Cron).Error)
+	// Reload into a fresh struct: GORM leaves fields unchanged when it scans NULL into a populated one.
+	id := job.Cron
+	job = model.Crontab{}
+	require.NoError(t, db.First(&job, id).Error)
 	require.Equal(t, "succeeded", job.LastResult.String)
+	require.False(t, job.LastError.Valid, "a success clears the error")
 	require.Equal(t, job.LastFinished, job.LastSuccess)
 	success := job.LastSuccess
 
@@ -48,4 +55,12 @@ func TestRecordResultPersistsFailuresAndSuccesses(t *testing.T) {
 	require.NoError(t, db.First(&job, job.Cron).Error)
 	require.Equal(t, "failed", job.LastResult.String)
 	require.Equal(t, success, job.LastSuccess, "a failure must keep the previous success")
+}
+
+func TestTruncateErrorKeepsValidUTF8(t *testing.T) {
+	long := strings.Repeat("ä", maxErrorLength)
+	truncated := truncateError(long)
+	require.LessOrEqual(t, len(truncated), maxErrorLength)
+	require.True(t, utf8.ValidString(truncated))
+	require.Equal(t, "short", truncateError("short"))
 }
