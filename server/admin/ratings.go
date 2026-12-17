@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/http"
@@ -494,6 +495,17 @@ func (s *server) moderateRatings(w http.ResponseWriter, r *http.Request, session
 		// Restoring overrules the user reports. Clear them, or the next
 		// report would push the rating over the auto-hide threshold again.
 		if filter.Kind.reports && action == "restore" {
+			var reports []model.DishRatingReport
+			if err := tx.Where("rating_id IN ?", changedIDs).Order("id").Find(&reports).Error; err != nil {
+				return err
+			}
+			for _, report := range reports {
+				for i := range changed {
+					if changed[i].ID == report.RatingID {
+						changed[i].Reports = append(changed[i].Reports, cmp.Or(report.Reason, "(no reason given)"))
+					}
+				}
+			}
 			if err := tx.Where("rating_id IN ?", changedIDs).Delete(&model.DishRatingReport{}).Error; err != nil {
 				return err
 			}

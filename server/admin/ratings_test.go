@@ -302,6 +302,8 @@ func TestAdminDishRatingModeration(t *testing.T) {
 	var reports int64
 	require.NoError(t, db.Model(&model.DishRatingReport{}).Count(&reports).Error)
 	require.Zero(t, reports)
+	audit = adminRequest(handler, http.MethodGet, "/admin/audit", nil, cookie).Body.String()
+	require.Contains(t, audit, "Cleared reports: Offensive language")
 	edited := adminRequest(handler, http.MethodGet, "/admin/ratings?kind=dish", nil, cookie).Body.String()
 	require.NotContains(t, edited, "Edited ")
 	require.NoError(t, db.Model(&model.DishRating{}).Where("dishRating = ?", ratings[1].DishRating).

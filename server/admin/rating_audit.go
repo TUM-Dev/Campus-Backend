@@ -21,6 +21,8 @@ type ratingAuditItem struct {
 	Points     int32       `json:"points"`
 	Comment    string      `json:"comment"`
 	DeviceHash null.String `json:"device_hash"`
+	// Reports keeps the reasons of user reports cleared by a restore.
+	Reports []string `json:"reports,omitempty" gorm:"-"`
 }
 
 type ratingAuditDetails struct {

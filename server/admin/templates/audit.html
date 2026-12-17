@@ -22,7 +22,7 @@
 <div class="audit-detail">
 {{if .InvalidDetails}}<p class="audit-note audit-note-warning">This record could not be decoded. See the server logs for change #{{.ID}}.</p>
 {{else if .Ratings}}<ul class="audit-ratings">
-{{range .Ratings}}<li><span class="audit-ref">#{{.ID}} · {{.Place}} · {{.Points}}/5</span><span class="audit-value">{{if .Comment}}{{.Comment}}{{else}}<span class="audit-empty">no comment</span>{{end}}</span></li>{{end}}
+{{range .Ratings}}<li><span class="audit-ref">#{{.ID}} · {{.Place}} · {{.Points}}/5</span><span class="audit-value">{{if .Comment}}{{.Comment}}{{else}}<span class="audit-empty">no comment</span>{{end}}{{if .Reports}}<br><span class="audit-hint">Cleared reports: {{range $i, $r := .Reports}}{{if $i}}; {{end}}{{$r}}{{end}}</span>{{end}}</span></li>{{end}}
 </ul>
 {{else if not .Changes}}<p class="audit-note">Saved without changing any field.</p>
 {{else}}{{if and .Created (gt (len .Changes) 3)}}<details class="audit-snapshot"><summary>Show all {{len .Changes}} recorded values</summary>{{end}}
