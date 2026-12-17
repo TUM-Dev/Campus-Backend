@@ -8,12 +8,12 @@
 <section><h2>Import scheduler</h2>
 {{if .PollTime.IsZero}}<p>No scheduler poll observed since startup.</p>{{else}}<p>Last poll: {{.PollTime.UTC.Format "2006-01-02 15:04:05 UTC"}}.
 {{if .PollOK}}Database query succeeded.{{else}}Database query failed; see server logs.{{end}}</p>{{end}}
-<p>Database start times are not proof of success. Results and last successes below are observations since this process started. A disabled schedule may still have an already-running import.</p>
-<div class="table"><table><thead><tr><th>Job</th><th>Type / source</th><th>Schedule</th><th>Last database start (UTC)</th><th>Observed result</th><th>Last success (UTC)</th></tr></thead><tbody>
+<p>Results are recorded in the database when a run finishes, so they survive restarts and include runs by other replicas. "Running" is only shown for runs in this process. A disabled schedule may still have an already-running import.</p>
+<div class="table"><table><thead><tr><th>Job</th><th>Type / source</th><th>Schedule</th><th>Last database start (UTC)</th><th>Last result</th><th>Last success (UTC)</th></tr></thead><tbody>
 {{range .Jobs}}<tr><td>{{.ID}}</td><td>{{.Type}}{{if .SourceID.Valid}} / {{.SourceID.Int64}}{{end}}</td>
 <td>{{if gt .Interval 0}}Every {{.Interval}} seconds{{else}}Disabled{{end}}</td>
 <td>{{if not .LastStarted.IsZero}}{{.LastStarted.Format "2006-01-02 15:04:05"}}{{else}}Never{{end}}</td>
-<td>{{if .Observation.State}}{{.Observation.State}}{{if not .Observation.FinishedAt.IsZero}} at {{.Observation.FinishedAt.UTC.Format "15:04:05 UTC"}}{{end}}{{else}}Not observed{{end}}</td>
-<td>{{if not .Observation.LastSuccess.IsZero}}{{.Observation.LastSuccess.UTC.Format "2006-01-02 15:04:05"}}{{else}}Not observed{{end}}</td></tr>
+<td>{{if .Running}}Running{{else if .Result}}{{.Result}} at {{.LastFinished.Format "2006-01-02 15:04:05"}}{{if .Unfinished}}; latest start has no result yet{{end}}{{else if .Unfinished}}Started, no result yet{{else}}None recorded{{end}}</td>
+<td>{{if not .LastSuccess.IsZero}}{{.LastSuccess.Format "2006-01-02 15:04:05"}}{{else}}None recorded{{end}}</td></tr>
 {{else}}<tr><td colspan="6">{{if $.DBFailed}}Cron jobs unavailable while the database cannot be read.{{else}}No cron jobs.{{end}}</td></tr>{{end}}</tbody></table></div>
 </section>{{template "footer"}}{{end}}
