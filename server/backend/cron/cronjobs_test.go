@@ -76,7 +76,7 @@ func TestCronSchedulerDoesNotBlockOrOverlap(t *testing.T) {
 	mock.ExpectCommit()
 	// Results: the fast job twice, the slow job once.
 	for range 3 {
-		mock.ExpectExec("UPDATE `crontab` SET `last_finished`").WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectExec("UPDATE `crontab` SET `last_error`").WillReturnResult(sqlmock.NewResult(0, 1))
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -115,8 +115,8 @@ func TestCronSchedulerRecoversFromPanic(t *testing.T) {
 	mock.ExpectBegin()
 	mock.ExpectExec("UPDATE `crontab`").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
-	mock.ExpectExec(regexp.QuoteMeta("UPDATE `crontab` SET `last_finished`=?,`last_result`=? WHERE cron = ?")).
-		WithArgs(sqlmock.AnyArg(), "failed", 7).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(regexp.QuoteMeta("UPDATE `crontab` SET `last_error`=?,`last_finished`=?,`last_result`=? WHERE cron = ?")).
+		WithArgs("panic: unexpected cron panic", sqlmock.AnyArg(), "failed", 7).WillReturnResult(sqlmock.NewResult(0, 1))
 
 	svc.pollOnce(context.Background())
 	svc.wg.Wait()

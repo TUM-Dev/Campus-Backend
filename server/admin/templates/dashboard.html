@@ -1,19 +1,60 @@
+{{define "state-label"}}{{if eq . "crit"}}Critical{{else if eq . "warn"}}Warning{{else if eq . "info"}}Notice{{else if eq . "muted"}}Unknown{{end}}{{end}}
+{{define "status-tile"}}<div class="status-tile tile-{{.Tone}}"><span class="tile-label">{{.Label}}</span><strong class="tile-value">{{.Value}}</strong><span class="tile-detail">{{.Detail}}</span></div>{{end}}
+{{define "attention-item"}}<li class="attention attention-{{.Tone}}"><span class="state-label">{{template "state-label" .Tone}}</span><div><strong>{{.Title}}</strong>{{if .Detail}}<p>{{.Detail}}</p>{{end}}{{if .Error}}<pre class="job-error">{{.Error}}</pre>{{end}}</div>{{if .Link}}<a class="text-link" href="{{.Link}}">{{.LinkText}}</a>{{end}}</li>{{end}}
+{{define "job-row"}}<tr id="job-{{.ID}}" class="job-{{.Tone}}"><td><span class="job-status job-status-{{.Tone}}">{{.State}}</span></td>
+<td><strong class="job-name">{{.Name}}</strong><small class="job-kind">#{{.ID}} · {{.Kind}}</small><small class="job-note-inline">{{.Note}}{{if .Error}}<pre class="job-error">{{.Error}}</pre>{{end}}</small></td>
+<td>{{.Schedule}}</td>
+<td>{{if .LastStartUTC}}{{.LastStart}}<small class="job-utc">{{.LastStartUTC}}</small>{{else}}<span class="muted">{{.LastStart}}</span>{{end}}</td>
+<td>{{.Next}}</td>
+<td class="job-note">{{.Note}}{{if .Error}}<pre class="job-error">{{.Error}}</pre>{{end}}</td></tr>{{end}}
 {{define "dashboard"}}{{template "header" .}}
-<section><h2>Backend process</h2>
-<dl><dt>Build</dt><dd>{{.Version}}</dd><dt>Uptime</dt><dd>{{.Uptime}}</dd>
-<dt>Goroutines</dt><dd>{{.Goroutines}}</dd><dt>Go heap</dt><dd>{{.HeapMiB}} MiB</dd>
-<dt>Database</dt><dd>{{if .DBFailed}}<strong>Unavailable</strong>; see server logs{{else}}Connected; {{.DBOpen}} open connections, {{.DBInUse}} in use{{end}}</dd>
-{{range $name, $count := .Counts}}<dt>{{$name}}</dt><dd>{{$count}}</dd>{{end}}</dl>
+<div class="status-tiles">
+{{template "status-tile" .Verdict}}
+{{template "status-tile" .Database}}
+{{template "status-tile" .Scheduler}}
+<div class="status-tile"><span class="tile-label">Build</span><strong class="tile-value tile-code" title="{{.Version}}">{{.Version}}</strong><span class="tile-detail">Up {{.Uptime}}</span></div>
+</div>
+<p class="status-meta">Rendered {{.Rendered}}{{if .Host}} · replica <code>{{.Host}}</code>{{end}} · process started {{.Started}}</p>
+
+<section class="status-section" aria-labelledby="attention-heading">
+<h2 id="attention-heading">Needs attention</h2>
+{{if .Attention}}<ul class="attention-list">{{range .Attention}}{{template "attention-item" .}}{{end}}</ul>
+{{else}}<p class="attention-clear">No failing imports and no stale app data.</p>{{end}}
+{{if .Notices}}<ul class="attention-list">{{range .Notices}}{{template "attention-item" .}}{{end}}</ul>{{end}}
 </section>
-<section><h2>Import scheduler</h2>
-{{if .PollTime.IsZero}}<p>No scheduler poll observed since startup.</p>{{else}}<p>Last poll: {{.PollTime.UTC.Format "2006-01-02 15:04:05 UTC"}}.
-{{if .PollOK}}Database query succeeded.{{else}}Database query failed; see server logs.{{end}}</p>{{end}}
-<p>Results are recorded in the database when a run finishes, so they survive restarts and include runs by other replicas. "Running" is only shown for runs in this process. A disabled schedule may still have an already-running import.</p>
-<div class="table"><table><thead><tr><th>Job</th><th>Type / source</th><th>Schedule</th><th>Last database start (UTC)</th><th>Last result</th><th>Last success (UTC)</th></tr></thead><tbody>
-{{range .Jobs}}<tr><td>{{.ID}}</td><td>{{.Type}}{{if .SourceID.Valid}} / {{.SourceID.Int64}}{{end}}</td>
-<td>{{if gt .Interval 0}}Every {{.Interval}} seconds{{else}}Disabled{{end}}</td>
-<td>{{if not .LastStarted.IsZero}}{{.LastStarted.Format "2006-01-02 15:04:05"}}{{else}}Never{{end}}</td>
-<td>{{if .Running}}Running{{else if .Result}}{{.Result}} at {{.LastFinished.Format "2006-01-02 15:04:05"}}{{if .Unfinished}}; latest start has no result yet{{end}}{{else if .Unfinished}}Started, no result yet{{else}}None recorded{{end}}</td>
-<td>{{if not .LastSuccess.IsZero}}{{.LastSuccess.Format "2006-01-02 15:04:05"}}{{else}}None recorded{{end}}</td></tr>
-{{else}}<tr><td colspan="6">{{if $.DBFailed}}Cron jobs unavailable while the database cannot be read.{{else}}No cron jobs.{{end}}</td></tr>{{end}}</tbody></table></div>
-</section>{{template "footer"}}{{end}}
+
+{{if .DBFailed}}<section class="status-section"><p class="muted">Imports and app data are hidden until the database responds.</p></section>{{else}}
+<div class="status-columns">
+<section class="status-section" aria-labelledby="freshness-heading">
+<h2 id="freshness-heading">What the apps serve</h2>
+<ul class="freshness-list">
+{{range .Freshness}}<li class="freshness freshness-{{.Tone}}"><span class="freshness-label">{{if .Link}}<a href="{{.Link}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}</span><span class="freshness-value">{{.Value}}{{if .Detail}}<small>{{.Detail}}</small>{{end}}</span><span class="state-label">{{template "state-label" .Tone}}</span></li>
+{{end}}</ul>
+</section>
+<div>
+{{if .Config}}<section class="status-section" aria-labelledby="config-issues-heading">
+<h2 id="config-issues-heading">Configuration</h2>
+<p class="section-note">Standing issues; not counted as problems.</p>
+<ul class="attention-list">{{range .Config}}{{template "attention-item" .}}{{end}}</ul>
+</section>{{end}}
+<section class="status-section" aria-labelledby="config-heading">
+<h2 id="config-heading">Integrations</h2>
+<ul class="integration-list">
+{{range .Integrations}}<li><strong>{{.Name}}</strong><span{{if .Enabled}} class="enabled"{{end}}>{{if .Enabled}}Enabled{{else}}Disabled{{end}}</span><small>{{.Effect}}</small></li>
+{{end}}</ul>
+<p class="section-note">Runtime metrics: <code>/metrics</code></p>
+</section>
+</div>
+</div>
+
+<section class="status-section" aria-labelledby="jobs-heading">
+<div class="panel-heading"><h2 id="jobs-heading">Imports</h2><span class="muted">{{.JobSummary}}</span></div>
+<div class="table"><table class="jobs-table"><thead><tr><th scope="col">Status</th><th scope="col">Job</th><th scope="col">Schedule</th><th scope="col">Last start</th><th scope="col">Next</th><th scope="col">Details</th></tr></thead><tbody>
+{{range .Jobs}}{{template "job-row" .}}
+{{else}}<tr><td colspan="6">No enabled cron jobs.</td></tr>{{end}}</tbody></table></div>
+{{if .OffJobs}}<details class="off-jobs"><summary>{{len .OffJobs}} disabled or retired jobs</summary>
+<div class="table"><table class="jobs-table"><tbody>{{range .OffJobs}}{{template "job-row" .}}
+{{end}}</tbody></table></div></details>{{end}}
+</section>
+{{end}}
+{{template "footer"}}{{end}}

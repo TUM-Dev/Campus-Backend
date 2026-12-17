@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"runtime/debug"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -73,12 +75,22 @@ func (c *CronService) recordPoll(ok bool) {
 	c.lastPoll, c.pollOK = time.Now(), ok
 }
 
+// maxErrorLength bounds the error text stored for the admin status page, in bytes.
+const maxErrorLength = 500
+
+func truncateError(message string) string {
+	if len(message) <= maxErrorLength {
+		return message
+	}
+	return strings.ToValidUTF8(message[:maxErrorLength-len("…")], "") + "…"
+}
+
 // recordResult stores the outcome of a finished run in the job's crontab row.
 func (c *CronService) recordResult(id int64, jobErr error) {
 	finished := time.Now().Unix()
-	columns := map[string]any{"last_finished": finished, "last_result": "succeeded"}
+	columns := map[string]any{"last_finished": finished, "last_result": "succeeded", "last_error": nil}
 	if jobErr != nil {
-		columns["last_result"] = "failed"
+		columns["last_result"], columns["last_error"] = "failed", truncateError(jobErr.Error())
 	} else {
 		columns["last_success"] = finished
 	}
@@ -122,6 +134,18 @@ const (
 	StudentCouncilType  = "scrapeStudentCouncils"
 	TUMOnlineStatusType = "tumonlineStatus"
 )
+
+// handledTypes are the job types this server runs. Rows of other types stay in the
+// crontab table but are never picked up.
+var handledTypes = []string{
+	NewsType, FileDownloadType, DishNameDownload, DailyDishDigestType, CanteenHeadcount,
+	MovieType, FeedbackEmail, StudentClubType, StudentCouncilType, TUMOnlineStatusType,
+}
+
+// Handles reports whether the scheduler runs jobs of this type.
+func Handles(jobType string) bool {
+	return slices.Contains(handledTypes, jobType)
+}
 
 func New(db *gorm.DB) *CronService {
 	return &CronService{
@@ -168,19 +192,7 @@ func (c *CronService) pollOnce(ctx context.Context) {
 	var res []model.Crontab
 
 	if err := c.db.WithContext(ctx).Model(&model.Crontab{}).
-		Find(&res, "`interval` > 0 AND (lastRun+`interval`) < ? AND type IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-			now.Unix(),
-			NewsType,
-			FileDownloadType,
-			DishNameDownload,
-			DailyDishDigestType,
-			CanteenHeadcount,
-			MovieType,
-			FeedbackEmail,
-			StudentClubType,
-			StudentCouncilType,
-			TUMOnlineStatusType,
-		).Error; err != nil {
+		Find(&res, "`interval` > 0 AND (lastRun+`interval`) < ? AND type IN ?", now.Unix(), handledTypes).Error; err != nil {
 		c.recordPoll(false)
 		if ctx.Err() == nil {
 			log.WithError(err).Error("Could not load pending cron jobs")

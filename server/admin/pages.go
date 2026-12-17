@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -46,119 +45,6 @@ func (s *server) renderStatus(w http.ResponseWriter, status int, name string, da
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	_, _ = w.Write(body.Bytes())
-}
-
-type jobView struct {
-	ID          int64
-	Type        string
-	SourceID    null.Int
-	Interval    int32
-	LastStarted time.Time
-	// Running is true only while this process runs the job.
-	Running      bool
-	Result       string
-	LastFinished time.Time
-	LastSuccess  time.Time
-	// Unfinished means the latest start has no recorded result: it still runs elsewhere, or it was interrupted.
-	Unfinished bool
-}
-
-func unixTime(seconds int64) time.Time {
-	if seconds <= 0 {
-		return time.Time{}
-	}
-	return time.Unix(seconds, 0).UTC()
-}
-
-type dashboardPage struct {
-	page
-	Version         string
-	Uptime          time.Duration
-	Goroutines      int
-	HeapMiB         uint64
-	DBOpen, DBInUse int
-	// DBFailed hides the database figures and jobs; the process and scheduler sections still render.
-	DBFailed bool
-	PollTime time.Time
-	PollOK   bool
-	Counts   map[string]int64
-	Jobs     []jobView
-}
-
-func (s *server) dashboard(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
-	data := dashboardPage{
-		page: basePage("System status", "status", session), Version: s.version,
-		Uptime: time.Since(s.started).Round(time.Second), Goroutines: runtime.NumGoroutine(),
-		Counts: make(map[string]int64),
-	}
-	var memory runtime.MemStats
-	runtime.ReadMemStats(&memory)
-	data.HeapMiB = memory.HeapAlloc / (1 << 20)
-	status := http.StatusOK
-	jobs, err := s.loadDatabaseStatus(r, &data)
-	if errors.Is(err, errTooManyJobs) {
-		http.Error(w, "Too many cron jobs for this view; inspect the scheduler database.", http.StatusConflict)
-		return
-	}
-	if err != nil {
-		log.WithError(err).Error("admin status page could not read the database")
-		data.DBFailed = true
-		data.DBOpen, data.DBInUse, data.Counts = 0, 0, nil
-		status = http.StatusServiceUnavailable
-	}
-	observation := s.cron.Status()
-	data.PollTime, data.PollOK = observation.LastPoll, observation.PollOK
-	for _, job := range jobs {
-		view := jobView{
-			ID: job.Cron, Type: job.Type.String, SourceID: job.ID, Interval: job.Interval,
-			LastStarted: unixTime(int64(job.LastRun)), Running: observation.Running[job.Cron],
-			LastFinished: unixTime(job.LastFinished.Int64), LastSuccess: unixTime(job.LastSuccess.Int64),
-		}
-		switch job.LastResult.String {
-		case "succeeded":
-			view.Result = "Succeeded"
-		case "failed":
-			view.Result = "Failed"
-		}
-		view.Unfinished = !view.Running && job.LastRun > 0 && job.LastFinished.Int64 < int64(job.LastRun)
-		data.Jobs = append(data.Jobs, view)
-	}
-	s.renderStatus(w, status, "dashboard", data)
-}
-
-var errTooManyJobs = errors.New("too many cron jobs")
-
-// loadDatabaseStatus fills the database figures of the status page and returns the cron jobs.
-func (s *server) loadDatabaseStatus(r *http.Request, data *dashboardPage) ([]model.Crontab, error) {
-	db := s.db.WithContext(r.Context())
-	sqlDB, err := db.DB()
-	if err != nil {
-		return nil, err
-	}
-	if err := sqlDB.PingContext(r.Context()); err != nil {
-		return nil, err
-	}
-	stats := sqlDB.Stats()
-	data.DBOpen, data.DBInUse = stats.OpenConnections, stats.InUse
-	for name, table := range map[string]any{
-		"News sources": &model.NewsSource{}, "News articles": &model.News{},
-		"Student groups":   &model.StudentClub{},
-		"Student councils": &model.StudentCouncil{},
-	} {
-		var count int64
-		if err := db.Model(table).Count(&count).Error; err != nil {
-			return nil, err
-		}
-		data.Counts[name] = count
-	}
-	var jobs []model.Crontab
-	if err := db.Order("cron").Limit(501).Find(&jobs).Error; err != nil {
-		return nil, err
-	}
-	if len(jobs) > 500 {
-		return nil, errTooManyJobs
-	}
-	return jobs, nil
 }
 
 type pagination struct {
