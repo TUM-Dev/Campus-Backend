@@ -2,6 +2,7 @@ package admin
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/TUM-Dev/Campus-Backend/server/backend/cron"
 	"github.com/TUM-Dev/Campus-Backend/server/model"
@@ -577,6 +579,36 @@ func (s *server) councils(w http.ResponseWriter, r *http.Request, session model.
 type auditPage struct {
 	page
 	pagination
+	Days   []auditDay
+	Actors []auditActor
+	Filter auditFilter
+	// ItemLabel names the item whose history is shown, if filtered to one.
+	ItemLabel, ItemURL string
+	// Total is the number of changes matching the filter; First and Last
+	// are the positions of the shown changes.
+	Total       int64
+	First, Last int
+}
+
+type auditFilter struct {
+	Actor, Kind, From, To, Item string
+	ID, EventID, SourceID       int64
+}
+
+// auditItem matches item references such as "event 4412" or "Source #12".
+var auditItem = regexp.MustCompile(`(?i)^\s*(event|source)\s*#?\s*(\d+)\s*$`)
+
+func (f auditFilter) Active() bool {
+	return f.Actor != "" || f.Kind != "" || f.From != "" || f.To != "" || f.ID != 0 || f.EventID != 0 || f.SourceID != 0
+}
+
+type auditActor struct {
+	Subject, Name string
+}
+
+type auditDay struct {
+	Label   string
+	Date    time.Time
 	Entries []auditEntry
 }
 
@@ -584,23 +616,102 @@ type auditChange struct {
 	Field, Before, After string
 }
 
+// Mode chooses how a change is shown: "inline" values are short enough to
+// show whole, "url" values have no spaces and are shown whole with their
+// shared prefix dimmed, and "words" and "text" values highlight the changed
+// words, inline or as before and after excerpts.
+func (c auditChange) Mode() string {
+	switch {
+	case c.Before == "" || c.After == "" || len(c.Before)+len(c.After) <= 40:
+		return "inline"
+	case !strings.ContainsFunc(c.Before+c.After, unicode.IsSpace):
+		return "url"
+	case len(c.Before)+len(c.After) > 120 || strings.ContainsRune(c.Before+c.After, '\n'):
+		return "text"
+	default:
+		return "words"
+	}
+}
+
+// Prefix returns the part of both values up to the last shared slash.
+func (c auditChange) Prefix() string {
+	n := 0
+	for n < len(c.Before) && n < len(c.After) && c.Before[n] == c.After[n] {
+		n++
+	}
+	return c.Before[:strings.LastIndexByte(c.Before[:n], '/')+1]
+}
+
+type auditDiff struct {
+	Before, After []diffSegment
+	// Removed and Added report whether any text was removed or added.
+	Removed, Added bool
+	// Shortened is set if unchanged text was left out of the excerpts.
+	Shortened bool
+}
+
+// Diff marks the words that differ between the values. For long text, it
+// keeps only the changed passages and some context.
+func (c auditChange) Diff() auditDiff {
+	before, after := wordDiff(c.Before, c.After)
+	if c.Mode() != "text" {
+		return auditDiff{Before: before, After: after}
+	}
+	diff := auditDiff{Removed: anyChanged(before), Added: anyChanged(after)}
+	var shortenedBefore, shortenedAfter bool
+	diff.Before, shortenedBefore = excerpt(before)
+	diff.After, shortenedAfter = excerpt(after)
+	// A side without changes is only shown in the full text.
+	diff.Shortened = shortenedBefore && diff.Removed || shortenedAfter && diff.Added || !diff.Removed || !diff.Added
+	return diff
+}
+
+func anyChanged(segments []diffSegment) bool {
+	for _, segment := range segments {
+		if segment.Changed {
+			return true
+		}
+	}
+	return false
+}
+
 type auditEntry struct {
 	model.AdminAudit
 	Title, ActionLabel, Target, ActorName string
-	Created, InvalidDetails               bool
-	Changes                               []auditChange
+	// Local is the time of the change in the admins' time zone.
+	Local time.Time
+	// Kind is one of added, edited, removed, hidden, or restored.
+	Kind                             string
+	Created, Removed, InvalidDetails bool
+	Changes                          []auditChange
+	HistoryURL, OpenURL              string
 }
 
 func auditView(entry model.AdminAudit) auditEntry {
-	if entry.Action == "user.add" || entry.Action == "user.remove" {
-		return userAuditView(entry)
+	var view auditEntry
+	switch {
+	case entry.Action == "user.add" || entry.Action == "user.remove":
+		view = userAuditView(entry)
+	case entry.EventID.Valid:
+		view = eventAuditView(entry)
+		view.HistoryURL = fmt.Sprintf("/admin/audit?event=%d", entry.EventID.Int64)
+		if entry.Action == "event.create" || entry.Action == "event.update" {
+			view.OpenURL = fmt.Sprintf("/admin/events/%d", entry.EventID.Int64)
+		}
+	default:
+		view = feedAuditView(entry)
+		if entry.SourceID.Valid {
+			view.HistoryURL = fmt.Sprintf("/admin/audit?source=%d", entry.SourceID.Int64)
+		}
 	}
-	if entry.EventID.Valid {
-		return eventAuditView(entry)
-	}
-	view := auditEntry{AdminAudit: entry, Target: fmt.Sprintf("Source #%d", entry.SourceID.Int64), ActionLabel: "Source updated", Created: entry.Action == "feed.create"}
+	return view
+}
+
+func feedAuditView(entry model.AdminAudit) auditEntry {
+	view := auditEntry{AdminAudit: entry, Target: fmt.Sprintf("Source #%d", entry.SourceID.Int64), ActionLabel: "Source edited", Kind: "edited", Created: entry.Action == "feed.create"}
 	if view.Created {
 		view.ActionLabel = "Source added"
+		view.Kind = "added"
 	}
 	var details feedAuditDetails
 	if err := json.Unmarshal([]byte(entry.Details), &details); err != nil {
@@ -642,7 +753,10 @@ func auditView(entry model.AdminAudit) auditEntry {
 
 func (view *auditEntry) addChanges(changes []auditChange) {
 	for _, change := range changes {
-		if view.Created || change.Before != change.After {
+		if view.Created && change.After == "" || view.Removed && change.Before == "" {
+			continue
+		}
+		if view.Created || view.Removed || change.Before != change.After {
 			view.Changes = append(view.Changes, change)
 		}
 	}
@@ -654,8 +768,73 @@ func (s *server) audit(w http.ResponseWriter, r *http.Request, session model.Adm
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	query := r.URL.Query()
+	filter := auditFilter{Actor: query.Get("actor"), Kind: query.Get("kind"), From: query.Get("from"), To: query.Get("to")}
+	if item := query.Get("item"); item != "" {
+		match := auditItem.FindStringSubmatch(item)
+		if match == nil {
+			http.Error(w, "invalid item filter, use for example \"event 4412\" or \"source 12\"", http.StatusBadRequest)
+			return
+		}
+		query.Set(strings.ToLower(match[1]), match[2])
+	}
+	for name, target := range map[string]*int64{"id": &filter.ID, "event": &filter.EventID, "source": &filter.SourceID} {
+		if value := query.Get(name); value != "" {
+			if *target, err = strconv.ParseInt(value, 10, 64); err != nil || *target < 1 {
+				http.Error(w, "invalid "+name+" filter", http.StatusBadRequest)
+				return
+			}
+		}
+	}
+	switch {
+	case filter.EventID != 0:
+		filter.Item = fmt.Sprintf("event %d", filter.EventID)
+	case filter.SourceID != 0:
+		filter.Item = fmt.Sprintf("source %d", filter.SourceID)
+	}
+	db := s.db.WithContext(r.Context())
+	entriesQuery := db.Model(&model.AdminAudit{})
+	if filter.Actor != "" {
+		entriesQuery = entriesQuery.Where("subject = ?", filter.Actor)
+	}
+	switch filter.Kind {
+	case "":
+	case "event", "feed", "user":
+		entriesQuery = entriesQuery.Where("action LIKE ?", filter.Kind+".%")
+	default:
+		http.Error(w, "invalid kind filter", http.StatusBadRequest)
+		return
+	}
+	if filter.ID != 0 {
+		entriesQuery = entriesQuery.Where("id = ?", filter.ID)
+	}
+	if filter.EventID != 0 {
+		entriesQuery = entriesQuery.Where("event_id = ?", filter.EventID)
+	}
+	for _, bound := range []struct {
+		value, condition string
+		days             int
+	}{{filter.From, "created_at >= ?", 0}, {filter.To, "created_at < ?", 1}} {
+		if bound.value == "" {
+			continue
+		}
+		day, err := time.ParseInLocation("2006-01-02", bound.value, s.eventZone)
+		if err != nil {
+			http.Error(w, "invalid date filter", http.StatusBadRequest)
+			return
+		}
+		entriesQuery = entriesQuery.Where(bound.condition, day.AddDate(0, 0, bound.days).UTC())
+	}
+	if filter.SourceID != 0 {
+		entriesQuery = entriesQuery.Where("source_id = ? AND event_id IS NULL", filter.SourceID)
+	}
+	var total int64
+	if err := entriesQuery.Session(&gorm.Session{}).Count(&total).Error; err != nil {
+		s.internalError(w, err)
+		return
+	}
 	var entries []model.AdminAudit
-	if err := s.db.WithContext(r.Context()).Order("id DESC").Offset((paging.Number - 1) * pageSize).Limit(pageSize + 1).Find(&entries).Error; err != nil {
+	if err := entriesQuery.Order("id DESC").Offset((paging.Number - 1) * pageSize).Limit(pageSize + 1).Find(&entries).Error; err != nil {
 		s.internalError(w, err)
 		return
 	}
@@ -663,19 +842,15 @@ func (s *server) audit(w http.ResponseWriter, r *http.Request, session model.Adm
 	if paging.HasNext {
 		entries = entries[:pageSize]
 	}
-	data := auditPage{page: basePage("Change history", "audit", session), pagination: paging}
-	subjects := make([]string, 0, len(entries))
-	seen := make(map[string]struct{}, len(entries))
-	for _, entry := range entries {
-		if _, ok := seen[entry.Subject]; !ok {
-			seen[entry.Subject] = struct{}{}
-			subjects = append(subjects, entry.Subject)
-		}
+	var subjects []string
+	if err := db.Model(&model.AdminAudit{}).Distinct("subject").Order("subject").Pluck("subject", &subjects).Error; err != nil {
+		s.internalError(w, err)
+		return
 	}
 	names := make(map[string]string, len(subjects))
 	if len(subjects) > 0 {
 		var users []model.AdminUser
-		if err := s.db.WithContext(r.Context()).Select("subject", "display_name").Where("subject IN ?", subjects).Find(&users).Error; err != nil {
+		if err := db.Select("subject", "display_name").Where("subject IN ?", subjects).Find(&users).Error; err != nil {
 			s.internalError(w, err)
 			return
 		}
@@ -685,10 +860,61 @@ func (s *server) audit(w http.ResponseWriter, r *http.Request, session model.Adm
 			}
 		}
 	}
+	data := auditPage{page: basePage("Change history", "audit", session), pagination: paging, Filter: filter, Total: total}
+	if len(entries) > 0 {
+		data.First = (paging.Number-1)*pageSize + 1
+		data.Last = data.First + len(entries) - 1
+	}
+	for _, subject := range subjects {
+		data.Actors = append(data.Actors, auditActor{Subject: subject, Name: names[subject]})
+	}
+	views := make([]auditEntry, 0, len(entries))
 	for _, entry := range entries {
 		view := auditView(entry)
 		view.ActorName = names[entry.Subject]
-		data.Entries = append(data.Entries, view)
+		view.Local = entry.CreatedAt.In(s.eventZone)
+		views = append(views, view)
+	}
+	data.Days = auditDays(views, time.Now().In(s.eventZone))
+	if filter.EventID != 0 || filter.SourceID != 0 {
+		data.ItemLabel = fmt.Sprintf("Source #%d", filter.SourceID)
+		if filter.EventID != 0 {
+			data.ItemLabel = fmt.Sprintf("Event #%d", filter.EventID)
+		}
+		// Entries are newest first, so this is the most recent title.
+		var title string
+		for _, view := range views {
+			title = cmp.Or(title, view.Title)
+			data.ItemURL = cmp.Or(data.ItemURL, view.OpenURL)
+		}
+		if title != "" {
+			data.ItemLabel = title + " (" + data.ItemLabel + ")"
+		}
 	}
 	s.render(w, "audit", data)
+}
+
+// auditDays groups entries by calendar day in the time zone of now, keeping their order.
+func auditDays(entries []auditEntry, now time.Time) []auditDay {
+	dayOf := func(t time.Time) time.Time {
+		year, month, day := t.In(now.Location()).Date()
+		return time.Date(year, month, day, 0, 0, 0, 0, now.Location())
+	}
+	today := dayOf(now)
+	var days []auditDay
+	for _, entry := range entries {
+		date := dayOf(entry.CreatedAt)
+		if len(days) == 0 || !days[len(days)-1].Date.Equal(date) {
+			label := date.Format("Monday, 2006-01-02")
+			switch {
+			case date.Equal(today):
+				label = "Today · " + label
+			case date.Equal(today.AddDate(0, 0, -1)):
+				label = "Yesterday · " + label
+			}
+			days = append(days, auditDay{Label: label, Date: date})
+		}
+		days[len(days)-1].Entries = append(days[len(days)-1].Entries, entry)
+	}
+	return days
 }
