@@ -87,6 +87,9 @@ section, .panel { padding: 1.5rem; margin-bottom: 1.5rem; }
 input:not([type="checkbox"]), select { width: 100%; min-width: 0; height: 41px; padding: .5rem .7rem; border: 1px solid var(--field-border); border-radius: 0; background: var(--surface); color: var(--text); }
 input::placeholder { color: var(--muted); opacity: .8; }
 input:focus, select:focus { border-color: var(--primary); }
+/* Draw the select chevron ourselves: native arrows sit flush against the
+   edge. Gradients are used because the CSP blocks data: images. */
+select { appearance: none; padding-right: 2.5rem; cursor: pointer; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: calc(100% - 1.15rem) 50%, calc(100% - .8rem) 50%; background-size: .35rem .35rem; background-repeat: no-repeat; }
 .form-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; }
 .checkbox { display: flex; align-items: center; gap: .6rem; font-size: .9rem; }
 input[type="checkbox"] { accent-color: var(--primary); width: 16px; height: 16px; margin: 0; }
