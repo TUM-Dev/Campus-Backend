@@ -157,12 +157,15 @@ func userAuditView(entry model.AdminAudit) auditEntry {
 		AdminAudit: entry,
 		Target:     "Admin user",
 		Created:    entry.Action == "user.add",
+		Removed:    entry.Action == "user.remove",
 	}
 	switch entry.Action {
 	case "user.add":
 		view.ActionLabel = "Admin user added"
+		view.Kind = "added"
 	case "user.remove":
 		view.ActionLabel = "Admin user removed"
+		view.Kind = "removed"
 	}
 	var details userAuditDetails
 	if err := json.Unmarshal([]byte(entry.Details), &details); err != nil || view.ActionLabel == "" || details.Subject == "" {
@@ -172,17 +175,9 @@ func userAuditView(entry model.AdminAudit) auditEntry {
 	}
 	view.Title = cmp.Or(details.DisplayName, details.Subject)
 	if view.Created {
-		changes := []auditChange{{"Subject", "", details.Subject}}
-		if details.DisplayName != "" {
-			changes = append(changes, auditChange{"Name", "", details.DisplayName})
-		}
-		view.addChanges(changes)
+		view.addChanges([]auditChange{{"Subject", "", details.Subject}, {"Name", "", details.DisplayName}})
 	} else {
-		changes := []auditChange{{"Subject", details.Subject, "Removed"}}
-		if details.DisplayName != "" {
-			changes = append(changes, auditChange{"Name", details.DisplayName, "Removed"})
-		}
-		view.addChanges(changes)
+		view.addChanges([]auditChange{{"Subject", details.Subject, ""}, {"Name", details.DisplayName, ""}})
 	}
 	return view
 }

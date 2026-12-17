@@ -45,13 +45,17 @@ func eventAuditView(entry model.AdminAudit) auditEntry {
 	switch entry.Action {
 	case "event.create":
 		view.ActionLabel = "Event added"
+		view.Kind = "added"
 		view.Created = true
 	case "event.update":
 		view.ActionLabel = "Event edited"
+		view.Kind = "edited"
 	case "event.hide":
 		view.ActionLabel = "Imported event hidden"
+		view.Kind = "hidden"
 	case "event.restore":
 		view.ActionLabel = "Imported event restored"
+		view.Kind = "restored"
 	}
 	var details eventAuditDetails
 	if err := json.Unmarshal([]byte(entry.Details), &details); err != nil || entry.SourceID.Valid ||
