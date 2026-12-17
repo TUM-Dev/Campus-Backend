@@ -24,15 +24,15 @@
 </table></div>
 </section>
 {{else}}
-<div class="empty-state">{{template "icon-users"}}<h2>No allowlisted users yet</h2><p>Add a TUM Login subject to grant admin access via SAML or OIDC.</p></div>
+<div class="empty-state">{{template "icon-users"}}<h2>No allowlisted users yet</h2><p>Add a TUM ID to grant admin access via TUM Login.</p></div>
 {{end}}
 {{template "pagination" .}}
 </div><aside class="panel source-create" id="add-user"><div class="panel-heading"><h2>Add admin user</h2></div>
 <form class="source-form" method="post" action="/admin/users">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
-<div class="form-field"><label for="new-subject">Subject</label><input id="new-subject" name="subject" required maxlength="255" placeholder="e.g. ab12cde"><small class="muted">TUM ID (SAML uid or OIDC preferred_username).</small></div>
+<div class="form-field"><label for="new-subject">Subject</label><input id="new-subject" name="subject" required maxlength="255" placeholder="e.g. ab12cde"><small class="muted">TUM ID (SAML uid).</small></div>
 <div class="form-field"><label for="new-display-name">Name (optional)</label><input id="new-display-name" name="display_name" maxlength="255" placeholder="e.g. Max Mustermann"><small class="muted">Updated automatically from SAML when the person signs in.</small></div>
 <button class="button button-primary button-wide">Add user</button>
 </form>
-<p class="notice">Removing a user immediately revokes their active SAML/OIDC sessions. Changes are recorded in history.</p>
+<p class="notice">Removing a user immediately revokes their active SAML sessions. Changes are recorded in history.</p>
 </aside></div>{{template "footer"}}{{end}}

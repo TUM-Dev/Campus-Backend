@@ -41,7 +41,6 @@ type server struct {
 	templates      *template.Template
 	passwordDigest []byte
 	saml           *samlProvider
-	oidc           *oidcProvider
 	eventZone      *time.Location
 }
 
@@ -83,16 +82,9 @@ func newHandler(db *gorm.DB, jobs *cron.CronService, version string, cfg Config)
 			return nil, err
 		}
 	}
-	var oidcAuth *oidcProvider
-	if cfg.oidcEnabled() {
-		oidcAuth, err = newOIDCProvider(cfg, client)
-		if err != nil {
-			return nil, err
-		}
-	}
 	s := &server{
 		db: db, cfg: cfg, cron: jobs, version: version, started: time.Now(), eventZone: eventZone,
-		templates: templates, passwordDigest: passwordDigest, saml: samlAuth, oidc: oidcAuth,
+		templates: templates, passwordDigest: passwordDigest, saml: samlAuth,
 	}
 	if err := s.seedAllowedSubjects(); err != nil {
 		return nil, fmt.Errorf("seed admin allowlist: %w", err)
@@ -147,10 +139,6 @@ func (s *server) revokeDisallowedSessions() error {
 		clauses = append(clauses, "(issuer = ? AND subject IN (SELECT subject FROM admin_users))")
 		args = append(args, s.saml.idpEntityID)
 	}
-	if s.oidc != nil {
-		clauses = append(clauses, "(issuer = ? AND subject IN (SELECT subject FROM admin_users))")
-		args = append(args, s.oidc.issuer)
-	}
 	return s.db.Where("expires_at <= ? OR NOT ("+strings.Join(clauses, " OR ")+")", args...).Delete(&model.AdminSession{}).Error
 }
 
@@ -164,10 +152,6 @@ func (s *server) handler() http.Handler {
 		mux.HandleFunc("GET /admin/saml/metadata", s.samlMetadata)
 		mux.HandleFunc("GET /admin/saml/login", s.samlLogin)
 		mux.HandleFunc("POST /admin/saml/acs", s.samlACS)
-	}
-	if s.oidc != nil {
-		mux.HandleFunc("GET /admin/oidc/login", s.oidcLogin)
-		mux.HandleFunc("GET /admin/callback", s.oidcCallback)
 	}
 	mux.HandleFunc("GET /admin/signed-out", func(w http.ResponseWriter, r *http.Request) {
 		s.render(w, "signed-out", nil)
@@ -239,14 +223,12 @@ type loginView struct {
 	Failed          bool
 	PasswordEnabled bool
 	SAMLEnabled     bool
-	OIDCEnabled     bool
 }
 
 func (s *server) loginPage(w http.ResponseWriter, _ *http.Request) {
 	s.render(w, "login", loginView{
 		PasswordEnabled: s.cfg.passwordEnabled(),
 		SAMLEnabled:     s.saml != nil,
-		OIDCEnabled:     s.oidc != nil,
 	})
 }
 
@@ -268,7 +250,6 @@ func (s *server) passwordLogin(w http.ResponseWriter, r *http.Request) {
 			Failed:          true,
 			PasswordEnabled: s.cfg.passwordEnabled(),
 			SAMLEnabled:     s.saml != nil,
-			OIDCEnabled:     s.oidc != nil,
 		})
 		return
 	}
@@ -343,7 +324,7 @@ func (s *server) sessionAllowed(ctx context.Context, session *model.AdminSession
 	if s.cfg.passwordEnabled() && session.Issuer == s.cfg.sessionIssuer() && session.Subject == passwordSubject {
 		return true, nil
 	}
-	if (s.saml != nil && session.Issuer == s.saml.idpEntityID) || (s.oidc != nil && session.Issuer == s.oidc.issuer) {
+	if s.saml != nil && session.Issuer == s.saml.idpEntityID {
 		user, ok, err := s.allowedSubject(ctx, session.Subject)
 		if err != nil || !ok {
 			return false, err
