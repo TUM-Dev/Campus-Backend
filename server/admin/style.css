@@ -181,7 +181,10 @@ dd { margin: 0; overflow-wrap: anywhere; }
   .metric-card { padding: 1rem; }
   .metric-card strong { font-size: 1.5rem; }
 }
-.login-panel { max-width: 420px; margin: 3rem auto; }
+.login { display: grid; gap: 1rem; max-width: 360px; margin: 4rem auto; }
+.login h1 { margin-bottom: .5rem; }
+.login p { margin: 0; }
+.login-form { display: grid; gap: 1rem; }
 .form-error { font-weight: 600; }
 
 .event-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
