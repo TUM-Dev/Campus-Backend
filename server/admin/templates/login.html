@@ -1,7 +1,6 @@
 {{define "login"}}{{template "standalone-header" "Sign in"}}
 <div class="login"><h1>Sign in</h1>
 {{if .SAMLEnabled}}<a class="button button-primary" href="/admin/saml/login">Sign in with TUM Login</a>{{end}}
-{{if and .SAMLEnabled .PasswordEnabled}}<p class="muted">or use the admin password</p>{{end}}
 {{if .PasswordEnabled}}{{if .Failed}}<p class="form-error" role="alert">Incorrect password.</p>{{end}}
 <form class="login-form" method="post" action="/admin/login">
 <div class="form-field"><label for="password">Admin password</label><input id="password" name="password" type="password" autocomplete="current-password" required autofocus></div>
