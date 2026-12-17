@@ -2,6 +2,7 @@ package cron
 
 import (
 	"context"
+	"regexp"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -27,6 +28,8 @@ func TestCronSchedulerDoesNotBlockOrOverlap(t *testing.T) {
 	db, mock := cronTestDB(t)
 	svc := New(db)
 	svc.pollInterval = 20 * time.Millisecond
+	// Job results are written from the job goroutines, so their order relative to polls is not fixed.
+	mock.MatchExpectationsInOrder(false)
 
 	releaseSlow := make(chan struct{})
 	slowStarted := make(chan struct{}, 1)
@@ -55,10 +58,10 @@ func TestCronSchedulerDoesNotBlockOrOverlap(t *testing.T) {
 			AddRow(2, 10, 0, CanteenHeadcount, nil),
 	)
 	mock.ExpectBegin()
-	mock.ExpectExec("UPDATE `crontab`").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("UPDATE `crontab` SET `lastRun`").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 	mock.ExpectBegin()
-	mock.ExpectExec("UPDATE `crontab`").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("UPDATE `crontab` SET `lastRun`").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
 	// Second poll while slow (id 1) is still running: both returned as due,
@@ -69,8 +72,12 @@ func TestCronSchedulerDoesNotBlockOrOverlap(t *testing.T) {
 			AddRow(2, 10, 0, CanteenHeadcount, nil),
 	)
 	mock.ExpectBegin()
-	mock.ExpectExec("UPDATE `crontab`").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("UPDATE `crontab` SET `lastRun`").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
+	// Results: the fast job twice, the slow job once.
+	for range 3 {
+		mock.ExpectExec("UPDATE `crontab` SET `last_finished`").WillReturnResult(sqlmock.NewResult(0, 1))
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -91,6 +98,7 @@ func TestCronSchedulerDoesNotBlockOrOverlap(t *testing.T) {
 
 	close(releaseSlow)
 	require.NoError(t, <-done)
+	require.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestCronSchedulerRecoversFromPanic(t *testing.T) {
@@ -107,6 +115,8 @@ func TestCronSchedulerRecoversFromPanic(t *testing.T) {
 	mock.ExpectBegin()
 	mock.ExpectExec("UPDATE `crontab`").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
+	mock.ExpectExec(regexp.QuoteMeta("UPDATE `crontab` SET `last_finished`=?,`last_result`=? WHERE cron = ?")).
+		WithArgs(sqlmock.AnyArg(), "failed", 7).WillReturnResult(sqlmock.NewResult(0, 1))
 
 	svc.pollOnce(context.Background())
 	svc.wg.Wait()

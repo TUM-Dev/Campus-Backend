@@ -39,35 +39,30 @@ type CronService struct {
 	client       *http.Client
 	pollInterval time.Duration
 
-	mu      sync.Mutex
-	running map[int64]bool
-	status  Status
-	wg      sync.WaitGroup
+	mu       sync.Mutex
+	running  map[int64]bool
+	lastPoll time.Time
+	pollOK   bool
+	wg       sync.WaitGroup
 
 	// executeOverride is used in tests to substitute cron job execution.
 	executeOverride func(cronjob model.Crontab) error
 }
 
-type JobStatus struct {
-	StartedAt   time.Time
-	FinishedAt  time.Time
-	LastSuccess time.Time
-	State       string
-}
-
-// Status contains observations since this process started, not historical job results.
+// Status contains this process's scheduler observations. Job results are stored in the crontab table.
 type Status struct {
 	LastPoll time.Time
 	PollOK   bool
-	Jobs     map[int64]JobStatus
+	// Running holds the jobs this process is running now. Other replicas' runs are not included.
+	Running map[int64]bool
 }
 
 func (c *CronService) Status() Status {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	result := Status{LastPoll: c.status.LastPoll, PollOK: c.status.PollOK, Jobs: make(map[int64]JobStatus)}
-	for id, job := range c.status.Jobs {
-		result.Jobs[id] = job
+	result := Status{LastPoll: c.lastPoll, PollOK: c.pollOK, Running: make(map[int64]bool, len(c.running))}
+	for id := range c.running {
+		result.Running[id] = true
 	}
 	return result
 }
@@ -75,27 +70,23 @@ func (c *CronService) Status() Status {
 func (c *CronService) recordPoll(ok bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.status.LastPoll, c.status.PollOK = time.Now(), ok
+	c.lastPoll, c.pollOK = time.Now(), ok
 }
 
-func (c *CronService) recordJob(id int64, finished bool, err error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.status.Jobs == nil {
-		c.status.Jobs = make(map[int64]JobStatus)
-	}
-	job := c.status.Jobs[id]
-	if !finished {
-		job.StartedAt, job.FinishedAt, job.State = time.Now(), time.Time{}, "Running"
+// recordResult stores the outcome of a finished run in the job's crontab row.
+func (c *CronService) recordResult(id int64, jobErr error) {
+	finished := time.Now().Unix()
+	columns := map[string]any{"last_finished": finished, "last_result": "succeeded"}
+	if jobErr != nil {
+		columns["last_result"] = "failed"
 	} else {
-		job.FinishedAt, job.State = time.Now(), "Succeeded"
-		if err != nil {
-			job.State = "Failed"
-		} else {
-			job.LastSuccess = job.FinishedAt
-		}
+		columns["last_success"] = finished
 	}
-	c.status.Jobs[id] = job
+	// The run has already finished, so record it even while the scheduler is shutting down.
+	if err := c.db.Session(&gorm.Session{SkipDefaultTransaction: true}).Model(&model.Crontab{}).
+		Where("cron = ?", id).UpdateColumns(columns).Error; err != nil {
+		log.WithError(err).WithField("Cron (id)", id).Error("Could not record cron job result")
+	}
 }
 
 // claimJob records the run only if the row still has the interval and lastRun
@@ -262,11 +253,10 @@ func (c *CronService) unmarkRunning(cronID int64) {
 func (c *CronService) executeJob(cronjob model.Crontab, cronFields log.Fields) {
 	jobType := cronjob.Type.String
 	start := time.Now()
-	c.recordJob(cronjob.Cron, false, nil)
 	defer func() {
 		cronJobDuration.WithLabelValues(jobType).Observe(time.Since(start).Seconds())
 		if r := recover(); r != nil {
-			c.recordJob(cronjob.Cron, true, fmt.Errorf("panic: %v", r))
+			c.recordResult(cronjob.Cron, fmt.Errorf("panic: %v", r))
 			cronJobRunsTotal.WithLabelValues(jobType, "panic").Inc()
 			log.WithFields(cronFields).WithFields(log.Fields{
 				"panic": r,
@@ -282,7 +272,7 @@ func (c *CronService) executeJob(cronjob model.Crontab, cronFields log.Fields) {
 	} else {
 		err = c.dispatchJob(cronjob)
 	}
-	c.recordJob(cronjob.Cron, true, err)
+	c.recordResult(cronjob.Cron, err)
 	if err != nil {
 		cronJobRunsTotal.WithLabelValues(jobType, "error").Inc()
 		log.WithFields(cronFields).WithError(err).Error("Cron job failed")

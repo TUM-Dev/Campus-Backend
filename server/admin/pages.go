@@ -52,7 +52,20 @@ type jobView struct {
 	SourceID    null.Int
 	Interval    int32
 	LastStarted time.Time
-	Observation cron.JobStatus
+	// Running is true only while this process runs the job.
+	Running      bool
+	Result       string
+	LastFinished time.Time
+	LastSuccess  time.Time
+	// Unfinished means the latest start has no recorded result: it still runs elsewhere, or it was interrupted.
+	Unfinished bool
+}
+
+func unixTime(seconds int64) time.Time {
+	if seconds <= 0 {
+		return time.Time{}
+	}
+	return time.Unix(seconds, 0).UTC()
 }
 
 type dashboardPage struct {
@@ -94,14 +107,19 @@ func (s *server) dashboard(w http.ResponseWriter, r *http.Request, session model
 	observation := s.cron.Status()
 	data.PollTime, data.PollOK = observation.LastPoll, observation.PollOK
 	for _, job := range jobs {
-		last := time.Time{}
-		if job.LastRun > 0 {
-			last = time.Unix(int64(job.LastRun), 0).UTC()
-		}
-		data.Jobs = append(data.Jobs, jobView{
+		view := jobView{
 			ID: job.Cron, Type: job.Type.String, SourceID: job.ID, Interval: job.Interval,
-			LastStarted: last, Observation: observation.Jobs[job.Cron],
-		})
+			LastStarted: unixTime(int64(job.LastRun)), Running: observation.Running[job.Cron],
+			LastFinished: unixTime(job.LastFinished.Int64), LastSuccess: unixTime(job.LastSuccess.Int64),
+		}
+		switch job.LastResult.String {
+		case "succeeded":
+			view.Result = "Succeeded"
+		case "failed":
+			view.Result = "Failed"
+		}
+		view.Unfinished = !view.Running && job.LastRun > 0 && job.LastFinished.Int64 < int64(job.LastRun)
+		data.Jobs = append(data.Jobs, view)
 	}
 	s.renderStatus(w, status, "dashboard", data)
 }
