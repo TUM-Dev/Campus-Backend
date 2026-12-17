@@ -218,6 +218,11 @@ type moderationNotice struct {
 	Undo   string
 }
 
+// ShortFilterDevice abbreviates the device filter like the cards do.
+func (p ratingsPage) ShortFilterDevice() string {
+	return ratingEntry{DeviceHash: null.StringFrom(p.Filter.Device)}.ShortDevice()
+}
+
 func (n moderationNotice) Count() int { return len(n.IDs) }
 
 func (n moderationNotice) JoinedIDs() string {
@@ -243,8 +248,8 @@ func (s *server) ratings(w http.ResponseWriter, r *http.Request, session model.A
 		if err == nil {
 			notice = &moderationNotice{Action: done, IDs: ids, Undo: map[string]string{"hide": "restore", "restore": "hide"}[done]}
 		}
-	} else if done == "none" {
-		notice = &moderationNotice{Action: "none"}
+	} else if done == "none" || done == "empty" || done == "mixed" {
+		notice = &moderationNotice{Action: done}
 	}
 	clean := *r.URL
 	cleanQuery := filter.values()
@@ -425,7 +430,24 @@ func (s *server) moderateRatings(w http.ResponseWriter, r *http.Request, session
 	// submit an action and use the checked IDs or the current filter.
 	action, scope := r.PostForm.Get("action"), "selected"
 	ids := r.PostForm["ids"]
-	if single := r.PostForm.Get("rating"); single != "" {
+	// Selection mistakes return to the list with an explanation instead of an
+	// error page, so the moderator keeps their filter.
+	retry := func(reason string) {
+		back := filter.values()
+		if page := r.URL.Query().Get("page"); page != "" {
+			back.Set("page", page)
+		}
+		back.Set("done", reason)
+		http.Redirect(w, r, "/admin/ratings?"+back.Encode()+"#moderation-result", http.StatusSeeOther)
+	}
+	single := r.PostForm.Get("rating")
+	if single != "" && len(ids) > 0 {
+		// A card's own button was pressed while other cards were ticked;
+		// acting on either could surprise the moderator.
+		retry("mixed")
+		return
+	}
+	if single != "" {
 		var id string
 		action, id, _ = strings.Cut(single, ":")
 		ids = []string{id}
@@ -444,7 +466,7 @@ func (s *server) moderateRatings(w http.ResponseWriter, r *http.Request, session
 	var targets []int64
 	if scope == "selected" {
 		if len(ids) == 0 {
-			http.Error(w, "Select at least one rating first.", http.StatusBadRequest)
+			retry("empty")
 			return
 		}
 		if targets, err = parseIDs(ids, maxMatchingModeration); err != nil {

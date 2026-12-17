@@ -142,7 +142,15 @@ func TestAdminRatingModeration(t *testing.T) {
 	noCSRF := adminRequest(handler, http.MethodPost, "/admin/ratings/moderate", url.Values{"kind": {"canteen"}, "rating": single["rating"]}, cookie)
 	require.Equal(t, http.StatusForbidden, noCSRF.Code)
 	require.Equal(t, http.StatusBadRequest, post("/admin/ratings/moderate", url.Values{"kind": {"dish"}, "rating": single["rating"]}).Code)
-	require.Equal(t, http.StatusBadRequest, post("/admin/ratings/moderate", url.Values{"kind": {"canteen"}, "action": {"hide"}}).Code)
+	// Selection mistakes return to the list with an explanation and change nothing.
+	empty := post("/admin/ratings/moderate?status=visible", url.Values{"kind": {"canteen"}, "action": {"hide"}})
+	require.Equal(t, http.StatusSeeOther, empty.Code)
+	require.Equal(t, "/admin/ratings?done=empty&status=visible#moderation-result", empty.Header().Get("Location"))
+	require.Contains(t, get("/admin/ratings?done=empty"), "Tick at least one rating")
+	mixed := post("/admin/ratings/moderate", url.Values{"kind": {"canteen"}, "rating": single["rating"], "ids": {fmt.Sprint(ratings[1].CanteenRating)}})
+	require.Equal(t, http.StatusSeeOther, mixed.Code)
+	require.Contains(t, mixed.Header().Get("Location"), "done=mixed")
+	require.Contains(t, get("/admin/ratings?done=mixed"), "pressed one card's own button")
 	require.Equal(t, http.StatusBadRequest, post("/admin/ratings/moderate", url.Values{"kind": {"canteen"}, "action": {"delete"}, "ids": {"1"}}).Code)
 	for _, malformed := range []string{"hide:", "hide:abc", "hide:-1", "delete:1", "hide"} {
 		require.Equal(t, http.StatusBadRequest, post("/admin/ratings/moderate", url.Values{"kind": {"canteen"}, "rating": {malformed}}).Code, malformed)
