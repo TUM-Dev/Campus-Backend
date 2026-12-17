@@ -15,6 +15,6 @@ type StudentCouncil struct {
 	ImageID                    null.Int
 	Image                      *File `gorm:"foreignKey:ImageID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE;"`
 	ImageCaption               null.String
-	StudentCouncilCollectionID uint
+	StudentCouncilCollectionID uint                     `gorm:"uniqueIndex:uni_student_councils_link_url"`
 	StudentCouncilCollection   StudentCouncilCollection `gorm:"foreignKey:StudentCouncilCollectionID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE;"`
 }

@@ -27,7 +27,7 @@ The API is **public**. If you want to build something for campus, you can use it
 | 👥 | **Live canteen head count**: how full is the Mensa right now? | Estimated from LRZ Wi-Fi access point stats |
 | 📰 | **News and alerts** from TUM sources | Scraped on a schedule by cron jobs |
 | 🎬 | **Movies** from TU Film, with posters and metadata | tu-film.de + [OMDb](https://omdbapi.com/) |
-| 🏛️ | **Student clubs** directory | Scraped from the student council site |
+| 🏛️ | **Student clubs and student councils** directory | Scraped from the student council site |
 | 💬 | **Feedback** with image uploads (gRPC streaming), sent out by email | App users |
 | 📱 | **Update notes** and device registration | App users |
 

@@ -31,11 +31,15 @@ func TestMigrate(t *testing.T) {
 	require.NoError(t, migration.Migrate(db))
 
 	// Reapply a migration whose cron row was written before its ID was recorded.
-	require.NoError(t, db.Exec("DELETE FROM migrations WHERE id = '20261122185213'").Error)
+	// Later enum values are re-added by their own migration, so it is reapplied as well.
+	require.NoError(t, db.Exec("DELETE FROM migrations WHERE id IN ('20261122185213', '20261217215909')").Error)
+	require.NoError(t, db.Exec("DELETE FROM crontab WHERE type = 'scrapeStudentCouncils'").Error)
 	require.NoError(t, migration.Migrate(db))
-	var count int64
-	require.NoError(t, db.Model(&model.Crontab{}).Where("type = ?", "dailyDishDigest").Count(&count).Error)
-	require.EqualValues(t, 1, count)
+	for _, cronType := range []string{"dailyDishDigest", "scrapeStudentCouncils"} {
+		var count int64
+		require.NoError(t, db.Model(&model.Crontab{}).Where("type = ?", cronType).Count(&count).Error)
+		require.EqualValues(t, 1, count, cronType)
+	}
 }
 
 func TestStudentCouncilMigration(t *testing.T) {
@@ -53,6 +57,7 @@ func TestStudentCouncilMigration(t *testing.T) {
 			var column struct{ Type string }
 			require.NoError(t, db.Raw("SHOW COLUMNS FROM crontab LIKE 'type'").Scan(&column).Error)
 			require.Contains(t, column.Type, "'tumonlineStatus'")
+			require.Contains(t, column.Type, "'scrapeStudentCouncils'")
 
 			if name == "production" {
 				require.NoError(t, db.Exec("INSERT INTO student_council_collections (name) VALUES ('preserved')").Error)
@@ -60,8 +65,8 @@ func TestStudentCouncilMigration(t *testing.T) {
 				require.NoError(t, db.Exec("DELETE FROM migrations WHERE id = '20261105020000'").Error)
 				require.NoError(t, migration.Migrate(db))
 				// Reproduce interrupted DDL before the later crontab enum extensions.
-				require.NoError(t, db.Exec("DELETE FROM migrations WHERE id IN ('20261105185936', '20261106000000', '20261122185213')").Error)
-				require.NoError(t, db.Exec("DELETE FROM crontab WHERE type IN ('tumonlineStatus', 'dailyDishDigest')").Error)
+				require.NoError(t, db.Exec("DELETE FROM migrations WHERE id IN ('20261105185936', '20261106000000', '20261122185213', '20261217215909')").Error)
+				require.NoError(t, db.Exec("DELETE FROM crontab WHERE type IN ('tumonlineStatus', 'dailyDishDigest', 'scrapeStudentCouncils')").Error)
 				require.NoError(t, migration.Migrate(db))
 				var count int64
 				require.NoError(t, db.Table("student_council_collections").Where("name = ?", "preserved").Count(&count).Error)

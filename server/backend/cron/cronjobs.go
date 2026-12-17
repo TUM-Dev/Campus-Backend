@@ -128,6 +128,7 @@ const (
 	MovieType           = "movie"
 	FeedbackEmail       = "feedbackEmail"
 	StudentClubType     = "scrapeStudentClubs"
+	StudentCouncilType  = "scrapeStudentCouncils"
 	TUMOnlineStatusType = "tumonlineStatus"
 )
 
@@ -176,7 +177,7 @@ func (c *CronService) pollOnce(ctx context.Context) {
 	var res []model.Crontab
 
 	if err := c.db.WithContext(ctx).Model(&model.Crontab{}).
-		Find(&res, "`interval` > 0 AND (lastRun+`interval`) < ? AND type IN (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		Find(&res, "`interval` > 0 AND (lastRun+`interval`) < ? AND type IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 			now.Unix(),
 			NewsType,
 			FileDownloadType,
@@ -186,6 +187,7 @@ func (c *CronService) pollOnce(ctx context.Context) {
 			MovieType,
 			FeedbackEmail,
 			StudentClubType,
+			StudentCouncilType,
 			TUMOnlineStatusType,
 		).Error; err != nil {
 		c.recordPoll(false)
@@ -296,6 +298,9 @@ func (c *CronService) dispatchJob(cronjob model.Crontab) error {
 	case StudentClubType:
 		// sequential, since both languages share the same images and would otherwise race on creating the file rows
 		return errors.Join(c.studentClubCron(pb.Language_German), c.studentClubCron(pb.Language_English))
+	case StudentCouncilType:
+		// sequential, since both languages share the same images and would otherwise race on creating the file rows
+		return errors.Join(c.studentCouncilCron(pb.Language_German), c.studentCouncilCron(pb.Language_English))
 	case NewsType:
 		copyCronjob := cronjob
 		return c.newsCron(&copyCronjob)
