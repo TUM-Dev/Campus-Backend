@@ -2,7 +2,7 @@
 <form class="filter-bar audit-filters" method="get" action="/admin/audit">
 
 <div class="form-field"><label for="audit-actor">Changed by</label><select name="actor" id="audit-actor"><option value="">Anyone</option>{{range .Actors}}<option value="{{.Subject}}" {{if eq $.Filter.Actor .Subject}}selected{{end}}>{{if .Name}}{{.Name}} ({{.Subject}}){{else}}{{.Subject}}{{end}}</option>{{end}}</select></div>
-<div class="form-field"><label for="audit-kind">Type</label><select name="kind" id="audit-kind"><option value="">All changes</option><option value="event" {{if eq .Filter.Kind "event"}}selected{{end}}>Events</option><option value="feed" {{if eq .Filter.Kind "feed"}}selected{{end}}>Feeds</option><option value="user" {{if eq .Filter.Kind "user"}}selected{{end}}>Admin users</option></select></div>
+<div class="form-field"><label for="audit-kind">Type</label><select name="kind" id="audit-kind"><option value="">All changes</option><option value="event" {{if eq .Filter.Kind "event"}}selected{{end}}>Events</option><option value="feed" {{if eq .Filter.Kind "feed"}}selected{{end}}>Feeds</option><option value="user" {{if eq .Filter.Kind "user"}}selected{{end}}>Admin users</option><option value="rating" {{if eq .Filter.Kind "rating"}}selected{{end}}>Ratings</option></select></div>
 <div class="form-field audit-item"><label for="audit-item">Item <span class="audit-hint">e.g. event 4412, source 12</span></label><input name="item" id="audit-item" value="{{.Filter.Item}}"></div>
 <div class="form-field audit-date"><label for="audit-from">From</label><input type="date" name="from" id="audit-from" value="{{.Filter.From}}"></div>
 <div class="form-field audit-date"><label for="audit-to">To</label><input type="date" name="to" id="audit-to" value="{{.Filter.To}}"></div>
@@ -21,6 +21,9 @@
 <span class="audit-target">{{if .HistoryURL}}<a href="{{.HistoryURL}}" title="Show every change to {{.Target}}">{{if .Title}}{{.Title}}{{else}}{{.Target}}{{end}}</a>{{else}}<strong>{{if .Title}}{{.Title}}{{else}}{{.Target}}{{end}}</strong>{{end}}{{if .Title}} <span class="audit-ref">{{.Target}}</span>{{end}}</span><a class="audit-id" href="/admin/audit?id={{.ID}}" title="Permanent link to this change">Change {{.ID}}</a></span>
 <div class="audit-detail">
 {{if .InvalidDetails}}<p class="audit-note audit-note-warning">This record could not be decoded. See the server logs for change #{{.ID}}.</p>
+{{else if .Ratings}}<ul class="audit-ratings">
+{{range .Ratings}}<li><span class="audit-ref">#{{.ID}} · {{.Place}} · {{.Points}}/5</span><span class="audit-value">{{if .Comment}}{{.Comment}}{{else}}<span class="audit-empty">no comment</span>{{end}}</span></li>{{end}}
+</ul>
 {{else if not .Changes}}<p class="audit-note">Saved without changing any field.</p>
 {{else}}{{if and .Created (gt (len .Changes) 3)}}<details class="audit-snapshot"><summary>Show all {{len .Changes}} recorded values</summary>{{end}}
 <dl class="audit-changes">
@@ -36,7 +39,7 @@
 </div>
 </li>{{end}}
 </ol>
-</div>{{else}}<div class="empty-state">{{template "icon-history"}}<h2>{{if .Filter.Active}}No matching changes{{else}}No changes yet{{end}}</h2><p>{{if .Filter.Active}}No changes match these filters. <a href="/admin/audit">Show all changes</a>{{else}}Changes to feeds, events, and admin users will appear here automatically.{{end}}</p></div>{{end}}
+</div>{{else}}<div class="empty-state">{{template "icon-history"}}<h2>{{if .Filter.Active}}No matching changes{{else}}No changes yet{{end}}</h2><p>{{if .Filter.Active}}No changes match these filters. <a href="/admin/audit">Show all changes</a>{{else}}Changes to feeds, events, admin users, and rating moderation will appear here automatically.{{end}}</p></div>{{end}}
 {{template "pagination" .}}{{template "footer"}}{{end}}
 {{define "audit-old"}}{{range .}}{{if .Gap}}<span class="audit-gap" aria-hidden="true">…</span><span class="sr-only"> (unchanged text omitted) </span>{{else if .Changed}}<span class="sr-only"> removed: </span><del>{{.Text}}</del><span class="sr-only"> end of removal </span>{{else}}{{.Text}}{{end}}{{end}}{{end}}
 {{define "audit-new"}}{{range .}}{{if .Gap}}<span class="audit-gap" aria-hidden="true">…</span><span class="sr-only"> (unchanged text omitted) </span>{{else if .Changed}}<span class="sr-only"> added: </span><ins>{{.Text}}</ins><span class="sr-only"> end of addition </span>{{else}}{{.Text}}{{end}}{{end}}{{end}}
