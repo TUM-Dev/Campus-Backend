@@ -88,7 +88,7 @@ Notes:
   - `SENTRY_DSN`
   - `OMDB_API_KEY` (movie metadata)
   - `SMTP_URL`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` (feedback emails)
-  - `ADMIN_BASE_URL`, `ADMIN_PASSWORD_SHA256`, `ADMIN_ALLOWED_SUBJECTS`, `ADMIN_SAML_*` (enable `/admin/` dashboard; returns 404 when unset; password and SAML can be enabled independently or together)
+  - `ADMIN_BASE_URL`, `ADMIN_PASSWORD_SHA256`, `ADMIN_ALLOWED_SUBJECTS`, `ADMIN_SAML_*` (enable `/admin/` dashboard; returns 404 when unset; configure either the shared password or SAML; startup fails if both are set)
   - `CI_EXIT_AFTER_MIGRATION=true` (exit after migrating, used by CI)
 - The root `.env` is committed and holds only local dev defaults. Never put real secrets in it. Use `.env.local`, which is gitignored.
 

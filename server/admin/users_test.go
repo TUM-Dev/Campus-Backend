@@ -2,7 +2,6 @@ package admin
 
 import (
 	"context"
-	"encoding/xml"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -21,8 +20,8 @@ func TestAdminUsersManagement(t *testing.T) {
 	fakeIdP := newFakeSAMLIdP(t)
 
 	cfg := Config{
-		BaseURL:        "https://admin.example",
-		PasswordSHA256: passwordHash(testPassword),
+		BaseURL:         "https://admin.example",
+		AllowedSubjects: []string{"root@tum.de"},
 		SAML: SAMLConfig{
 			CertPEM:     spCertPEM,
 			KeyPEM:      spKeyPEM,
@@ -32,45 +31,38 @@ func TestAdminUsersManagement(t *testing.T) {
 	handler, err := New(db, cron.New(db), "test", cfg)
 	require.NoError(t, err)
 
-	pwCookie, pwSession := signIn(t, db, handler, cfg)
+	rootCookie, rootSession := samlSignIn(t, db, handler, fakeIdP, "root@tum.de")
 
-	// 1. Empty state on /admin/users.
-	listResp := adminRequest(handler, http.MethodGet, "/admin/users", nil, pwCookie)
+	// 1. The seeded admin is listed.
+	listResp := adminRequest(handler, http.MethodGet, "/admin/users", nil, rootCookie)
 	require.Equal(t, http.StatusOK, listResp.Code)
-	require.Contains(t, listResp.Body.String(), "No allowlisted users yet")
+	require.Contains(t, listResp.Body.String(), "root@tum.de")
 
 	// 2. Rejects invalid subject (whitespace / empty).
 	badResp := adminRequest(handler, http.MethodPost, "/admin/users", url.Values{
-		"csrf":    {pwSession.CSRFToken},
+		"csrf":    {rootSession.CSRFToken},
 		"subject": {"has space@tum.de"},
-	}, pwCookie)
+	}, rootCookie)
 	require.Equal(t, http.StatusBadRequest, badResp.Code)
 
 	// 3. Add a user via the admin interface.
 	addResp := adminRequest(handler, http.MethodPost, "/admin/users", url.Values{
-		"csrf":         {pwSession.CSRFToken},
+		"csrf":         {rootSession.CSRFToken},
 		"subject":      {"ab12cde@tum.de"},
 		"display_name": {"Initial Name"},
-	}, pwCookie)
+	}, rootCookie)
 	require.Equal(t, http.StatusSeeOther, addResp.Code, addResp.Body.String())
 	require.Equal(t, "/admin/users", addResp.Header().Get("Location"))
 
 	// Duplicate subject returns 409 Conflict.
 	dupResp := adminRequest(handler, http.MethodPost, "/admin/users", url.Values{
-		"csrf":    {pwSession.CSRFToken},
+		"csrf":    {rootSession.CSRFToken},
 		"subject": {"ab12cde@tum.de"},
-	}, pwCookie)
+	}, rootCookie)
 	require.Equal(t, http.StatusConflict, dupResp.Code)
 
 	// 4. Newly added user can sign in via SAML and their display name is updated from SAML.
-	metaResp := adminRequest(handler, http.MethodGet, "/admin/saml/metadata", nil, nil)
-	var spMeta saml.EntityDescriptor
-	require.NoError(t, xml.Unmarshal(metaResp.Body.Bytes(), &spMeta))
-
-	startResp := adminRequest(handler, http.MethodGet, "/admin/saml/login", nil, nil)
-	samlCookie := findCookie(t, startResp, samlLoginCookie)
-	authnReq, relayState := decodeRedirectAuthnRequest(t, startResp.Header().Get("Location"))
-	validSAML := fakeIdP.signResponse(t, &spMeta, authnReq, "ab12cde@tum.de", nil,
+	samlSessionCookie, samlSession := samlSignIn(t, db, handler, fakeIdP, "ab12cde@tum.de",
 		saml.Attribute{
 			FriendlyName: "givenName",
 			Name:         oidGivenName,
@@ -84,15 +76,6 @@ func TestAdminUsersManagement(t *testing.T) {
 			Values:       []saml.AttributeValue{{Type: "xs:string", Value: "Musterfrau"}},
 		},
 	)
-	acsResp := adminRequest(handler, http.MethodPost, "/admin/saml/acs", url.Values{
-		"SAMLResponse": {validSAML},
-		"RelayState":   {relayState},
-	}, samlCookie)
-	require.Equal(t, http.StatusSeeOther, acsResp.Code, acsResp.Body.String())
-	samlSessionCookie := findCookie(t, acsResp, sessionCookie)
-
-	var samlSession model.AdminSession
-	require.NoError(t, db.First(&samlSession, "token_hash = ?", digest(samlSessionCookie.Value)).Error)
 
 	var user model.AdminUser
 	require.NoError(t, db.First(&user, "subject = ?", "ab12cde@tum.de").Error)
@@ -119,16 +102,16 @@ func TestAdminUsersManagement(t *testing.T) {
 	}, samlSessionCookie)
 	require.Equal(t, http.StatusSeeOther, addSecond.Code)
 
-	auditResp := adminRequest(handler, http.MethodGet, "/admin/audit", nil, pwCookie)
+	auditResp := adminRequest(handler, http.MethodGet, "/admin/audit", nil, rootCookie)
 	require.Equal(t, http.StatusOK, auditResp.Code)
 	require.Contains(t, auditResp.Body.String(), "Admin user added")
 	require.Contains(t, auditResp.Body.String(), "Erika Musterfrau")
 	require.Contains(t, auditResp.Body.String(), "cd34efg@tum.de")
 
-	// 8. Removing the SAML user via password admin immediately revokes their SAML session.
+	// 8. Removing the SAML user via another admin immediately revokes their SAML session.
 	delResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/admin/users/%d/delete", user.ID), url.Values{
-		"csrf": {pwSession.CSRFToken},
-	}, pwCookie)
+		"csrf": {rootSession.CSRFToken},
+	}, rootCookie)
 	require.Equal(t, http.StatusSeeOther, delResp.Code, delResp.Body.String())
 
 	afterDelResp := adminRequest(handler, http.MethodGet, "/admin/", nil, samlSessionCookie)
@@ -136,7 +119,7 @@ func TestAdminUsersManagement(t *testing.T) {
 	require.Equal(t, "/admin/login", afterDelResp.Header().Get("Location"))
 
 	// Audit history records the removal.
-	auditAfterDel := adminRequest(handler, http.MethodGet, "/admin/audit", nil, pwCookie)
+	auditAfterDel := adminRequest(handler, http.MethodGet, "/admin/audit", nil, rootCookie)
 	require.Equal(t, http.StatusOK, auditAfterDel.Code)
 	require.Contains(t, auditAfterDel.Body.String(), "Admin user removed")
 }

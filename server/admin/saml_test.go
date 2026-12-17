@@ -24,6 +24,7 @@ import (
 	"github.com/TUM-Dev/Campus-Backend/server/utils"
 	"github.com/crewjam/saml"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 func generateTestCertAndKey(t *testing.T, commonName string) (*x509.Certificate, *rsa.PrivateKey, string, string) {
@@ -160,6 +161,26 @@ func decodeRedirectAuthnRequest(t *testing.T, location string) (*saml.AuthnReque
 	return &authnReq, parsed.Query().Get("RelayState")
 }
 
+// samlSignIn completes an SP-initiated SAML login for subject and returns the session.
+func samlSignIn(t *testing.T, db *gorm.DB, handler http.Handler, idp *fakeSAMLIdP, subject string, attrs ...saml.Attribute) (*http.Cookie, model.AdminSession) {
+	t.Helper()
+	metaResp := adminRequest(handler, http.MethodGet, "/admin/saml/metadata", nil, nil)
+	var spMeta saml.EntityDescriptor
+	require.NoError(t, xml.Unmarshal(metaResp.Body.Bytes(), &spMeta))
+	startResp := adminRequest(handler, http.MethodGet, "/admin/saml/login", nil, nil)
+	loginCookie := findCookie(t, startResp, samlLoginCookie)
+	authnReq, relayState := decodeRedirectAuthnRequest(t, startResp.Header().Get("Location"))
+	acsResp := adminRequest(handler, http.MethodPost, "/admin/saml/acs", url.Values{
+		"SAMLResponse": {idp.signResponse(t, &spMeta, authnReq, subject, nil, attrs...)},
+		"RelayState":   {relayState},
+	}, loginCookie)
+	require.Equal(t, http.StatusSeeOther, acsResp.Code, acsResp.Body.String())
+	cookie := findCookie(t, acsResp, sessionCookie)
+	var session model.AdminSession
+	require.NoError(t, db.First(&session, "token_hash = ?", digest(cookie.Value)).Error)
+	return cookie, session
+}
+
 func TestSAMLConfigValidation(t *testing.T) {
 	_, _, certPEM, keyPEM := generateTestCertAndKey(t, "admin.example")
 	_, _, otherCertPEM, _ := generateTestCertAndKey(t, "other.example")
@@ -187,6 +208,18 @@ func TestSAMLConfigValidation(t *testing.T) {
 			},
 		}
 		require.NoError(t, cfg.validate())
+	})
+
+	t.Run("SAML with password rejected", func(t *testing.T) {
+		cfg := Config{
+			BaseURL:        "https://admin.example",
+			PasswordSHA256: passwordHash(testPassword),
+			SAML: SAMLConfig{
+				CertPEM: certPEM,
+				KeyPEM:  keyPEM,
+			},
+		}
+		require.ErrorContains(t, cfg.validate(), "not both")
 	})
 
 	t.Run("mismatched cert and key rejected", func(t *testing.T) {
@@ -289,14 +322,13 @@ func TestExtractSAMLName(t *testing.T) {
 	})
 }
 
-func TestAdminSAMLLoginAndCoexistence(t *testing.T) {
+func TestAdminSAMLLogin(t *testing.T) {
 	db := utils.SetupTestContainer(context.Background(), t)
 	_, _, spCertPEM, spKeyPEM := generateTestCertAndKey(t, "admin.example")
 	fakeIdP := newFakeSAMLIdP(t)
 
 	cfg := Config{
 		BaseURL:         "https://admin.example",
-		PasswordSHA256:  passwordHash(testPassword),
 		AllowedSubjects: []string{"ab12cde@tum.de"},
 		SAML: SAMLConfig{
 			CertPEM:     spCertPEM,
@@ -328,11 +360,13 @@ func TestAdminSAMLLoginAndCoexistence(t *testing.T) {
 	require.NotNil(t, attrs[1].IsRequired)
 	require.True(t, *attrs[1].IsRequired)
 
-	// 2. Login page offers both SAML and password login.
+	// 2. Login page offers SAML only; the password form and endpoint are absent.
 	loginPageResp := adminRequest(handler, http.MethodGet, "/admin/login", nil, nil)
 	require.Equal(t, http.StatusOK, loginPageResp.Code)
 	require.Contains(t, loginPageResp.Body.String(), "/admin/saml/login")
-	require.Contains(t, loginPageResp.Body.String(), `action="/admin/login"`)
+	require.NotContains(t, loginPageResp.Body.String(), `name="password"`)
+	pwPost := adminRequest(handler, http.MethodPost, "/admin/login", url.Values{"password": {testPassword}}, nil)
+	require.Equal(t, http.StatusMethodNotAllowed, pwPost.Code)
 
 	// 3. SP-initiated SAML login sets SameSite=None cookie and redirects to IdP.
 	startResp := adminRequest(handler, http.MethodGet, "/admin/saml/login", nil, nil)
@@ -397,13 +431,7 @@ func TestAdminSAMLLoginAndCoexistence(t *testing.T) {
 	require.Contains(t, dashResp.Body.String(), "ab12cde@tum.de")
 	require.Contains(t, dashResp.Body.String(), "Max Mustermann")
 
-	// 7. Password login continues to work alongside SAML.
-	pwCookie, pwSession := signIn(t, db, handler, cfg)
-	require.Equal(t, passwordSubject, pwSession.Subject)
-	pwDash := adminRequest(handler, http.MethodGet, "/admin/", nil, pwCookie)
-	require.Equal(t, http.StatusOK, pwDash.Code)
-
-	// 8. Removing the SAML subject from admin_users revokes the SAML session on restart while keeping password session alive.
+	// 7. Removing the SAML subject from admin_users revokes the SAML session on restart.
 	require.NoError(t, db.Create(&model.AdminUser{Subject: "other@tum.de", AddedBy: "admin"}).Error)
 	require.NoError(t, db.Delete(&model.AdminUser{}, "subject = ?", "ab12cde@tum.de").Error)
 	handlerAfterRevoke, err := New(db, cron.New(db), "test", cfg)
@@ -412,35 +440,6 @@ func TestAdminSAMLLoginAndCoexistence(t *testing.T) {
 	revokedDash := adminRequest(handlerAfterRevoke, http.MethodGet, "/admin/", nil, sessionC)
 	require.Equal(t, http.StatusSeeOther, revokedDash.Code)
 	require.Equal(t, "/admin/login", revokedDash.Header().Get("Location"))
-
-	pwStillValid := adminRequest(handlerAfterRevoke, http.MethodGet, "/admin/", nil, pwCookie)
-	require.Equal(t, http.StatusOK, pwStillValid.Code)
-}
-
-func TestSAMLOnlyDisablesPasswordPost(t *testing.T) {
-	db := utils.SetupTestContainer(context.Background(), t)
-	_, _, spCertPEM, spKeyPEM := generateTestCertAndKey(t, "admin.example")
-	fakeIdP := newFakeSAMLIdP(t)
-
-	cfg := Config{
-		BaseURL:         "https://admin.example",
-		AllowedSubjects: []string{"ab12cde@tum.de"},
-		SAML: SAMLConfig{
-			CertPEM:     spCertPEM,
-			KeyPEM:      spKeyPEM,
-			idpMetadata: fakeIdP.metadata,
-		},
-	}
-	handler, err := New(db, cron.New(db), "test", cfg)
-	require.NoError(t, err)
-
-	loginPageResp := adminRequest(handler, http.MethodGet, "/admin/login", nil, nil)
-	require.Equal(t, http.StatusOK, loginPageResp.Code)
-	require.Contains(t, loginPageResp.Body.String(), "/admin/saml/login")
-	require.NotContains(t, loginPageResp.Body.String(), `name="password"`)
-
-	pwPost := adminRequest(handler, http.MethodPost, "/admin/login", url.Values{"password": {testPassword}}, nil)
-	require.Equal(t, http.StatusMethodNotAllowed, pwPost.Code)
 }
 
 func TestFetchIDPMetadata(t *testing.T) {

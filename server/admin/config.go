@@ -110,8 +110,8 @@ func (c Config) validate() error {
 	if !c.configured() {
 		return nil
 	}
-	if !c.passwordEnabled() && !c.samlEnabled() {
-		return fmt.Errorf("admin requires ADMIN_PASSWORD_SHA256 and/or SAML settings when ADMIN_BASE_URL or ADMIN_ALLOWED_SUBJECTS is set")
+	if c.passwordEnabled() == c.samlEnabled() {
+		return fmt.Errorf("admin requires either ADMIN_PASSWORD_SHA256 or SAML settings, not both")
 	}
 	if c.passwordEnabled() {
 		if _, err := c.passwordDigest(); err != nil {
