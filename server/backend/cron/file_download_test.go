@@ -40,6 +40,13 @@ func TestMaybeResizeImage(t *testing.T) {
 	})
 }
 
+func TestCanEncode(t *testing.T) {
+	require.True(t, canEncode("student_council/logo.jpg"))
+	require.True(t, canEncode("student_council/logo.png"))
+	// webp can be decoded, but not saved, so it must not be resized
+	require.False(t, canEncode("student_council/logo.webp"))
+}
+
 func TestEnsureFileDoesNotExist(t *testing.T) {
 	tmpFilePath := "test_dir/test_file.txt"
 	defer func() { _ = os.RemoveAll("test_dir") }()

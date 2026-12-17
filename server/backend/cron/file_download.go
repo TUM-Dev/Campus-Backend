@@ -60,7 +60,7 @@ func (c *CronService) downloadPendingFile(file model.File) error {
 	if err != nil {
 		return err
 	}
-	if !mime.Is("image/svg+xml") && strings.HasPrefix(mime.String(), "image/") {
+	if !mime.Is("image/svg+xml") && strings.HasPrefix(mime.String(), "image/") && canEncode(dstPath) {
 		if err := resizeImage(dstPath); err != nil {
 			return err
 		}
@@ -75,6 +75,13 @@ func ensureFileDoesNotExist(dstPath string) error {
 		return os.Remove(dstPath)
 	}
 	return os.MkdirAll(path.Dir(dstPath), 0755)
+}
+
+// canEncode reports whether resizeImage can save to dstPath, which picks the encoder by file extension.
+// Other images (e.g. .webp, which can only be decoded) are kept as downloaded.
+func canEncode(dstPath string) bool {
+	_, err := imaging.FormatFromFilename(dstPath)
+	return err == nil
 }
 
 // resizeImage resizes the image if it's an image to 1280px width keeping the aspect ratio
