@@ -165,7 +165,11 @@ func (s *server) eventVisibility(w http.ResponseWriter, r *http.Request, session
 		if err := tx.Model(&event).Update("published", publish).Error; err != nil {
 			return err
 		}
-		return recordEventChange(tx, session.Subject, "event."+action, before, s.eventInput(event))
+		change := eventHidden
+		if publish {
+			change = eventRestored
+		}
+		return recordChange(tx, session.Subject, change, eventChange{Before: before, After: s.eventInput(event)})
 	})
 	if err != nil {
 		s.eventError(w, err)

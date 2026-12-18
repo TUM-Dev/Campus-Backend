@@ -1,16 +1,13 @@
 package admin
 
 import (
-	"cmp"
 	"crypto/subtle"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/TUM-Dev/Campus-Backend/server/model"
-	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -19,11 +16,6 @@ type usersPage struct {
 	page
 	pagination
 	Users []model.AdminUser
-}
-
-type userAuditDetails struct {
-	Subject     string `json:"subject"`
-	DisplayName string `json:"display_name,omitempty"`
 }
 
 var (
@@ -86,15 +78,7 @@ func (s *server) addUser(w http.ResponseWriter, r *http.Request, session model.A
 		if err := tx.Create(&user).Error; err != nil {
 			return err
 		}
-		details, err := json.Marshal(userAuditDetails{Subject: subject, DisplayName: displayName})
-		if err != nil {
-			return err
-		}
-		return tx.Create(&model.AdminAudit{
-			Subject: session.Subject,
-			Action:  "user.add",
-			Details: string(details),
-		}).Error
+		return recordChange(tx, session.Subject, userAdded, userChange{Subject: subject, DisplayName: displayName})
 	})
 	if errors.Is(err, errDuplicateAdminUser) {
 		http.Error(w, err.Error(), http.StatusConflict)
@@ -127,15 +111,7 @@ func (s *server) deleteUser(w http.ResponseWriter, r *http.Request, session mode
 		if err := s.sessions.revokeRejected(tx, user.Subject); err != nil {
 			return err
 		}
-		details, err := json.Marshal(userAuditDetails{Subject: user.Subject, DisplayName: user.DisplayName})
-		if err != nil {
-			return err
-		}
-		return tx.Create(&model.AdminAudit{
-			Subject: session.Subject,
-			Action:  "user.remove",
-			Details: string(details),
-		}).Error
+		return recordChange(tx, session.Subject, userRemoved, userChange{Subject: user.Subject, DisplayName: user.DisplayName})
 	})
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		http.Error(w, "User not found.", http.StatusNotFound)
@@ -150,34 +126,4 @@ func (s *server) deleteUser(w http.ResponseWriter, r *http.Request, session mode
 		return
 	}
 	http.Redirect(w, r, "/admin/users", http.StatusSeeOther)
-}
-
-func userAuditView(entry model.AdminAudit) auditEntry {
-	view := auditEntry{
-		AdminAudit: entry,
-		Target:     "Admin user",
-		Created:    entry.Action == "user.add",
-		Removed:    entry.Action == "user.remove",
-	}
-	switch entry.Action {
-	case "user.add":
-		view.ActionLabel = "Admin user added"
-		view.Kind = "added"
-	case "user.remove":
-		view.ActionLabel = "Admin user removed"
-		view.Kind = "removed"
-	}
-	var details userAuditDetails
-	if err := json.Unmarshal([]byte(entry.Details), &details); err != nil || view.ActionLabel == "" || details.Subject == "" {
-		log.WithField("audit_id", entry.ID).Error("invalid user change details")
-		view.InvalidDetails = true
-		return view
-	}
-	view.Title = cmp.Or(details.DisplayName, details.Subject)
-	if view.Created {
-		view.addChanges([]auditChange{{"Subject", "", details.Subject}, {"Name", "", details.DisplayName}})
-	} else {
-		view.addChanges([]auditChange{{"Subject", details.Subject, ""}, {"Name", details.DisplayName, ""}})
-	}
-	return view
 }
