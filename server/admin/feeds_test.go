@@ -370,7 +370,7 @@ func TestAdminFeedLanguages(t *testing.T) {
 	require.NoError(t, db.First(&updated, en.Source).Error)
 	require.False(t, updated.FeedGroup.Valid)
 	require.Equal(t, model.FeedMixed, updated.Language)
-	var entry model.AdminAudit
-	require.NoError(t, db.Last(&entry).Error)
-	require.Equal(t, []auditChange{{"Language", "English", "Mixed"}, {"Feed group", "campus-news", ""}}, auditView(entry).Changes)
+	latest, _, err := queryChanges(db, auditFilter{}, 0, 1)
+	require.NoError(t, err)
+	require.Equal(t, []auditChange{{"Language", "English", "Mixed"}, {"Feed group", "campus-news", ""}}, latest[0].Changes)
 }

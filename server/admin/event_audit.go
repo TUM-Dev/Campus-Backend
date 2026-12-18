@@ -2,17 +2,13 @@ package admin
 
 import (
 	"cmp"
-	"encoding/json"
-	"fmt"
 
 	"github.com/TUM-Dev/Campus-Backend/server/model"
-	"github.com/guregu/null"
-	log "github.com/sirupsen/logrus"
-	"gorm.io/gorm"
 )
 
 // Store only the editable fields and publication state in history. Calendar
-// values use Berlin wall time, as displayed in the editor.
+// values use Berlin wall time, as displayed in the editor. The JSON field
+// names are stored, so keep them.
 type eventInput struct {
 	ID int64 `json:"id"`
 	// Keep original fields at the top level so historical audit JSON still decodes.
@@ -25,47 +21,34 @@ type eventInput struct {
 	Published bool            `json:"published"`
 }
 
-type eventAuditDetails struct {
+// eventChange records an event before and after a change. Entries written
+// before English texts existed lack the english field.
+type eventChange struct {
 	Before eventInput `json:"before"`
 	After  eventInput `json:"after"`
 }
 
-func recordEventChange(tx *gorm.DB, subject, action string, before, after eventInput) error {
-	details, err := json.Marshal(eventAuditDetails{Before: before, After: after})
-	if err != nil {
-		return err
-	}
-	return tx.Create(&model.AdminAudit{
-		Subject: subject, Action: action, EventID: null.IntFrom(after.ID), Details: string(details),
-	}).Error
+var eventChanges = &auditKind[eventChange]{
+	Key: "event", Plural: "Events",
+	Item:   &auditItem{Column: auditEventID, Name: "event", Label: "Event #%d", EditorURL: "/admin/events/%d"},
+	ItemID: func(change eventChange) int64 { return change.After.ID },
 }
 
-func eventAuditView(entry model.AdminAudit) auditEntry {
-	view := auditEntry{AdminAudit: entry, Target: fmt.Sprintf("Event #%d", entry.EventID.Int64)}
-	switch entry.Action {
-	case "event.create":
-		view.ActionLabel = "Event added"
-		view.Kind = "added"
-		view.Created = true
-	case "event.update":
-		view.ActionLabel = "Event edited"
-		view.Kind = "edited"
-	case "event.hide":
-		view.ActionLabel = "Imported event hidden"
-		view.Kind = "hidden"
-	case "event.restore":
-		view.ActionLabel = "Imported event restored"
-		view.Kind = "restored"
-	}
-	var details eventAuditDetails
-	if err := json.Unmarshal([]byte(entry.Details), &details); err != nil || entry.SourceID.Valid ||
-		view.ActionLabel == "" || details.After.ID != entry.EventID.Int64 || (details.After.Title == "" && details.After.English.Title == "") {
-		log.WithField("audit_id", entry.ID).Error("invalid event change details")
-		view.InvalidDetails = true
-		return view
-	}
-	before, after := details.Before, details.After
+// Manual events are added and edited in the editor. Imported events can only
+// be hidden and restored.
+var (
+	eventCreated  = eventChanges.action("event.create", "Event added", "added").withEditorLink()
+	eventUpdated  = eventChanges.action("event.update", "Event edited", "edited").withEditorLink()
+	eventHidden   = eventChanges.action("event.hide", "Imported event hidden", "hidden")
+	eventRestored = eventChanges.action("event.restore", "Imported event restored", "restored")
+)
+
+func (change eventChange) describe(view *auditEntry) bool {
+	before, after := change.Before, change.After
 	view.Title = cmp.Or(after.Title, after.English.Title)
+	if view.Title == "" {
+		return false
+	}
 	visibility := func(published bool) string {
 		if published {
 			return "Published"
@@ -98,5 +81,5 @@ func eventAuditView(entry model.AdminAudit) auditEntry {
 			{"Link" + suffix, text.before.Link, text.after.Link},
 		})
 	}
-	return view
+	return true
 }

@@ -6,6 +6,65 @@ import (
 	"unicode"
 )
 
+// Mode chooses how a change is shown: "inline" values are short enough to
+// show whole, "url" values have no spaces and are shown whole with their
+// shared prefix dimmed, and "words" and "text" values highlight the changed
+// words, inline or as before and after excerpts.
+func (c auditChange) Mode() string {
+	switch {
+	case c.Before == "" || c.After == "" || len(c.Before)+len(c.After) <= 40:
+		return "inline"
+	case !strings.ContainsFunc(c.Before+c.After, unicode.IsSpace):
+		return "url"
+	case len(c.Before)+len(c.After) > 120 || strings.ContainsRune(c.Before+c.After, '\n'):
+		return "text"
+	default:
+		return "words"
+	}
+}
+
+// Prefix returns the part of both values up to the last shared slash.
+func (c auditChange) Prefix() string {
+	n := 0
+	for n < len(c.Before) && n < len(c.After) && c.Before[n] == c.After[n] {
+		n++
+	}
+	return c.Before[:strings.LastIndexByte(c.Before[:n], '/')+1]
+}
+
+type auditDiff struct {
+	Before, After []diffSegment
+	// Removed and Added report whether any text was removed or added.
+	Removed, Added bool
+	// Shortened is set if unchanged text was left out of the excerpts.
+	Shortened bool
+}
+
+// Diff marks the words that differ between the values. For long text, it
+// keeps only the changed passages and some context.
+func (c auditChange) Diff() auditDiff {
+	before, after := wordDiff(c.Before, c.After)
+	if c.Mode() != "text" {
+		return auditDiff{Before: before, After: after}
+	}
+	diff := auditDiff{Removed: anyChanged(before), Added: anyChanged(after)}
+	var shortenedBefore, shortenedAfter bool
+	diff.Before, shortenedBefore = excerpt(before)
+	diff.After, shortenedAfter = excerpt(after)
+	// A side without changes is only shown in the full text.
+	diff.Shortened = shortenedBefore && diff.Removed || shortenedAfter && diff.Added || !diff.Removed || !diff.Added
+	return diff
+}
+
+func anyChanged(segments []diffSegment) bool {
+	for _, segment := range segments {
+		if segment.Changed {
+			return true
+		}
+	}
+	return false
+}
+
 type diffSegment struct {
 	Text    string
 	Changed bool

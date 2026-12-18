@@ -2,7 +2,7 @@
 <form class="filter-bar audit-filters" method="get" action="/admin/audit">
 
 <div class="form-field"><label for="audit-actor">Changed by</label><select name="actor" id="audit-actor"><option value="">Anyone</option>{{range .Actors}}<option value="{{.Subject}}" {{if eq $.Filter.Actor .Subject}}selected{{end}}>{{if .Name}}{{.Name}} ({{.Subject}}){{else}}{{.Subject}}{{end}}</option>{{end}}</select></div>
-<div class="form-field"><label for="audit-kind">Type</label><select name="kind" id="audit-kind"><option value="">All changes</option><option value="event" {{if eq .Filter.Kind "event"}}selected{{end}}>Events</option><option value="feed" {{if eq .Filter.Kind "feed"}}selected{{end}}>Feeds</option><option value="user" {{if eq .Filter.Kind "user"}}selected{{end}}>Admin users</option><option value="rating" {{if eq .Filter.Kind "rating"}}selected{{end}}>Ratings</option></select></div>
+<div class="form-field"><label for="audit-kind">Type</label><select name="kind" id="audit-kind"><option value="">All changes</option>{{range .Kinds}}<option value="{{.Key}}" {{if eq $.Filter.Kind .Key}}selected{{end}}>{{.Label}}</option>{{end}}</select></div>
 <div class="form-field audit-item"><label for="audit-item">Item <span class="audit-hint">e.g. event 4412, source 12</span></label><input name="item" id="audit-item" value="{{.Filter.Item}}"></div>
 <div class="form-field audit-date"><label for="audit-from">From</label><input type="date" name="from" id="audit-from" value="{{.Filter.From}}"></div>
 <div class="form-field audit-date"><label for="audit-to">To</label><input type="date" name="to" id="audit-to" value="{{.Filter.To}}"></div>
@@ -14,7 +14,7 @@
 {{range .Days}}<div class="audit-day">
 <h2 class="audit-day-heading">{{.Label}}</h2>
 <ol class="audit-entries">
-{{range .Entries}}{{$entry := .}}<li class="audit-entry audit-{{if .InvalidDetails}}invalid{{else}}{{.Kind}}{{end}}" id="change-{{.ID}}">
+{{range .Entries}}{{$entry := .}}<li class="audit-entry audit-{{if .InvalidDetails}}invalid{{else}}{{.Effect}}{{end}}" id="change-{{.ID}}">
 <time datetime="{{.CreatedAt.UTC.Format "2006-01-02T15:04:05Z"}}" title="{{.CreatedAt.UTC.Format "2006-01-02 15:04:05 UTC"}}"><span>{{.Local.Format "15:04:05"}}<small>{{.Local.Format "MST"}}</small></span><small class="audit-utc">{{if ne (.Local.Format "2006-01-02") (.CreatedAt.UTC.Format "2006-01-02")}}{{.CreatedAt.UTC.Format "2006-01-02"}} {{end}}{{.CreatedAt.UTC.Format "15:04:05"}} UTC</small></time>
 <a class="audit-actor" href="/admin/audit?actor={{.Subject}}" title="Show every change by {{.Subject}}">{{if .ActorName}}<span>{{.ActorName}}</span>{{end}}<small>{{.Subject}}</small></a>
 <span class="audit-summary"><span class="audit-action">{{if .InvalidDetails}}Details unavailable{{else}}{{.ActionLabel}}{{end}}</span>
