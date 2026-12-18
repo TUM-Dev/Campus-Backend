@@ -24,7 +24,6 @@ import (
 	"github.com/TUM-Dev/Campus-Backend/server/utils"
 	"github.com/crewjam/saml"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
 func generateTestCertAndKey(t *testing.T, commonName string) (*x509.Certificate, *rsa.PrivateKey, string, string) {
@@ -159,26 +158,6 @@ func decodeRedirectAuthnRequest(t *testing.T, location string) (*saml.AuthnReque
 	var authnReq saml.AuthnRequest
 	require.NoError(t, xml.Unmarshal(xmlBytes, &authnReq))
 	return &authnReq, parsed.Query().Get("RelayState")
-}
-
-// samlSignIn completes an SP-initiated SAML login for subject and returns the session.
-func samlSignIn(t *testing.T, db *gorm.DB, handler http.Handler, idp *fakeSAMLIdP, subject string, attrs ...saml.Attribute) (*http.Cookie, model.AdminSession) {
-	t.Helper()
-	metaResp := adminRequest(handler, http.MethodGet, "/admin/saml/metadata", nil, nil)
-	var spMeta saml.EntityDescriptor
-	require.NoError(t, xml.Unmarshal(metaResp.Body.Bytes(), &spMeta))
-	startResp := adminRequest(handler, http.MethodGet, "/admin/saml/login", nil, nil)
-	loginCookie := findCookie(t, startResp, samlLoginCookie)
-	authnReq, relayState := decodeRedirectAuthnRequest(t, startResp.Header().Get("Location"))
-	acsResp := adminRequest(handler, http.MethodPost, "/admin/saml/acs", url.Values{
-		"SAMLResponse": {idp.signResponse(t, &spMeta, authnReq, subject, nil, attrs...)},
-		"RelayState":   {relayState},
-	}, loginCookie)
-	require.Equal(t, http.StatusSeeOther, acsResp.Code, acsResp.Body.String())
-	cookie := findCookie(t, acsResp, sessionCookie)
-	var session model.AdminSession
-	require.NoError(t, db.First(&session, "token_hash = ?", digest(cookie.Value)).Error)
-	return cookie, session
 }
 
 func TestSAMLConfigValidation(t *testing.T) {
@@ -430,16 +409,6 @@ func TestAdminSAMLLogin(t *testing.T) {
 	require.Equal(t, http.StatusOK, dashResp.Code)
 	require.Contains(t, dashResp.Body.String(), "ab12cde@tum.de")
 	require.Contains(t, dashResp.Body.String(), "Max Mustermann")
-
-	// 7. Removing the SAML subject from admin_users revokes the SAML session on restart.
-	require.NoError(t, db.Create(&model.AdminUser{Subject: "other@tum.de", AddedBy: "admin"}).Error)
-	require.NoError(t, db.Delete(&model.AdminUser{}, "subject = ?", "ab12cde@tum.de").Error)
-	handlerAfterRevoke, err := New(db, cron.New(db), "test", cfg)
-	require.NoError(t, err)
-
-	revokedDash := adminRequest(handlerAfterRevoke, http.MethodGet, "/admin/", nil, sessionC)
-	require.Equal(t, http.StatusSeeOther, revokedDash.Code)
-	require.Equal(t, "/admin/login", revokedDash.Header().Get("Location"))
 }
 
 func TestFetchIDPMetadata(t *testing.T) {

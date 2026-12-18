@@ -184,12 +184,6 @@ func (c Config) passwordDigest() ([]byte, error) {
 	return digest, nil
 }
 
-// sessionIssuer binds sessions to the configured password, so rotating it signs everyone out.
-func (c Config) sessionIssuer() string {
-	fingerprint := sha256.Sum256([]byte("campus-admin-password\x00" + c.PasswordSHA256))
-	return "password:" + hex.EncodeToString(fingerprint[:8])
-}
-
 func isASCII(s string) bool {
 	for i := 0; i < len(s); i++ {
 		if s[i] >= 0x80 {

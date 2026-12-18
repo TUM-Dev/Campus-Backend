@@ -199,20 +199,6 @@ func (p *samlProvider) openLoginFlow(value string) (samlLoginFlow, error) {
 	return flow, nil
 }
 
-func setCrossSiteCookie(w http.ResponseWriter, name, value string, lifetime time.Duration) {
-	http.SetCookie(w, &http.Cookie{
-		Name: name, Value: value, Path: "/", Secure: true, HttpOnly: true,
-		SameSite: http.SameSiteNoneMode, MaxAge: int(lifetime.Seconds()),
-	})
-}
-
-func clearCrossSiteCookie(w http.ResponseWriter, name string) {
-	http.SetCookie(w, &http.Cookie{
-		Name: name, Path: "/", Secure: true, HttpOnly: true,
-		SameSite: http.SameSiteNoneMode, MaxAge: -1,
-	})
-}
-
 func (p *samlProvider) metadata() *saml.EntityDescriptor {
 	meta := p.sp.Metadata()
 	if len(meta.SPSSODescriptors) > 0 {
@@ -300,7 +286,7 @@ func (s *server) samlLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// ACS receives a cross-site POST from the IdP, so the login state cookie must use SameSite=None.
-	setCrossSiteCookie(w, samlLoginCookie, cookie, samlLoginLifetime)
+	setCookie(w, samlLoginCookie, cookie, samlLoginLifetime, http.SameSiteNoneMode)
 	http.Redirect(w, r, redirectURL.String(), http.StatusSeeOther)
 }
 
@@ -321,7 +307,7 @@ func (s *server) samlACS(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid SAML login state.", http.StatusBadRequest)
 		return
 	}
-	clearCrossSiteCookie(w, samlLoginCookie)
+	clearCookie(w, samlLoginCookie, http.SameSiteNoneMode)
 	if !time.Now().Before(flow.Expires) {
 		http.Error(w, "SAML login expired. Start a new login.", http.StatusBadRequest)
 		return
@@ -338,32 +324,22 @@ func (s *server) samlACS(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "SAML login failed.", http.StatusUnauthorized)
 		return
 	}
-	_, allowed, err := s.allowedSubject(r.Context(), subject)
-	if err != nil {
-		s.internalError(w, err)
-		return
+	var idpSessionEnds []time.Time
+	for _, stmt := range assertion.AuthnStatements {
+		if stmt.SessionNotOnOrAfter != nil {
+			idpSessionEnds = append(idpSessionEnds, *stmt.SessionNotOnOrAfter)
+		}
 	}
-	if !allowed {
+	err = s.sessions.start(w, r, subject, extractSAMLName(assertion), idpSessionEnds...)
+	switch {
+	case errors.Is(err, errSubjectRejected):
 		log.WithField("subject", subject).Warn("admin SAML login denied by subject allowlist")
 		http.Error(w, "This account does not have admin access.", http.StatusForbidden)
 		return
-	}
-	expires := time.Now().Add(sessionLifetime)
-	for _, stmt := range assertion.AuthnStatements {
-		if stmt.SessionNotOnOrAfter != nil && stmt.SessionNotOnOrAfter.Before(expires) {
-			expires = *stmt.SessionNotOnOrAfter
-		}
-	}
-	if !expires.After(time.Now()) {
+	case errors.Is(err, errSessionExpired):
 		http.Error(w, "SAML session has already expired.", http.StatusUnauthorized)
 		return
-	}
-	displayName := extractSAMLName(assertion)
-	if err := s.recordUserLogin(r.Context(), subject, displayName); err != nil {
-		s.internalError(w, err)
-		return
-	}
-	if err := s.startSession(w, r, s.saml.idpEntityID, subject, expires); err != nil {
+	case err != nil:
 		s.internalError(w, err)
 		return
 	}

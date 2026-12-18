@@ -108,7 +108,7 @@ func (s *server) deleteUser(w http.ResponseWriter, r *http.Request, session mode
 		if err := tx.Delete(&user).Error; err != nil {
 			return err
 		}
-		if err := tx.Where("subject = ? AND issuer NOT LIKE ?", user.Subject, "password:%").Delete(&model.AdminSession{}).Error; err != nil {
+		if err := s.sessions.revokeRejected(tx, user.Subject); err != nil {
 			return err
 		}
 		return recordChange(tx, session.Subject, userRemoved, userChange{Subject: user.Subject, DisplayName: user.DisplayName})
