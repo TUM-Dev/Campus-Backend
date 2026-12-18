@@ -87,6 +87,9 @@ section, .panel { padding: 1.5rem; margin-bottom: 1.5rem; }
 input:not([type="checkbox"]), select { width: 100%; min-width: 0; height: 41px; padding: .5rem .7rem; border: 1px solid var(--field-border); border-radius: 0; background: var(--surface); color: var(--text); }
 input::placeholder { color: var(--muted); opacity: .8; }
 input:focus, select:focus { border-color: var(--primary); }
+/* Draw the select chevron ourselves: native arrows sit flush against the
+   edge. Gradients are used because the CSP blocks data: images. */
+select { appearance: none; padding-right: 2.5rem; cursor: pointer; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: calc(100% - 1.15rem) 50%, calc(100% - .8rem) 50%; background-size: .35rem .35rem; background-repeat: no-repeat; }
 .form-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; }
 .checkbox { display: flex; align-items: center; gap: .6rem; font-size: .9rem; }
 input[type="checkbox"] { accent-color: var(--primary); width: 16px; height: 16px; margin: 0; }
@@ -366,3 +369,40 @@ tr:target td { background: var(--surface-soft); }
   .audit-inline .audit-arrow { padding-left: 0; }
   .audit-compare { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Rating moderation */
+.segmented { display: flex; gap: 0; margin-bottom: 1.25rem; border-bottom: 1px solid var(--border); }
+.segmented a { padding: .6rem 1rem; color: var(--muted); font-weight: 600; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.segmented a:hover { color: var(--primary); text-decoration: none; }
+.segmented a[aria-current="page"] { color: var(--primary); border-bottom-color: var(--primary); }
+.button-danger { color: #fff; background: #b3261e; }
+.moderation-result { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin: 0 0 1rem; color: var(--text); border-left: 3px solid var(--primary); font-size: .9rem; }
+.moderation-result p { margin: 0; }
+.filter-bar input[type="search"] { min-width: 14rem; }
+.filter-chip { margin: 0 0 1rem; color: var(--text); }
+.results-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: 1rem; }
+.results-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.rating-heading input[type="checkbox"] { width: 20px; height: 20px; flex-shrink: 0; }
+.rating-heading label { cursor: pointer; }
+.rating-hidden { background: var(--surface-soft); border-style: dashed; border-left: 4px solid var(--muted); }
+.badge-hidden { color: var(--surface); background: var(--text); border-color: var(--text); }
+.rating-footer { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; }
+.rating-footer > .button { flex-shrink: 0; min-width: 6.5rem; }
+.rating-hidden .rating-comment { color: var(--muted); }
+.rating-image { display: inline-block; margin-top: 1rem; }
+.rating-image img { display: block; max-width: 240px; max-height: 180px; border: 1px solid var(--border); }
+.rating-reports { margin-top: 1rem; font-size: .85rem; }
+.rating-reports ul { margin: .25rem 0 0; padding-left: 1.25rem; }
+.rating-device { margin: 1rem 0 0; color: var(--muted); font-size: .8rem; }
+.bulk-bar { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .75rem; margin-top: 1rem; padding: .75rem 1.25rem; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 -4px 12px rgb(0 0 0 / .08); }
+@media (prefers-color-scheme: dark) {
+  .button-danger { color: #151515; background: #ff8a80; }
+}
+@media (max-width: 600px) {
+  .rating-footer { flex-direction: column; align-items: stretch; }
+  .bulk-bar { position: static; box-shadow: none; justify-content: stretch; }
+  .bulk-bar .button { flex: 1; }
+}
+.audit-ratings { display: grid; grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr); gap: .3rem 1rem; margin: .4rem 0 .1rem; padding: 0; list-style: none; font-size: .88rem; }
+.audit-ratings li { display: contents; }
+.audit-ratings .audit-value { overflow-wrap: anywhere; }

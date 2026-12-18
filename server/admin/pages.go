@@ -571,6 +571,8 @@ type auditEntry struct {
 	Created, Removed, InvalidDetails bool
 	Changes                          []auditChange
 	HistoryURL, OpenURL              string
+	// Ratings lists the ratings a moderation action changed.
+	Ratings []ratingAuditItem
 }
 
 func auditView(entry model.AdminAudit) auditEntry {
@@ -578,6 +580,8 @@ func auditView(entry model.AdminAudit) auditEntry {
 	switch {
 	case entry.Action == "user.add" || entry.Action == "user.remove":
 		view = userAuditView(entry)
+	case strings.HasPrefix(entry.Action, "rating."):
+		view = ratingAuditView(entry)
 	case entry.EventID.Valid:
 		view = eventAuditView(entry)
 		view.HistoryURL = fmt.Sprintf("/admin/audit?event=%d", entry.EventID.Int64)
@@ -685,7 +689,7 @@ func (s *server) audit(w http.ResponseWriter, r *http.Request, session model.Adm
 	}
 	switch filter.Kind {
 	case "":
-	case "event", "feed", "user":
+	case "event", "feed", "user", "rating":
 		entriesQuery = entriesQuery.Where("action LIKE ?", filter.Kind+".%")
 	default:
 		http.Error(w, "invalid kind filter", http.StatusBadRequest)
