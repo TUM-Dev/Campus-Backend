@@ -10,28 +10,14 @@ import (
 	"github.com/TUM-Dev/Campus-Backend/server/backend/cron"
 	"github.com/TUM-Dev/Campus-Backend/server/model"
 	"github.com/TUM-Dev/Campus-Backend/server/utils"
-	"github.com/crewjam/saml"
 	"github.com/stretchr/testify/require"
 )
 
 func TestAdminUsersManagement(t *testing.T) {
 	db := utils.SetupTestContainer(context.Background(), t)
-	_, _, spCertPEM, spKeyPEM := generateTestCertAndKey(t, "admin.example")
-	fakeIdP := newFakeSAMLIdP(t)
+	handler, sessions := samlModeHandler(t, db, "root@tum.de")
 
-	cfg := Config{
-		BaseURL:         "https://admin.example",
-		AllowedSubjects: []string{"root@tum.de"},
-		SAML: SAMLConfig{
-			CertPEM:     spCertPEM,
-			KeyPEM:      spKeyPEM,
-			idpMetadata: fakeIdP.metadata,
-		},
-	}
-	handler, err := New(db, cron.New(db), "test", cfg)
-	require.NoError(t, err)
-
-	rootCookie, rootSession := samlSignIn(t, db, handler, fakeIdP, "root@tum.de")
+	rootCookie, rootSession := startSession(t, db, sessions, "root@tum.de", "")
 
 	// 1. The seeded admin is listed.
 	listResp := adminRequest(handler, http.MethodGet, "/admin/users", nil, rootCookie)
@@ -61,21 +47,8 @@ func TestAdminUsersManagement(t *testing.T) {
 	}, rootCookie)
 	require.Equal(t, http.StatusConflict, dupResp.Code)
 
-	// 4. Newly added user can sign in via SAML and their display name is updated from SAML.
-	samlSessionCookie, samlSession := samlSignIn(t, db, handler, fakeIdP, "ab12cde@tum.de",
-		saml.Attribute{
-			FriendlyName: "givenName",
-			Name:         oidGivenName,
-			NameFormat:   samlAttrNameFormat,
-			Values:       []saml.AttributeValue{{Type: "xs:string", Value: "Erika"}},
-		},
-		saml.Attribute{
-			FriendlyName: "sn",
-			Name:         oidSurname,
-			NameFormat:   samlAttrNameFormat,
-			Values:       []saml.AttributeValue{{Type: "xs:string", Value: "Musterfrau"}},
-		},
-	)
+	// 4. Newly added user can sign in and the name the IdP reports replaces the entered one.
+	samlSessionCookie, samlSession := startSession(t, db, sessions, "ab12cde@tum.de", "Erika Musterfrau")
 
 	var user model.AdminUser
 	require.NoError(t, db.First(&user, "subject = ?", "ab12cde@tum.de").Error)
