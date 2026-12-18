@@ -556,7 +556,11 @@ func (s *server) moderateRatings(w http.ResponseWriter, r *http.Request, session
 				return err
 			}
 		}
-		return recordRatingModeration(tx, session.Subject, action, filter.Kind.Key, changed)
+		moderation := ratingsHidden
+		if action == "restore" {
+			moderation = ratingsRestored
+		}
+		return recordChange(tx, session.Subject, moderation, newRatingModeration(filter.Kind.Key, changed))
 	})
 	if errors.Is(err, errTooManyMatches) {
 		http.Error(w, fmt.Sprintf("More than %d ratings match. Narrow the search or device filter and try again.", maxMatchingModeration), http.StatusBadRequest)

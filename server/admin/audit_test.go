@@ -2,7 +2,6 @@ package admin
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -53,20 +52,14 @@ func TestAdminAuditFilters(t *testing.T) {
 	require.NoError(t, err)
 	cookie, _ := signIn(t, db, handler, cfg)
 
-	details := func(v any) string {
-		encoded, err := json.Marshal(v)
-		require.NoError(t, err)
-		return string(encoded)
-	}
-	event := func(id int64, title, start string) eventInput {
-		return eventInput{ID: id, EventText: model.EventText{Title: title}, StartDate: "2026-12-18", StartTime: start}
-	}
 	// 23:30 UTC on 14 December is already 15 December in Berlin.
 	lateEvening := time.Date(2026, 12, 14, 23, 30, 0, 0, time.UTC)
 	entries := []model.AdminAudit{
-		{CreatedAt: lateEvening, Subject: "alice@example.com", Action: "event.update", EventID: null.IntFrom(4412), Details: details(eventAuditDetails{event(4412, "Glühweinabend", "18:00"), event(4412, "Glühweinabend", "17:30")})},
-		{CreatedAt: lateEvening.Add(time.Hour), Subject: "bob@example.com", Action: "user.add", Details: details(userAuditDetails{Subject: "new@example.com"})},
-		{CreatedAt: lateEvening.Add(2 * time.Hour), Subject: "bob@example.com", Action: "feed.update", SourceID: null.IntFrom(12), Details: details(feedAuditDetails{feedInput{ID: 12, Title: "News", Interval: 3600}, feedInput{ID: 12, Title: "News", Interval: 7200}})},
+		{CreatedAt: lateEvening, Subject: "alice@example.com", Action: "event.update", EventID: null.IntFrom(4412),
+			Details: `{"before":{"id":4412,"title":"Glühweinabend","start_date":"2026-12-18","start_time":"18:00"},"after":{"id":4412,"title":"Glühweinabend","start_date":"2026-12-18","start_time":"17:30"}}`},
+		{CreatedAt: lateEvening.Add(time.Hour), Subject: "bob@example.com", Action: "user.add", Details: `{"subject":"new@example.com"}`},
+		{CreatedAt: lateEvening.Add(2 * time.Hour), Subject: "bob@example.com", Action: "feed.update", SourceID: null.IntFrom(12),
+			Details: `{"before":{"id":12,"title":"News","interval":3600},"after":{"id":12,"title":"News","interval":7200}}`},
 	}
 	require.NoError(t, db.Create(&entries).Error)
 
@@ -81,7 +74,7 @@ func TestAdminAuditFilters(t *testing.T) {
 	}{
 		{"", []string{"Showing 1–3 of 3 changes", "Glühweinabend", "Admin user added", "Source edited", "Tuesday, 2026-12-15", "2026-12-14 23:30:00 UTC", "<del>18:00</del>", "<ins>17:30</ins>"}, []string{"Monday, 2026-12-14"}},
 		{"actor=bob%40example.com", []string{"Showing 1–2 of 2 changes", "Admin user added", "Source edited"}, []string{"Glühweinabend"}},
-		{"kind=event", []string{"Showing 1–1 of 1 change", "Glühweinabend"}, []string{"Admin user added"}},
+		{"kind=event", []string{"Showing 1–1 of 1 change", "Glühweinabend", `<option value="event" selected>Events</option>`, `<option value="rating" >Ratings</option>`}, []string{"Admin user added"}},
 		{"item=Event+%234412", []string{"Showing the history of <strong>Glühweinabend (Event #4412)</strong>", `value="event 4412"`, `href="/admin/events/4412"`}, []string{"Source edited"}},
 		{"source=12", []string{"Source edited", `value="source 12"`}, []string{"Glühweinabend"}},
 		{fmt.Sprintf("id=%d", entries[1].ID), []string{"Showing change <strong>#" + fmt.Sprint(entries[1].ID), "Admin user added"}, []string{"Glühweinabend"}},
@@ -105,7 +98,7 @@ func TestAdminAuditFilters(t *testing.T) {
 
 	more := make([]model.AdminAudit, pageSize)
 	for i := range more {
-		more[i] = model.AdminAudit{CreatedAt: lateEvening, Subject: "bob@example.com", Action: "user.add", Details: details(userAuditDetails{Subject: fmt.Sprintf("user%d@example.com", i)})}
+		more[i] = model.AdminAudit{CreatedAt: lateEvening, Subject: "bob@example.com", Action: "user.add", Details: fmt.Sprintf(`{"subject":"user%d@example.com"}`, i)}
 	}
 	require.NoError(t, db.Create(&more).Error)
 	_, body := get("actor=bob%40example.com")

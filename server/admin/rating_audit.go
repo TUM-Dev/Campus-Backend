@@ -1,14 +1,10 @@
 package admin
 
 import (
-	"encoding/json"
 	"fmt"
 	"unicode/utf8"
 
-	"github.com/TUM-Dev/Campus-Backend/server/model"
 	"github.com/guregu/null"
-	log "github.com/sirupsen/logrus"
-	"gorm.io/gorm"
 )
 
 // The audit keeps a copy of each moderated rating so the history stays
@@ -25,46 +21,43 @@ type ratingAuditItem struct {
 	Reports []string `json:"reports,omitempty" gorm:"-"`
 }
 
-type ratingAuditDetails struct {
+// ratingModeration records the ratings of one kind that a moderator hid or
+// restored together.
+type ratingModeration struct {
 	Kind    string            `json:"kind"`
 	Ratings []ratingAuditItem `json:"ratings"`
 }
 
-func recordRatingModeration(tx *gorm.DB, subject, action, kind string, items []ratingAuditItem) error {
-	for i := range items {
-		if utf8.RuneCountInString(items[i].Comment) > auditCommentLimit {
-			items[i].Comment = string([]rune(items[i].Comment)[:auditCommentLimit]) + "…"
+var ratingChanges = &auditKind[ratingModeration]{Key: "rating", Plural: "Ratings", Target: "Ratings"}
+
+var (
+	ratingsHidden   = ratingChanges.action("rating.hide", "Ratings hidden", "hidden")
+	ratingsRestored = ratingChanges.action("rating.restore", "Ratings restored", "restored")
+)
+
+// newRatingModeration copies the moderated ratings of a kind, shortening long comments.
+func newRatingModeration(kind string, ratings []ratingAuditItem) ratingModeration {
+	moderation := ratingModeration{Kind: kind, Ratings: make([]ratingAuditItem, len(ratings))}
+	for i, rating := range ratings {
+		if utf8.RuneCountInString(rating.Comment) > auditCommentLimit {
+			rating.Comment = string([]rune(rating.Comment)[:auditCommentLimit]) + "…"
 		}
+		moderation.Ratings[i] = rating
 	}
-	details, err := json.Marshal(ratingAuditDetails{Kind: kind, Ratings: items})
-	if err != nil {
-		return err
-	}
-	return tx.Create(&model.AdminAudit{Subject: subject, Action: "rating." + action, Details: string(details)}).Error
+	return moderation
 }
 
-func ratingAuditView(entry model.AdminAudit) auditEntry {
-	view := auditEntry{AdminAudit: entry, Target: "Ratings"}
-	switch entry.Action {
-	case "rating.hide":
-		view.ActionLabel, view.Kind = "Ratings hidden", "hidden"
-	case "rating.restore":
-		view.ActionLabel, view.Kind = "Ratings restored", "restored"
-	}
-	var details ratingAuditDetails
-	err := json.Unmarshal([]byte(entry.Details), &details)
-	kind, known := ratingKinds[details.Kind]
-	if err != nil || !known || view.ActionLabel == "" || len(details.Ratings) == 0 || entry.SourceID.Valid || entry.EventID.Valid {
-		log.WithField("audit_id", entry.ID).Error("invalid rating moderation details")
-		view.InvalidDetails = true
-		return view
+func (moderation ratingModeration) describe(view *auditEntry) bool {
+	kind, known := ratingKinds[moderation.Kind]
+	if !known || len(moderation.Ratings) == 0 {
+		return false
 	}
 	noun := kind.Plural
-	if len(details.Ratings) == 1 {
+	if len(moderation.Ratings) == 1 {
 		noun = kind.Plural[:len(kind.Plural)-1]
 	}
-	view.Title = fmt.Sprintf("%d %s", len(details.Ratings), noun)
+	view.Title = fmt.Sprintf("%d %s", len(moderation.Ratings), noun)
 	view.Target = kind.Label + "s"
-	view.Ratings = details.Ratings
-	return view
+	view.Ratings = moderation.Ratings
+	return true
 }

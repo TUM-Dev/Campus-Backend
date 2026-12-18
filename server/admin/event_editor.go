@@ -211,7 +211,7 @@ func (s *server) saveEvent(tx *gorm.DB, subject, revision string, event *model.E
 		if err := tx.Omit(clause.Associations).Create(event).Error; err != nil {
 			return err
 		}
-		return recordEventChange(tx, subject, "event.create", eventInput{}, s.eventInput(*event))
+		return recordChange(tx, subject, eventCreated, eventChange{After: s.eventInput(*event)})
 	}
 	var current model.Event
 	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, event.ID).Error; err != nil {
@@ -232,5 +232,5 @@ func (s *server) saveEvent(tx *gorm.DB, subject, revision string, event *model.E
 	).Updates(event).Error; err != nil {
 		return err
 	}
-	return recordEventChange(tx, subject, "event.update", before, s.eventInput(*event))
+	return recordChange(tx, subject, eventUpdated, eventChange{Before: before, After: s.eventInput(*event)})
 }
