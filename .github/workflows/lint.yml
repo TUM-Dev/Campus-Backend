@@ -89,7 +89,7 @@ jobs:
           delete-branch: true
 
       - name: golangci-lint (server)
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10.0.0
         with:
           version: v2.16.0
           working-directory: server
@@ -98,7 +98,7 @@ jobs:
 
       - name: golangci-lint (client)
         if: steps.changes.outputs.client == 'true'
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10.0.0
         with:
           version: v2.16.0
           working-directory: client
