@@ -1,0 +1,15 @@
+{{.TotalNew}} new club {{if eq .TotalNew 1}}submission{{else}}submissions{{end}} awaiting moderation
+Daily summary from TUM Campus Backend (15:00 Europe/Berlin).
+{{if .Events}}
+Events ({{len .Events}}):
+{{range .Events}}- {{.Title}} — {{.ClubName}} ({{.KindLabel}}){{if .SubmittedBy}} · by {{.SubmittedBy}}{{end}}{{if .SubmittedAt}} · {{.SubmittedAt}}{{end}}{{if .ReviewURL}} · {{.ReviewURL}}{{end}}
+{{end}}{{end}}{{if .Feeds}}
+Newsfeeds ({{len .Feeds}}):
+{{range .Feeds}}- {{.Title}} — {{.ClubName}} ({{.KindLabel}}){{if .SubmittedBy}} · by {{.SubmittedBy}}{{end}}{{if .SubmittedAt}} · {{.SubmittedAt}}{{end}}{{if .ReviewURL}} · {{.ReviewURL}}{{end}}
+{{end}}{{end}}{{if gt .OlderPending 0}}
+{{.OlderPending}} older previously-notified {{if eq .OlderPending 1}}item is{{else}}items are{{end}} still pending review.
+{{end}}{{if .QueueURL}}
+Open moderation queue: {{.QueueURL}}
+{{end}}
+---
+Manage or deactivate your daily moderation digest preferences{{if .PreferencesURL}}: {{.PreferencesURL}}{{else}} in /admin/users.{{end}}

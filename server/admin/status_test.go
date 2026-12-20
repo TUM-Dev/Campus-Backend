@@ -168,3 +168,14 @@ func TestDashboardRowsWithoutResultsAreOnSchedule(t *testing.T) {
 	require.Empty(t, data.Attention)
 	require.Equal(t, "On schedule", data.Jobs[1].State)
 }
+
+func TestDashboardModerationDigestAndNotice(t *testing.T) {
+	facts := healthyFacts()
+	facts.Jobs = append(facts.Jobs, model.Crontab{Cron: 6, Type: null.StringFrom(cron.ModerationDigestType), Interval: 1800, LastRun: int32(statusNow.Add(-20 * time.Hour).Unix())})
+	facts.Fresh.PendingModeration = 2
+	data := buildDashboard(facts, berlin(t))
+	require.Empty(t, data.Attention)
+	require.Len(t, data.Notices, 1)
+	require.Equal(t, "/admin/moderation", data.Notices[0].Link)
+	require.Contains(t, data.Notices[0].Title, "2 club submissions")
+}
