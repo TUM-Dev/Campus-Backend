@@ -42,6 +42,30 @@ func TestMigrate(t *testing.T) {
 	}
 }
 
+func TestClubSelfServiceMigrationReplay(t *testing.T) {
+	t.Parallel()
+	db := newTestDatabase(t, migration.Migrate)
+
+	// Replaying with all DDL already applied must be a no-op.
+	require.NoError(t, db.Exec("DELETE FROM migrations WHERE id = '20261220180000'").Error)
+	require.NoError(t, migration.Migrate(db))
+
+	// Simulate an interruption mid-migration (after admin_users and events.club_id/index,
+	// before fk_events_club and moderation_requests were created).
+	require.NoError(t, db.Exec("DROP TABLE moderation_requests").Error)
+	require.NoError(t, db.Exec("ALTER TABLE events DROP FOREIGN KEY fk_events_club").Error)
+	require.NoError(t, db.Exec("DELETE FROM migrations WHERE id = '20261220180000'").Error)
+	require.NoError(t, migration.Migrate(db))
+
+	require.True(t, db.Migrator().HasTable(&model.ModerationRequest{}))
+	var fkCount int64
+	require.NoError(t, db.Raw(`
+		SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS
+		WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'events'
+		AND CONSTRAINT_NAME = 'fk_events_club' AND CONSTRAINT_TYPE = 'FOREIGN KEY'`).Scan(&fkCount).Error)
+	require.EqualValues(t, 1, fkCount)
+}
+
 func TestStudentCouncilMigration(t *testing.T) {
 	t.Parallel()
 	for name, migrate := range map[string]func(*gorm.DB) error{

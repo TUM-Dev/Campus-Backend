@@ -102,8 +102,9 @@ func (s *server) seedAllowedSubjects() error {
 			}
 			seen[subject] = struct{}{}
 			users = append(users, model.AdminUser{
-				Subject: subject,
-				AddedBy: "env",
+				Subject:                subject,
+				NotifyModerationDigest: true,
+				AddedBy:                "env",
 			})
 		}
 		if len(users) == 0 {
@@ -150,6 +151,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("GET /admin/ratings/{kind}/{id}/image", s.protected(s.ratingImage))
 	mux.HandleFunc("GET /admin/users", s.protected(s.users))
 	mux.HandleFunc("POST /admin/users", s.protected(s.addUser))
+	mux.HandleFunc("POST /admin/users/me/notifications", s.protected(s.updateOwnNotifications))
 	mux.HandleFunc("POST /admin/users/{id}/delete", s.protected(s.deleteUser))
 	mux.HandleFunc("GET /admin/audit", s.protected(s.audit))
 	mux.HandleFunc("POST /admin/logout", s.protected(s.logout))
@@ -210,21 +212,42 @@ func (s *server) protected(next adminHandler) http.HandlerFunc {
 }
 
 func (s *server) protectedWithLimit(next adminHandler, limit int64) http.HandlerFunc {
+	return s.protectedRole(next, limit, false)
+}
+
+func (s *server) protectedRole(next adminHandler, limit int64, clubPortal bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		session, displayName, err := s.sessions.validate(w, r)
 		switch {
 		case errors.Is(err, errNoSession):
 			if r.Method == http.MethodGet {
-				http.Redirect(w, r, "/admin/login", http.StatusSeeOther)
+				loginURL := "/admin/login"
+				if clubPortal {
+					loginURL = "/clubs/login"
+				}
+				http.Redirect(w, r, loginURL, http.StatusSeeOther)
 				return
 			}
-			http.Error(w, "Admin login required.", http.StatusUnauthorized)
+			http.Error(w, "Login required.", http.StatusUnauthorized)
 			return
 		case errors.Is(err, errSessionRevoked):
-			http.Error(w, "Admin access has been revoked.", http.StatusForbidden)
+			http.Error(w, "Access has been revoked.", http.StatusForbidden)
 			return
 		case err != nil:
 			s.internalError(w, err)
+			return
+		}
+		if clubPortal {
+			if len(session.ClubIDs) == 0 {
+				http.Error(w, "Club access required.", http.StatusForbidden)
+				return
+			}
+		} else if !session.IsAdmin {
+			if r.Method == http.MethodGet && r.URL.Path == "/admin/" {
+				http.Redirect(w, r, "/clubs/", http.StatusSeeOther)
+				return
+			}
+			http.Error(w, "Admin access required.", http.StatusForbidden)
 			return
 		}
 		session.DisplayName = displayName

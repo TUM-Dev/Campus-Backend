@@ -4,12 +4,13 @@
 <section class="panel">
 <div class="panel-heading"><h2>Allowlisted admin users</h2></div>
 <div class="table"><table>
-<thead><tr><th>Name</th><th>Subject</th><th>Added</th><th>Last sign-in</th><th></th></tr></thead>
+<thead><tr><th>Name</th><th>Subject</th><th>Moderation digest</th><th>Added</th><th>Last sign-in</th><th></th></tr></thead>
 <tbody>
 {{range .Users}}
 <tr>
   <td>{{if .DisplayName}}{{.DisplayName}}{{else if .LastLoginAt.Valid}}<span class="muted">Not provided</span>{{else}}<span class="muted">Not signed in yet</span>{{end}}</td>
   <td><code>{{.Subject}}</code></td>
+  <td>{{if .Email}}<code>{{.Email}}</code><br>{{if .NotifyModerationDigest}}<span class="badge">Digest on</span>{{else}}<span class="badge badge-warning">Digest off</span>{{end}}{{else}}<span class="muted">No email</span>{{end}}</td>
   <td>{{.CreatedAt.UTC.Format "02 Jan 2006"}}{{if .AddedBy}}<br><small class="muted">by {{.AddedBy}}</small>{{end}}</td>
   <td>{{if .LastLoginAt.Valid}}{{.LastLoginAt.Time.UTC.Format "02 Jan 2006 15:04 UTC"}}{{else}}<span class="muted">Never</span>{{end}}</td>
   <td>{{if eq .Subject $.Subject}}<span class="badge">Current session</span>{{else}}
@@ -27,12 +28,25 @@
 <div class="empty-state">{{template "icon-users"}}<h2>No allowlisted users yet</h2><p>Add a TUM ID to grant admin access via TUM Login.</p></div>
 {{end}}
 {{template "pagination" .}}
-</div><aside class="panel source-create" id="add-user"><div class="panel-heading"><h2>Add admin user</h2></div>
+</div><aside class="source-create">
+{{with .CurrentUser}}
+<section class="panel" id="notification-settings"><div class="panel-heading"><h2>Your notification settings</h2></div>
+<form class="source-form" method="post" action="/admin/users/me/notifications">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<div class="form-field"><label for="own-email">Email</label><input id="own-email" name="email" type="email" maxlength="255" value="{{.Email}}" placeholder="name@tum.de"><small class="muted">Auto-filled from SAML on sign-in when empty.</small></div>
+<label class="checkbox"><input name="notify_moderation_digest" type="checkbox" {{if .NotifyModerationDigest}}checked{{end}}> Receive daily moderation digest (15:00)</label>
+<button class="button button-primary button-wide">Save preferences</button>
+</form>
+</section>
+{{end}}
+<section class="panel" id="add-user"><div class="panel-heading"><h2>Add admin user</h2></div>
 <form class="source-form" method="post" action="/admin/users">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <div class="form-field"><label for="new-subject">Subject</label><input id="new-subject" name="subject" required maxlength="255" placeholder="e.g. ab12cde"><small class="muted">TUM ID (SAML uid).</small></div>
 <div class="form-field"><label for="new-display-name">Name (optional)</label><input id="new-display-name" name="display_name" maxlength="255" placeholder="e.g. Max Mustermann"><small class="muted">Updated automatically from SAML when the person signs in.</small></div>
+<div class="form-field"><label for="new-email">Email (optional)</label><input id="new-email" name="email" type="email" maxlength="255" placeholder="e.g. max@tum.de"><small class="muted">Used for the daily 15:00 moderation digest.</small></div>
 <button class="button button-primary button-wide">Add user</button>
 </form>
 <p class="notice">Removing a user immediately revokes their active SAML sessions. Changes are recorded in history.</p>
+</section>
 </aside></div>{{template "footer"}}{{end}}
