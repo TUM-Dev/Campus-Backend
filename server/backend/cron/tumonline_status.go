@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 	_ "time/tzdata" // The runtime image does not include the zoneinfo database.
+	"unicode"
 
 	"github.com/PuerkitoBio/goquery"
 	"github.com/TUM-Dev/Campus-Backend/server/internal/fcm"
@@ -36,27 +37,43 @@ func parseTUMOnlineStatus(r io.Reader) (tumonlineStatus, error) {
 	return parseTUMOnlineStatusAt(r, time.Now())
 }
 
-func parseTUMOnlineStatusAt(r io.Reader, now time.Time) (tumonlineStatus, error) {
-	var result tumonlineStatus
+func statusHeadingLabel(heading *goquery.Selection) string {
+	// Icons can contain text (e.g. SVG titles). Match the remaining words
+	// exactly, ignoring decorative symbols, counts and whitespace.
+	heading.Find(`svg, [aria-hidden="true"], [role="img"]`).Remove()
+	words := strings.FieldsFunc(heading.Text(), func(r rune) bool { return !unicode.IsLetter(r) })
+	return strings.Join(words, " ")
+}
+
+func currentStatusEntries(r io.Reader) (*goquery.Selection, error) {
 	doc, err := goquery.NewDocumentFromReader(r)
 	if err != nil {
-		return result, err
+		return nil, err
 	}
 	var current *goquery.Selection
 	var future, past bool
 	doc.Find("h2").Each(func(_ int, heading *goquery.Selection) {
-		switch strings.Join(strings.Fields(heading.Text()), " ") {
+		switch statusHeadingLabel(heading) {
 		case "Aktuelle Meldungen", "Current notifications":
 			current = heading.NextUntil("h2")
 		case "Angekündigte Meldungen", "Future notifications":
 			future = true
-		case "Beendete Meldungen ↑", "Past notifications ↑":
+		case "Beendete Meldungen", "Past notifications":
 			past = true
 		}
 	})
 	// A login/error page or changed markup must never clear an active warning.
 	if current == nil || !future || !past || current.Find(".table-headers").Length() != 1 {
-		return result, fmt.Errorf("unrecognized TUM status page structure")
+		return nil, fmt.Errorf("unrecognized TUM status page structure")
+	}
+	return current.Find("a.table-entry"), nil
+}
+
+func parseTUMOnlineStatusAt(r io.Reader, now time.Time) (tumonlineStatus, error) {
+	var result tumonlineStatus
+	entries, err := currentStatusEntries(r)
+	if err != nil {
+		return result, err
 	}
 	var parseErr error
 	var maintenanceEnds, incidentEnds []time.Time
@@ -64,7 +81,7 @@ func parseTUMOnlineStatusAt(r io.Reader, now time.Time) (tumonlineStatus, error)
 	if err != nil {
 		return result, err
 	}
-	current.Find("a.table-entry").Each(func(_ int, entry *goquery.Selection) {
+	entries.Each(func(_ int, entry *goquery.Selection) {
 		service := entry.Find(".entry-service .mobile-bold")
 		title := entry.Find(".entry-problemtype")
 		if service.Length() != 1 || title.Length() != 1 || strings.TrimSpace(service.Text()) == "" || strings.TrimSpace(title.Text()) == "" {

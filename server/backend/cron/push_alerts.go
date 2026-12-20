@@ -41,24 +41,9 @@ type parsedServiceStatus struct {
 // parseTrackedServiceStatuses extracts active outage/maintenance states for TUMonline, Moodle, and eduroam
 // from the TUM IT status page HTML.
 func parseTrackedServiceStatuses(r io.Reader) ([]parsedServiceStatus, error) {
-	doc, err := goquery.NewDocumentFromReader(r)
+	entries, err := currentStatusEntries(r)
 	if err != nil {
 		return nil, err
-	}
-	var current *goquery.Selection
-	var future, past bool
-	doc.Find("h2").Each(func(_ int, heading *goquery.Selection) {
-		switch strings.Join(strings.Fields(heading.Text()), " ") {
-		case "Aktuelle Meldungen", "Current notifications":
-			current = heading.NextUntil("h2")
-		case "Angekündigte Meldungen", "Future notifications":
-			future = true
-		case "Beendete Meldungen ↑", "Past notifications ↑":
-			past = true
-		}
-	})
-	if current == nil || !future || !past || current.Find(".table-headers").Length() != 1 {
-		return nil, fmt.Errorf("unrecognized TUM status page structure")
 	}
 
 	byKey := make(map[string]*parsedServiceStatus, len(trackedITServices))
@@ -67,7 +52,7 @@ func parseTrackedServiceStatuses(r io.Reader) ([]parsedServiceStatus, error) {
 	}
 
 	var parseErr error
-	current.Find("a.table-entry").Each(func(_ int, entry *goquery.Selection) {
+	entries.Each(func(_ int, entry *goquery.Selection) {
 		serviceText := strings.TrimSpace(entry.Find(".entry-service .mobile-bold").Text())
 		title := strings.TrimSpace(entry.Find(".entry-problemtype").Text())
 		if serviceText == "" || title == "" {
