@@ -1,12 +1,15 @@
 package admin
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/TUM-Dev/Campus-Backend/server/model"
@@ -42,15 +45,30 @@ type sessionPolicy struct {
 	mode sessionMode
 }
 
+// sessionPrincipal describes the roles a subject holds for the current request.
+type sessionPrincipal struct {
+	DisplayName string
+	IsAdmin     bool
+	ClubIDs     []uint64
+}
+
+func (p sessionPrincipal) allowed() bool {
+	return p.IsAdmin || len(p.ClubIDs) > 0
+}
+
+func hasClub(session model.AdminSession, clubID uint64) bool {
+	return slices.Contains(session.ClubIDs, clubID)
+}
+
 // sessionMode is what the password and SAML sign-in methods decide differently.
 type sessionMode interface {
 	// issuer is stored on every session the mode starts. Sessions with any other issuer belong to
 	// another password, another IdP or the other sign-in method, and are rejected.
 	issuer() string
-	// holder reports whether subject may hold a session, and the name to show for it.
-	holder(db *gorm.DB, subject string) (displayName string, ok bool, err error)
-	// signedIn records that subject started a session, reporting displayName.
-	signedIn(tx *gorm.DB, subject, displayName string) error
+	// holder returns the roles subject may hold and the name to show for it.
+	holder(db *gorm.DB, subject string) (sessionPrincipal, error)
+	// signedIn records that subject started a session, reporting displayName and optional email.
+	signedIn(tx *gorm.DB, subject, displayName, email string) error
 }
 
 // newPasswordSessions returns the policy for the shared password with the given hex SHA-256 digest.
@@ -70,15 +88,44 @@ func newSAMLSessions(db *gorm.DB, idpEntityID string) *sessionPolicy {
 // The session lasts sessionLifetime, or until the earliest notAfter.
 // It returns errSubjectRejected if subject may not hold a session, and errSessionExpired if the session would already be over.
 func (p *sessionPolicy) start(w http.ResponseWriter, r *http.Request, subject, displayName string, notAfter ...time.Time) error {
+	_, err := p.startWithEmail(w, r, subject, displayName, "", notAfter...)
+	return err
+}
+
+// withSubjectLock serializes sign-in and role removals for the same exact subject across connections.
+func withSubjectLock(ctx context.Context, db *gorm.DB, subject string, fn func(tx *gorm.DB) error) error {
+	key := "campus_subj:" + digest(subject)[:40]
+	return db.WithContext(ctx).Connection(func(conn *gorm.DB) error {
+		var acquired null.Int
+		if err := conn.Session(&gorm.Session{NewDB: true}).Raw("SELECT GET_LOCK(?, 10)", key).Scan(&acquired).Error; err != nil {
+			return err
+		}
+		if !acquired.Valid || acquired.Int64 != 1 {
+			return fmt.Errorf("could not acquire subject lock for %s", subject)
+		}
+		defer func() {
+			conn.Session(&gorm.Session{NewDB: true, Context: context.WithoutCancel(ctx)}).Exec("SELECT RELEASE_LOCK(?)", key)
+		}()
+		return conn.Session(&gorm.Session{NewDB: true}).Transaction(func(tx *gorm.DB) error {
+			return fn(tx.Session(&gorm.Session{NewDB: true}))
+		})
+	})
+}
+
+func (p *sessionPolicy) startWithEmail(w http.ResponseWriter, r *http.Request, subject, displayName, email string, notAfter ...time.Time) (sessionPrincipal, error) {
 	token := secret()
-	var expires time.Time
-	err := p.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
-		// Lock the holder's allowlist row until the session is stored, so a concurrent removal
+	var (
+		expires   time.Time
+		principal sessionPrincipal
+	)
+	err := withSubjectLock(r.Context(), p.db, subject, func(tx *gorm.DB) error {
+		// Lock the holder's allowlist rows until the session is stored, so a concurrent removal
 		// either rejects this sign-in or runs after it and revokes the new session.
-		if _, ok, err := p.mode.holder(tx.Clauses(clause.Locking{Strength: "UPDATE"}), subject); err != nil || !ok {
-			if err != nil {
-				return err
-			}
+		var err error
+		if principal, err = p.mode.holder(tx.Clauses(clause.Locking{Strength: "UPDATE"}), subject); err != nil {
+			return err
+		}
+		if !principal.allowed() {
 			return errSubjectRejected
 		}
 		// Read the clock after the lookup, which may have waited for that lock.
@@ -96,7 +143,7 @@ func (p *sessionPolicy) start(w http.ResponseWriter, r *http.Request, subject, d
 			TokenHash: digest(token), Issuer: p.mode.issuer(), Subject: subject,
 			CSRFToken: secret(), ExpiresAt: expires.Unix(),
 		}
-		if err := p.mode.signedIn(tx, subject, displayName); err != nil {
+		if err := p.mode.signedIn(tx, subject, displayName, email); err != nil {
 			return err
 		}
 		if old, err := r.Cookie(sessionCookie); err == nil {
@@ -110,10 +157,10 @@ func (p *sessionPolicy) start(w http.ResponseWriter, r *http.Request, subject, d
 		return tx.Create(&session).Error
 	})
 	if err != nil {
-		return err
+		return sessionPrincipal{}, err
 	}
 	setCookie(w, sessionCookie, token, time.Until(expires), http.SameSiteLaxMode)
-	return nil
+	return principal, nil
 }
 
 // validate returns the request's session and the name to show for its holder.
@@ -137,20 +184,23 @@ func (p *sessionPolicy) validate(w http.ResponseWriter, r *http.Request) (model.
 	if err != nil {
 		return model.AdminSession{}, "", err
 	}
-	displayName, ok, err := p.accepts(session, now, func(subject string) (string, bool, error) {
+	principal, err := p.accepts(session, now, func(subject string) (sessionPrincipal, error) {
 		return p.mode.holder(db, subject)
 	})
 	if err != nil {
 		return model.AdminSession{}, "", err
 	}
-	if !ok {
+	if !principal.allowed() {
 		if err := db.Delete(&model.AdminSession{}, "token_hash = ?", session.TokenHash).Error; err != nil {
 			return model.AdminSession{}, "", err
 		}
 		clearCookie(w, sessionCookie, http.SameSiteLaxMode)
 		return model.AdminSession{}, "", errSessionRevoked
 	}
-	return session, displayName, nil
+	session.DisplayName = principal.DisplayName
+	session.IsAdmin = principal.IsAdmin
+	session.ClubIDs = principal.ClubIDs
+	return session, principal.DisplayName, nil
 }
 
 // end deletes session and clears its cookie.
@@ -162,6 +212,33 @@ func (p *sessionPolicy) end(w http.ResponseWriter, r *http.Request, session mode
 	return nil
 }
 
+// revokeSubject unconditionally deletes all active sessions for subject (exact byte match)
+// and cleans up expired sessions. Callers removing admin access use this so re-adding the
+// subject later cannot revive a cookie kept alive by club membership.
+func (p *sessionPolicy) revokeSubject(tx *gorm.DB, subject string) error {
+	now := time.Now()
+	if err := tx.Delete(&model.AdminSession{}, "expires_at <= ?", now.Unix()).Error; err != nil {
+		return err
+	}
+	var stored []model.AdminSession
+	result := tx.Session(&gorm.Session{NewDB: true}).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("expires_at > ? AND subject = ?", now.Unix(), subject).
+		FindInBatches(&stored, revokeBatchSize, func(*gorm.DB, int) error {
+			var rejected []string
+			for _, session := range stored {
+				if subtle.ConstantTimeCompare([]byte(session.Subject), []byte(subject)) == 1 {
+					rejected = append(rejected, session.TokenHash)
+				}
+			}
+			if len(rejected) == 0 {
+				return nil
+			}
+			return tx.Session(&gorm.Session{NewDB: true}).Delete(&model.AdminSession{}, "token_hash IN ?", rejected).Error
+		})
+	return result.Error
+}
+
 // revokeRejected deletes the stored sessions the policy no longer accepts: all of them, or only those of subjects.
 // db may be a transaction, so a subject removed from the allowlist loses its sessions together with the removal.
 func (p *sessionPolicy) revokeRejected(db *gorm.DB, subjects ...string) error {
@@ -170,38 +247,40 @@ func (p *sessionPolicy) revokeRejected(db *gorm.DB, subjects ...string) error {
 	if err := db.Delete(&model.AdminSession{}, "expires_at <= ?", now.Unix()).Error; err != nil {
 		return err
 	}
-	query := db.Model(&model.AdminSession{}).Where("expires_at > ?", now.Unix())
+	query := db.Session(&gorm.Session{NewDB: true}).Model(&model.AdminSession{}).Where("expires_at > ?", now.Unix())
+	holderDB := db.Session(&gorm.Session{NewDB: true})
 	if len(subjects) > 0 {
-		query = query.Where("subject IN ?", subjects)
+		query = query.Clauses(clause.Locking{Strength: "UPDATE"}).Where("subject IN ?", subjects)
+		holderDB = holderDB.Clauses(clause.Locking{Strength: "UPDATE"})
 	}
 	// Look each subject up once, however many sessions it holds.
-	holders := make(map[string]bool)
-	holder := func(subject string) (string, bool, error) {
-		if ok, seen := holders[subject]; seen {
-			return "", ok, nil
+	holders := make(map[string]sessionPrincipal)
+	holder := func(subject string) (sessionPrincipal, error) {
+		if principal, seen := holders[subject]; seen {
+			return principal, nil
 		}
-		_, ok, err := p.mode.holder(db, subject)
+		principal, err := p.mode.holder(holderDB, subject)
 		if err == nil {
-			holders[subject] = ok
+			holders[subject] = principal
 		}
-		return "", ok, err
+		return principal, err
 	}
 	var stored []model.AdminSession
 	result := query.FindInBatches(&stored, revokeBatchSize, func(*gorm.DB, int) error {
 		var rejected []string
 		for _, session := range stored {
-			_, ok, err := p.accepts(session, now, holder)
+			principal, err := p.accepts(session, now, holder)
 			if err != nil {
 				return err
 			}
-			if !ok {
+			if !principal.allowed() {
 				rejected = append(rejected, session.TokenHash)
 			}
 		}
 		if len(rejected) == 0 {
 			return nil
 		}
-		return db.Delete(&model.AdminSession{}, "token_hash IN ?", rejected).Error
+		return db.Session(&gorm.Session{NewDB: true}).Delete(&model.AdminSession{}, "token_hash IN ?", rejected).Error
 	})
 	return result.Error
 }
@@ -209,9 +288,9 @@ func (p *sessionPolicy) revokeRejected(db *gorm.DB, subjects ...string) error {
 // accepts is the one rule for which stored sessions are valid, used per request and by revokeRejected.
 // It compares in Go because the admin_sessions columns use a case-insensitive collation.
 // holder is the mode's holder lookup; revokeRejected memoizes it.
-func (p *sessionPolicy) accepts(session model.AdminSession, now time.Time, holder func(subject string) (string, bool, error)) (displayName string, ok bool, err error) {
+func (p *sessionPolicy) accepts(session model.AdminSession, now time.Time, holder func(subject string) (sessionPrincipal, error)) (sessionPrincipal, error) {
 	if session.ExpiresAt <= now.Unix() || session.Issuer != p.mode.issuer() {
-		return "", false, nil
+		return sessionPrincipal{}, nil
 	}
 	return holder(session.Subject)
 }
@@ -226,15 +305,15 @@ func (m passwordMode) issuer() string {
 }
 
 // holder ignores the allowlist: the shared password admits only passwordSubject.
-func (passwordMode) holder(_ *gorm.DB, subject string) (string, bool, error) {
-	return "", subject == passwordSubject, nil
+func (passwordMode) holder(_ *gorm.DB, subject string) (sessionPrincipal, error) {
+	return sessionPrincipal{IsAdmin: subject == passwordSubject}, nil
 }
 
-func (passwordMode) signedIn(*gorm.DB, string, string) error {
+func (passwordMode) signedIn(*gorm.DB, string, string, string) error {
 	return nil
 }
 
-// samlMode binds sessions to the IdP and admits allowlisted subjects.
+// samlMode binds sessions to the IdP and admits allowlisted admin and club subjects.
 type samlMode struct {
 	idpEntityID string
 }
@@ -243,34 +322,52 @@ func (m samlMode) issuer() string {
 	return m.idpEntityID
 }
 
-func (samlMode) holder(db *gorm.DB, subject string) (string, bool, error) {
+func (samlMode) holder(db *gorm.DB, subject string) (sessionPrincipal, error) {
 	if subject == "" || len(subject) > 255 {
-		return "", false, nil
+		return sessionPrincipal{}, nil
 	}
+	var principal sessionPrincipal
 	var user model.AdminUser
-	err := db.Where("subject = ?", subject).First(&user).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return "", false, nil
-	}
-	if err != nil {
-		return "", false, err
+	err := db.Session(&gorm.Session{}).Where("subject = ?", subject).First(&user).Error
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return sessionPrincipal{}, err
 	}
 	// utf8mb4_bin ignores trailing spaces, so the lookup also matches "subject "; only an exact match counts.
-	if subtle.ConstantTimeCompare([]byte(user.Subject), []byte(subject)) != 1 {
-		return "", false, nil
+	if err == nil && subtle.ConstantTimeCompare([]byte(user.Subject), []byte(subject)) == 1 {
+		principal.IsAdmin = true
+		principal.DisplayName = user.DisplayName
 	}
-	return user.DisplayName, true, nil
+	var members []model.ClubMember
+	if err := db.Session(&gorm.Session{}).Where("subject = ?", subject).Order("club_id ASC").Find(&members).Error; err != nil {
+		return sessionPrincipal{}, err
+	}
+	for _, member := range members {
+		if subtle.ConstantTimeCompare([]byte(member.Subject), []byte(subject)) != 1 {
+			continue
+		}
+		principal.ClubIDs = append(principal.ClubIDs, member.ClubID)
+		if principal.DisplayName == "" && member.DisplayName != "" {
+			principal.DisplayName = member.DisplayName
+		}
+	}
+	return principal, nil
 }
 
-// signedIn stores the sign-in time and the name the IdP reported, keeping the stored name if it reported none.
-func (samlMode) signedIn(tx *gorm.DB, subject, displayName string) error {
-	updates := map[string]any{
-		"last_login_at": null.TimeFrom(time.Now().UTC()),
-	}
+// signedIn stores the sign-in time, the IdP display name, and fills empty admin email without overwriting manual edits.
+func (samlMode) signedIn(tx *gorm.DB, subject, displayName, email string) error {
+	updates := map[string]any{"last_login_at": null.TimeFrom(time.Now().UTC())}
 	if displayName != "" {
 		updates["display_name"] = displayName
 	}
-	return tx.Model(&model.AdminUser{}).Where("subject = ?", subject).Updates(updates).Error
+	if err := tx.Model(&model.AdminUser{}).Where("subject = ?", subject).Updates(updates).Error; err != nil {
+		return err
+	}
+	if email != "" {
+		if err := tx.Model(&model.AdminUser{}).Where("subject = ? AND email = ''", subject).Update("email", email).Error; err != nil {
+			return err
+		}
+	}
+	return tx.Model(&model.ClubMember{}).Where("subject = ?", subject).Updates(updates).Error
 }
 
 func secret() string {

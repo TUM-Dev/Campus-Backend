@@ -307,3 +307,51 @@ func TestRevokeRejectedInBatches(t *testing.T) {
 	require.Len(t, remaining, 1)
 	require.Equal(t, digest(kept.Value), remaining[0].TokenHash)
 }
+
+func TestClubMemberAndDualRoleSessions(t *testing.T) {
+	db := utils.SetupTestContainer(context.Background(), t)
+	handler, policy := samlModeHandler(t, db, "admin@tum.de")
+
+	club := model.ClubAccount{Name: "TUM Robotics", AddedBy: "admin@tum.de"}
+	require.NoError(t, db.Create(&club).Error)
+	require.NoError(t, db.Create(&model.ClubMember{ClubID: club.ID, Subject: "club@tum.de", AddedBy: "admin@tum.de"}).Error)
+	require.NoError(t, db.Create(&model.ClubMember{ClubID: club.ID, Subject: "admin@tum.de", AddedBy: "admin@tum.de"}).Error)
+
+	// Club-only user can hold a SAML session, is redirected from /admin/, and blocked from other /admin/* routes.
+	clubCookie, _ := startSession(t, db, policy, "club@tum.de", "Club Lead")
+	sess, display, _, err := validateCookie(policy, clubCookie)
+	require.NoError(t, err)
+	require.Equal(t, "Club Lead", display)
+	require.False(t, sess.IsAdmin)
+	require.Equal(t, []uint64{club.ID}, sess.ClubIDs)
+	require.True(t, hasClub(sess, club.ID))
+
+	dashResp := adminRequest(handler, http.MethodGet, "/admin/", nil, clubCookie)
+	require.Equal(t, http.StatusSeeOther, dashResp.Code)
+	require.Equal(t, "/clubs/", dashResp.Header().Get("Location"))
+	usersResp := adminRequest(handler, http.MethodGet, "/admin/users", nil, clubCookie)
+	require.Equal(t, http.StatusForbidden, usersResp.Code)
+
+	// SAML email auto-fills once when empty and does not overwrite a manual value.
+	_, err = policy.startWithEmail(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "https://admin.example/admin/login", nil), "admin@tum.de", "Admin", "auto@tum.de")
+	require.NoError(t, err)
+	var adminUser model.AdminUser
+	require.NoError(t, db.First(&adminUser, "subject = ?", "admin@tum.de").Error)
+	require.Equal(t, "auto@tum.de", adminUser.Email)
+
+	_, err = policy.startWithEmail(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "https://admin.example/admin/login", nil), "admin@tum.de", "Admin", "other@tum.de")
+	require.NoError(t, err)
+	require.NoError(t, db.First(&adminUser, "subject = ?", "admin@tum.de").Error)
+	require.Equal(t, "auto@tum.de", adminUser.Email)
+
+	// Removing club membership revokes the club-only session but preserves a dual admin+club session.
+	dualCookie, _ := startSession(t, db, policy, "admin@tum.de", "Admin")
+	require.NoError(t, db.Delete(&model.ClubMember{}, "subject IN ?", []string{"club@tum.de", "admin@tum.de"}).Error)
+	require.NoError(t, policy.revokeRejected(db, "club@tum.de", "admin@tum.de"))
+	_, _, _, err = validateCookie(policy, clubCookie)
+	require.ErrorIs(t, err, errNoSession)
+	dualSess, _, _, err := validateCookie(policy, dualCookie)
+	require.NoError(t, err)
+	require.True(t, dualSess.IsAdmin)
+	require.Empty(t, dualSess.ClubIDs)
+}

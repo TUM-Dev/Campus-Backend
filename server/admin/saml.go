@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/mail"
 	"net/url"
 	"strings"
 	"time"
@@ -32,6 +33,7 @@ const (
 	samlAttrNameFormat = "urn:oasis:names:tc:SAML:2.0:attrname-format:uri"
 	oidEduPersonPN     = "urn:oid:1.3.6.1.4.1.5923.1.1.1.6"
 	oidUID             = "urn:oid:0.9.2342.19200300.100.1.1"
+	oidMail            = "urn:oid:0.9.2342.19200300.100.1.3"
 	oidDisplayName     = "urn:oid:2.16.840.1.113730.3.1.241"
 	oidGivenName       = "urn:oid:2.5.4.42"
 	oidSurname         = "urn:oid:2.5.4.4"
@@ -48,6 +50,7 @@ var defaultSAMLSubjectAttributes = []string{
 type samlLoginFlow struct {
 	RequestID  string    `json:"request_id"`
 	RelayState string    `json:"relay_state"`
+	Portal     string    `json:"portal,omitempty"`
 	Expires    time.Time `json:"expires"`
 }
 
@@ -245,6 +248,14 @@ func (p *samlProvider) metadata() *saml.EntityDescriptor {
 						},
 						IsRequired: &isOptional,
 					},
+					{
+						Attribute: saml.Attribute{
+							FriendlyName: "mail",
+							Name:         oidMail,
+							NameFormat:   samlAttrNameFormat,
+						},
+						IsRequired: &isOptional,
+					},
 				},
 			},
 		}
@@ -276,9 +287,14 @@ func (s *server) samlLogin(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
+	portal := ""
+	if r.URL.Query().Get("portal") == "club" {
+		portal = "club"
+	}
 	cookie, err := s.saml.sealLoginFlow(samlLoginFlow{
 		RequestID:  authReq.ID,
 		RelayState: relayState,
+		Portal:     portal,
 		Expires:    time.Now().Add(samlLoginLifetime),
 	})
 	if err != nil {
@@ -330,11 +346,11 @@ func (s *server) samlACS(w http.ResponseWriter, r *http.Request) {
 			idpSessionEnds = append(idpSessionEnds, *stmt.SessionNotOnOrAfter)
 		}
 	}
-	err = s.sessions.start(w, r, subject, extractSAMLName(assertion), idpSessionEnds...)
+	principal, err := s.sessions.startWithEmail(w, r, subject, extractSAMLName(assertion), extractSAMLEmail(assertion), idpSessionEnds...)
 	switch {
 	case errors.Is(err, errSubjectRejected):
 		log.WithField("subject", subject).Warn("admin SAML login denied by subject allowlist")
-		http.Error(w, "This account does not have admin access.", http.StatusForbidden)
+		http.Error(w, "This account does not have access.", http.StatusForbidden)
 		return
 	case errors.Is(err, errSessionExpired):
 		http.Error(w, "SAML session has already expired.", http.StatusUnauthorized)
@@ -343,7 +359,11 @@ func (s *server) samlACS(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
-	http.Redirect(w, r, "/admin/", http.StatusSeeOther)
+	target := "/admin/"
+	if flow.Portal == "club" && len(principal.ClubIDs) > 0 || !principal.IsAdmin {
+		target = "/clubs/"
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
 func findSAMLAttr(assertion *saml.Assertion, names ...string) string {
@@ -398,6 +418,18 @@ func extractSAMLName(assertion *saml.Assertion) string {
 		return truncateUTF8(cn, 255)
 	}
 	return ""
+}
+
+func extractSAMLEmail(assertion *saml.Assertion) string {
+	raw := findSAMLAttr(assertion, oidMail, "mail")
+	if raw == "" || len(raw) > 255 {
+		return ""
+	}
+	addr, err := mail.ParseAddress(raw)
+	if err != nil || addr.Name != "" || len(addr.Address) > 255 {
+		return ""
+	}
+	return addr.Address
 }
 
 func truncateUTF8(s string, maxBytes int) string {

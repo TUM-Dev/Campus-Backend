@@ -333,11 +333,13 @@ func TestAdminSAMLLogin(t *testing.T) {
 	for _, attr := range attrs {
 		requested = append(requested, attr.Name)
 	}
-	require.Equal(t, []string{oidUID, oidDisplayName, oidGivenName, oidSurname}, requested)
+	require.Equal(t, []string{oidUID, oidDisplayName, oidGivenName, oidSurname, oidMail}, requested)
 	require.NotNil(t, attrs[0].IsRequired)
 	require.True(t, *attrs[0].IsRequired)
 	require.NotNil(t, attrs[1].IsRequired)
 	require.True(t, *attrs[1].IsRequired)
+	require.NotNil(t, attrs[4].IsRequired)
+	require.False(t, *attrs[4].IsRequired)
 
 	// 2. Login page offers SAML only; the password form and endpoint are absent.
 	loginPageResp := adminRequest(handler, http.MethodGet, "/admin/login", nil, nil)
@@ -376,16 +378,24 @@ func TestAdminSAMLLogin(t *testing.T) {
 	require.Equal(t, http.StatusForbidden, deniedResp.Code)
 	requireNoSession(t, deniedResp)
 
-	// 6. Accepts allowlisted subject, saves SAML display name, and starts an authenticated admin session.
+	// 6. Accepts allowlisted subject, saves SAML display name and email, and starts an authenticated admin session.
 	startResp2 := adminRequest(handler, http.MethodGet, "/admin/saml/login", nil, nil)
 	samlCookie2 := findCookie(t, startResp2, samlLoginCookie)
 	authnReq2, relayState2 := decodeRedirectAuthnRequest(t, startResp2.Header().Get("Location"))
-	validSAML := fakeIdP.signResponse(t, &spMeta, authnReq2, "ab12cde@tum.de", nil, saml.Attribute{
-		FriendlyName: "displayName",
-		Name:         oidDisplayName,
-		NameFormat:   samlAttrNameFormat,
-		Values:       []saml.AttributeValue{{Type: "xs:string", Value: "Max Mustermann"}},
-	})
+	validSAML := fakeIdP.signResponse(t, &spMeta, authnReq2, "ab12cde@tum.de", nil,
+		saml.Attribute{
+			FriendlyName: "displayName",
+			Name:         oidDisplayName,
+			NameFormat:   samlAttrNameFormat,
+			Values:       []saml.AttributeValue{{Type: "xs:string", Value: "Max Mustermann"}},
+		},
+		saml.Attribute{
+			FriendlyName: "mail",
+			Name:         oidMail,
+			NameFormat:   samlAttrNameFormat,
+			Values:       []saml.AttributeValue{{Type: "xs:string", Value: "max.mustermann@tum.de"}},
+		},
+	)
 
 	acsResp := adminRequest(handler, http.MethodPost, "/admin/saml/acs", url.Values{
 		"SAMLResponse": {validSAML},
@@ -403,12 +413,28 @@ func TestAdminSAMLLogin(t *testing.T) {
 	var adminUser model.AdminUser
 	require.NoError(t, db.First(&adminUser, "subject = ?", "ab12cde@tum.de").Error)
 	require.Equal(t, "Max Mustermann", adminUser.DisplayName)
+	require.Equal(t, "max.mustermann@tum.de", adminUser.Email)
 	require.True(t, adminUser.LastLoginAt.Valid)
 
 	dashResp := adminRequest(handler, http.MethodGet, "/admin/", nil, sessionC)
 	require.Equal(t, http.StatusOK, dashResp.Code)
 	require.Contains(t, dashResp.Body.String(), "ab12cde@tum.de")
 	require.Contains(t, dashResp.Body.String(), "Max Mustermann")
+
+	// 7. Club-portal login redirects a club member to /clubs/.
+	club := model.ClubAccount{Name: "TUM Boring", AddedBy: "ab12cde@tum.de"}
+	require.NoError(t, db.Create(&club).Error)
+	require.NoError(t, db.Create(&model.ClubMember{ClubID: club.ID, Subject: "clubrep@tum.de"}).Error)
+	clubStart := adminRequest(handler, http.MethodGet, "/admin/saml/login?portal=club", nil, nil)
+	clubSAMLCookie := findCookie(t, clubStart, samlLoginCookie)
+	clubReq, clubRelay := decodeRedirectAuthnRequest(t, clubStart.Header().Get("Location"))
+	clubSAML := fakeIdP.signResponse(t, &spMeta, clubReq, "clubrep@tum.de", nil)
+	clubACS := adminRequest(handler, http.MethodPost, "/admin/saml/acs", url.Values{
+		"SAMLResponse": {clubSAML},
+		"RelayState":   {clubRelay},
+	}, clubSAMLCookie)
+	require.Equal(t, http.StatusSeeOther, clubACS.Code)
+	require.Equal(t, "/clubs/", clubACS.Header().Get("Location"))
 }
 
 func TestFetchIDPMetadata(t *testing.T) {
