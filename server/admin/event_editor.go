@@ -121,17 +121,30 @@ func (input eventInput) Languages() []eventTextFields {
 	}
 }
 
+func (input eventInput) SharedOrganizer() string {
+	return cmp.Or(input.Organizer, input.English.Organizer)
+}
+
+func (input eventInput) SharedLocation() string {
+	return cmp.Or(input.Location, input.English.Location)
+}
+
+func (input eventInput) SharedLink() string {
+	return cmp.Or(input.Link, input.English.Link)
+}
+
 func (input *eventInput) readForm(form url.Values) {
-	read := func(suffix string) model.EventText {
-		return model.EventText{
-			Title:       strings.TrimSpace(form.Get("title" + suffix)),
-			Description: strings.TrimSpace(strings.ReplaceAll(form.Get("description"+suffix), "\r\n", "\n")),
-			Organizer:   strings.TrimSpace(form.Get("organizer" + suffix)),
-			Location:    strings.TrimSpace(form.Get("location" + suffix)),
-			Link:        strings.TrimSpace(form.Get("link" + suffix)),
-		}
+	input.EventText = model.EventText{
+		Title:       strings.TrimSpace(form.Get("title")),
+		Description: strings.TrimSpace(strings.ReplaceAll(form.Get("description"), "\r\n", "\n")),
+		Organizer:   strings.TrimSpace(cmp.Or(form.Get("organizer"), form.Get("organizer_en"))),
+		Location:    strings.TrimSpace(cmp.Or(form.Get("location"), form.Get("location_en"))),
+		Link:        strings.TrimSpace(cmp.Or(form.Get("link"), form.Get("link_en"))),
 	}
-	input.EventText, input.English = read(""), read("_en")
+	input.English = model.EventText{
+		Title:       strings.TrimSpace(form.Get("title_en")),
+		Description: strings.TrimSpace(strings.ReplaceAll(form.Get("description_en"), "\r\n", "\n")),
+	}
 	input.StartDate, input.StartTime = form.Get("start_date"), form.Get("start_time")
 	input.EndDate, input.EndTime = form.Get("end_date"), form.Get("end_time")
 }

@@ -49,6 +49,12 @@ func TestClubPortalEventsAndIsolation(t *testing.T) {
 	require.Equal(t, http.StatusForbidden, adminRequest(handler, http.MethodGet, "/admin/clubs", nil, alphaCookie).Code)
 
 	// Save draft -> submit for review (does not create a live event).
+	newPage := adminRequest(handler, http.MethodGet, fmt.Sprintf("/clubs/%d/events/new", clubA.ID), nil, alphaCookie).Body.String()
+	require.Contains(t, newPage, `src="/admin/event-editor.js"`)
+	require.Contains(t, newPage, `id="link"`)
+	require.NotContains(t, newPage, `id="link_en"`)
+	require.NotContains(t, newPage, `id="organizer_en"`)
+	require.NotContains(t, newPage, `id="location_en"`)
 	newResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/clubs/%d/events/new", clubA.ID), url.Values{
 		"csrf": {alphaSess.CSRFToken}, "action": {"draft"},
 		"title": {"Demo Day"}, "start_date": {"2027-05-10"}, "start_time": {"18:00"},
