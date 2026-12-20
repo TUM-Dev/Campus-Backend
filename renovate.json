@@ -10,7 +10,10 @@
   },
   "postUpdateOptions": ["gomodTidy"],
   "gomod": {
-      "enabled": true
+    "enabled": true
+  },
+  "html": {
+    "enabled": false
   },
   "packageRules": [
     {
