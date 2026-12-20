@@ -288,7 +288,7 @@ func TestAuditLogReadsStoredEntries(t *testing.T) {
 }
 
 func TestParseAuditFilter(t *testing.T) {
-	require.Equal(t, []auditKindOption{{"event", "Events"}, {"feed", "Feeds"}, {"club", "Clubs"}, {"user", "Admin users"}, {"rating", "Ratings"}}, auditKindOptions())
+	require.Equal(t, []auditKindOption{{"event", "Events"}, {"feed", "Feeds"}, {"club", "Clubs"}, {"moderation", "Moderation"}, {"user", "Admin users"}, {"rating", "Ratings"}}, auditKindOptions())
 
 	for query, want := range map[string][2]string{
 		"item=Event+%234412": {"event 4412", "Event #4412"},

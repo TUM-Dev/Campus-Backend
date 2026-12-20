@@ -263,6 +263,84 @@ func checkFeedGroup(tx *gorm.DB, input feedInput) error {
 	return nil
 }
 
+func applyFeedSave(tx *gorm.DB, subject string, input feedInput) (model.NewsSource, error) {
+	// Lock the version row first so concurrent feed saves cannot both
+	// validate against an empty group. Failed saves roll back this bump.
+	version := tx.Model(&model.NewsCacheVersion{}).Where("id = ?", 1).UpdateColumn("version", gorm.Expr("version + 1"))
+	if version.Error != nil {
+		return model.NewsSource{}, version.Error
+	}
+	if version.RowsAffected != 1 {
+		return model.NewsSource{}, errors.New("news cache version is missing")
+	}
+	var source model.NewsSource
+	if input.ID != 0 {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&source, input.ID).Error; err != nil {
+			return model.NewsSource{}, err
+		}
+	}
+	if input.Language == "" {
+		input.Language, input.FeedGroup = source.Language, source.FeedGroup.String
+	}
+	if err := checkFeedGroup(tx, input); err != nil {
+		return model.NewsSource{}, err
+	}
+	group := null.NewString(input.FeedGroup, input.FeedGroup != "")
+	var icon model.File
+	if err := tx.Where(sourceIconCondition, sourceIconPath, true).Where("files.file = ?", input.IconID).Take(&icon).Error; err != nil {
+		return model.NewsSource{}, err
+	}
+	var jobs []model.Crontab
+	if input.ID != 0 {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("type = ? AND id = ?", cron.NewsType, input.ID).Find(&jobs).Error; err != nil {
+			return model.NewsSource{}, err
+		}
+	}
+	if len(jobs) > 1 {
+		return model.NewsSource{}, errMultipleSchedules
+	}
+	before := feedInput{
+		ID: source.Source, Title: source.Title, URL: source.URL.String, IconID: source.FileID,
+		EventsOnly: source.EventsOnly, Language: source.Language, FeedGroup: source.FeedGroup.String,
+	}
+	if len(jobs) == 1 {
+		before.Interval = jobs[0].Interval
+	}
+	action := feedUpdated
+	if input.ID == 0 {
+		action = feedCreated
+		source = model.NewsSource{
+			Title: input.Title, URL: null.StringFrom(input.URL), FileID: input.IconID,
+			EventsOnly: input.EventsOnly, Language: input.Language, FeedGroup: group,
+		}
+		if err := tx.Omit(clause.Associations).Create(&source).Error; err != nil {
+			return model.NewsSource{}, err
+		}
+		input.ID = source.Source
+	} else if err := tx.Model(&source).Updates(map[string]any{
+		"title": input.Title, "url": input.URL, "icon": input.IconID, "events_only": input.EventsOnly,
+		"language": input.Language, "feed_group": group,
+	}).Error; err != nil {
+		return model.NewsSource{}, err
+	}
+	if len(jobs) == 0 {
+		job := model.Crontab{Type: null.StringFrom(cron.NewsType), ID: null.IntFrom(source.Source), Interval: input.Interval}
+		if err := tx.Create(&job).Error; err != nil {
+			return model.NewsSource{}, err
+		}
+		// GORM's default tag treats a zero interval as unspecified on insert.
+		if input.Interval == 0 {
+			if err := tx.Model(&job).UpdateColumn("interval", 0).Error; err != nil {
+				return model.NewsSource{}, err
+			}
+		}
+	} else if err := tx.Model(&jobs[0]).UpdateColumn("interval", input.Interval).Error; err != nil {
+		return model.NewsSource{}, err
+	}
+	return source, recordChange(tx, subject, action, feedChange{Before: before, After: input})
+}
+
 func (s *server) saveFeed(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
 	input, err := parseFeed(r)
 	if err != nil {
@@ -270,81 +348,8 @@ func (s *server) saveFeed(w http.ResponseWriter, r *http.Request, session model.
 		return
 	}
 	err = s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
-		// Lock the version row first so concurrent feed saves cannot both
-		// validate against an empty group. Failed saves roll back this bump.
-		version := tx.Model(&model.NewsCacheVersion{}).Where("id = ?", 1).UpdateColumn("version", gorm.Expr("version + 1"))
-		if version.Error != nil {
-			return version.Error
-		}
-		if version.RowsAffected != 1 {
-			return errors.New("news cache version is missing")
-		}
-		var source model.NewsSource
-		if input.ID != 0 {
-			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&source, input.ID).Error; err != nil {
-				return err
-			}
-		}
-		if input.Language == "" {
-			input.Language, input.FeedGroup = source.Language, source.FeedGroup.String
-		}
-		if err := checkFeedGroup(tx, input); err != nil {
-			return err
-		}
-		group := null.NewString(input.FeedGroup, input.FeedGroup != "")
-		var icon model.File
-		if err := tx.Where(sourceIconCondition, sourceIconPath, true).Where("files.file = ?", input.IconID).Take(&icon).Error; err != nil {
-			return err
-		}
-		var jobs []model.Crontab
-		if input.ID != 0 {
-			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-				Where("type = ? AND id = ?", cron.NewsType, input.ID).Find(&jobs).Error; err != nil {
-				return err
-			}
-		}
-		if len(jobs) > 1 {
-			return errMultipleSchedules
-		}
-		before := feedInput{
-			ID: source.Source, Title: source.Title, URL: source.URL.String, IconID: source.FileID,
-			EventsOnly: source.EventsOnly, Language: source.Language, FeedGroup: source.FeedGroup.String,
-		}
-		if len(jobs) == 1 {
-			before.Interval = jobs[0].Interval
-		}
-		action := feedUpdated
-		if input.ID == 0 {
-			action = feedCreated
-			source = model.NewsSource{
-				Title: input.Title, URL: null.StringFrom(input.URL), FileID: input.IconID,
-				EventsOnly: input.EventsOnly, Language: input.Language, FeedGroup: group,
-			}
-			if err := tx.Omit(clause.Associations).Create(&source).Error; err != nil {
-				return err
-			}
-			input.ID = source.Source
-		} else if err := tx.Model(&source).Updates(map[string]any{
-			"title": input.Title, "url": input.URL, "icon": input.IconID, "events_only": input.EventsOnly,
-			"language": input.Language, "feed_group": group,
-		}).Error; err != nil {
-			return err
-		}
-		if len(jobs) == 0 {
-			job := model.Crontab{Type: null.StringFrom(cron.NewsType), ID: null.IntFrom(source.Source), Interval: input.Interval}
-			if err := tx.Create(&job).Error; err != nil {
-				return err
-			}
-			// GORM's default tag treats a zero interval as unspecified on insert.
-			if input.Interval == 0 {
-				if err := tx.Model(&job).UpdateColumn("interval", 0).Error; err != nil {
-					return err
-				}
-			}
-		} else if err := tx.Model(&jobs[0]).UpdateColumn("interval", input.Interval).Error; err != nil {
-			return err
-		}
-		return recordChange(tx, session.Subject, action, feedChange{Before: before, After: input})
+		_, err := applyFeedSave(tx, session.Subject, input)
+		return err
 	})
 	if errors.Is(err, errMultipleSchedules) || errors.Is(err, errDuplicateEdition) || errors.Is(err, errFeedTypeMismatch) {
 		http.Error(w, err.Error(), http.StatusConflict)
