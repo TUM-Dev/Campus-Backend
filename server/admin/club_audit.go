@@ -19,6 +19,7 @@ var clubChanges = &auditKind[clubChange]{Key: "club", Plural: "Clubs", Target: "
 
 var (
 	clubCreated        = clubChanges.action("club.create", "Club workspace added", "added")
+	clubDeleted        = clubChanges.action("club.delete", "Club workspace deleted", "removed")
 	clubMemberAdded    = clubChanges.action("club.member_add", "Club member allowlisted", "added")
 	clubMemberRemoved  = clubChanges.action("club.member_remove", "Club member removed", "removed")
 	clubSourceLinked   = clubChanges.action("club.source_link", "Club feed linked", "added")
@@ -30,10 +31,14 @@ func (change clubChange) describe(view *auditEntry) bool {
 		return false
 	}
 	view.Title = change.ClubName
-	view.OpenURL = fmt.Sprintf("/admin/clubs/%d", change.ClubID)
+	if view.Action != clubDeleted.name {
+		view.OpenURL = fmt.Sprintf("/admin/clubs/%d", change.ClubID)
+	}
 	switch view.Action {
 	case clubCreated.name:
 		view.addChanges([]auditChange{{"Club", "", change.ClubName}})
+	case clubDeleted.name:
+		view.addChanges([]auditChange{{"Club", change.ClubName, ""}})
 	case clubMemberAdded.name:
 		view.addChanges([]auditChange{{"Member", "", cmp.Or(change.DisplayName, change.Subject)}, {"Subject", "", change.Subject}})
 	case clubMemberRemoved.name:

@@ -94,18 +94,42 @@ func (p *sessionPolicy) start(w http.ResponseWriter, r *http.Request, subject, d
 
 // withSubjectLock serializes sign-in and role removals for the same exact subject across connections.
 func withSubjectLock(ctx context.Context, db *gorm.DB, subject string, fn func(tx *gorm.DB) error) error {
-	key := "campus_subj:" + digest(subject)[:40]
+	return withSubjectLocks(ctx, db, []string{subject}, fn)
+}
+
+// withSubjectLocks acquires per-subject advisory locks in canonical sorted order on one pinned connection,
+// preventing deadlocks against single-subject sign-in and removal locks.
+func withSubjectLocks(ctx context.Context, db *gorm.DB, subjects []string, fn func(tx *gorm.DB) error) error {
+	unique := make([]string, 0, len(subjects))
+	for _, subject := range subjects {
+		if subject != "" {
+			unique = append(unique, subject)
+		}
+	}
+	slices.Sort(unique)
+	unique = slices.Compact(unique)
+	if len(unique) == 0 {
+		return db.WithContext(ctx).Transaction(fn)
+	}
 	return db.WithContext(ctx).Connection(func(conn *gorm.DB) error {
-		var acquired null.Int
-		if err := conn.Session(&gorm.Session{NewDB: true}).Raw("SELECT GET_LOCK(?, 10)", key).Scan(&acquired).Error; err != nil {
-			return err
-		}
-		if !acquired.Valid || acquired.Int64 != 1 {
-			return fmt.Errorf("could not acquire subject lock for %s", subject)
-		}
+		acquiredKeys := make([]string, 0, len(unique))
 		defer func() {
-			conn.Session(&gorm.Session{NewDB: true, Context: context.WithoutCancel(ctx)}).Exec("SELECT RELEASE_LOCK(?)", key)
+			releaseConn := conn.Session(&gorm.Session{NewDB: true, Context: context.WithoutCancel(ctx)})
+			for i := len(acquiredKeys) - 1; i >= 0; i-- {
+				releaseConn.Exec("SELECT RELEASE_LOCK(?)", acquiredKeys[i])
+			}
 		}()
+		for _, subject := range unique {
+			key := "campus_subj:" + digest(subject)[:40]
+			var acquired null.Int
+			if err := conn.Session(&gorm.Session{NewDB: true}).Raw("SELECT GET_LOCK(?, 10)", key).Scan(&acquired).Error; err != nil {
+				return err
+			}
+			if !acquired.Valid || acquired.Int64 != 1 {
+				return fmt.Errorf("could not acquire subject lock for %s", subject)
+			}
+			acquiredKeys = append(acquiredKeys, key)
+		}
 		return conn.Session(&gorm.Session{NewDB: true}).Transaction(func(tx *gorm.DB) error {
 			return fn(tx.Session(&gorm.Session{NewDB: true}))
 		})

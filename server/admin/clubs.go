@@ -40,6 +40,7 @@ var (
 	errDuplicateClubName   = errors.New("a club workspace with this name already exists")
 	errDuplicateClubMember = errors.New("this subject is already allowlisted for this club")
 	errSourceAlreadyLinked = errors.New("this feed is already linked to a club")
+	errRetrySubjectLocks   = errors.New("club membership changed before lock")
 )
 
 func isDuplicateKey(err error) bool {
@@ -125,6 +126,67 @@ func (s *server) createClub(w http.ResponseWriter, r *http.Request, session mode
 		return
 	}
 	http.Redirect(w, r, fmt.Sprintf("/admin/clubs/%d", club.ID), http.StatusSeeOther)
+}
+
+func (s *server) deleteClub(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
+	clubID, err := parseClubID(r)
+	if err != nil {
+		http.Error(w, "Invalid club ID.", http.StatusBadRequest)
+		return
+	}
+	if r.PostForm.Get("confirm") != "on" {
+		http.Error(w, "Confirm workspace deletion before submitting.", http.StatusBadRequest)
+		return
+	}
+	for range 3 {
+		var subjects []string
+		if err = s.db.WithContext(r.Context()).Model(&model.ClubMember{}).
+			Where("club_id = ?", clubID).Distinct().Pluck("subject", &subjects).Error; err != nil {
+			break
+		}
+		locked := make(map[string]struct{}, len(subjects))
+		for _, subject := range subjects {
+			locked[subject] = struct{}{}
+		}
+		err = withSubjectLocks(r.Context(), s.db, subjects, func(tx *gorm.DB) error {
+			var club model.ClubAccount
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&club, clubID).Error; err != nil {
+				return err
+			}
+			var members []model.ClubMember
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("club_id = ?", club.ID).Find(&members).Error; err != nil {
+				return err
+			}
+			actualSubjects := make([]string, 0, len(members))
+			for _, member := range members {
+				if _, ok := locked[member.Subject]; !ok {
+					return errRetrySubjectLocks
+				}
+				actualSubjects = append(actualSubjects, member.Subject)
+			}
+			if err := tx.Delete(&club).Error; err != nil {
+				return err
+			}
+			if len(actualSubjects) > 0 {
+				if err := s.sessions.revokeRejected(tx, actualSubjects...); err != nil {
+					return err
+				}
+			}
+			return recordChange(tx, session.Subject, clubDeleted, clubChange{ClubID: club.ID, ClubName: club.Name})
+		})
+		if !errors.Is(err, errRetrySubjectLocks) {
+			break
+		}
+	}
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		http.Error(w, "Club not found.", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	http.Redirect(w, r, "/admin/clubs", http.StatusSeeOther)
 }
 
 func parseClubID(r *http.Request) (uint64, error) {
