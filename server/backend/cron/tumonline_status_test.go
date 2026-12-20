@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TUM-Dev/Campus-Backend/server/model"
 	"github.com/stretchr/testify/require"
 )
 
@@ -62,6 +63,55 @@ func TestParseTUMOnlineStatusRealPage(t *testing.T) {
 	require.Equal(t, tumonlineStatus{Degraded: true}, got)
 }
 
+func TestTUMOnlineStatusCollapsiblePastNotices(t *testing.T) {
+	// Reduced from the 20 December 2026 status page.
+	const page = `<h2>Aktuelle Meldungen</h2>
+	<div class="outer-grid"><div class="table-headers"></div>
+		<a class="table-entry no-decoration">
+			<div class="entry-problemtype mobile-bold">Wartung/Maintenance</div>
+			<div class="entry-service"><span class="mobile-bold">TUMonline</span></div>
+			<div class="entry-end entry-date mobile-bold"><span class="entry-day">21.12.2026</span> <span class="entry-time">12:00</span></div>
+		</a>
+	</div>
+	<h2>Angek&#xFC;ndigte  Meldungen</h2>
+	<h2><button aria-expanded="false">Beendete Meldungen
+		<span class="btn-link-header__chevron" aria-hidden="true">&#x25B8;</span></button></h2>`
+
+	state, err := parseTUMOnlineStatusAt(strings.NewReader(page), time.Date(2026, 12, 20, 11, 30, 0, 0, time.UTC))
+	require.NoError(t, err)
+	require.Equal(t, tumonlineStatus{
+		Maintenance: true,
+		MessageDE:   "TUMonline wird derzeit gewartet. Voraussichtliches Ende: 21.12.2026, 12:00 CET.",
+		MessageEN:   "TUMonline is currently undergoing maintenance. Estimated end: 21 Dec 2026, 12:00 CET.",
+	}, state)
+
+	statuses, err := parseTrackedServiceStatuses(strings.NewReader(page))
+	require.NoError(t, err)
+	require.Equal(t, "tumonline", statuses[0].Key)
+	require.Equal(t, model.ServiceStatusMaintenance, statuses[0].Status)
+}
+
+func TestStatusHeadingDecorations(t *testing.T) {
+	for _, tc := range []struct {
+		name, current, future, past string
+	}{
+		{"unmarked icons", "⚠️ Aktuelle Meldungen (1)", "Angekündigte Meldungen 📅", "▾Beendete Meldungen"},
+		{"nested labels", "<span>Aktuelle</span> &nbsp; Meldungen", "Angekündigte Meldungen", "<button>Beendete Meldungen<span>⮟</span></button>"},
+		{"English with SVG", "<svg><title>Warning</title></svg>Current notifications", "Future notifications:", "Past notifications <span aria-hidden='true'>expand_more</span>"},
+		{"English with accessible icon", "Current notifications", "Future notifications", "<span role='img'>Toggle</span> Past notifications"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			page := "<h2>" + tc.current + "</h2><div><div class='table-headers'></div>" +
+				statusEntry("TUMonline", "Outage") + "</div><h2>" + tc.future + "</h2>" +
+				statusEntry("TUMonline", "Maintenance") + "<h2>" + tc.past + "</h2>" +
+				statusEntry("TUMonline", "Maintenance")
+			state, err := parseTUMOnlineStatus(strings.NewReader(page))
+			require.NoError(t, err)
+			require.Equal(t, tumonlineStatus{Degraded: true}, state)
+		})
+	}
+}
+
 func TestTUMOnlineStatusMessageEstimates(t *testing.T) {
 	now := time.Date(2026, 7, 6, 12, 0, 0, 0, time.UTC)
 	entry := func(title, end string) string {
@@ -105,6 +155,9 @@ func TestParseTUMOnlineStatusRejectsChangedMarkup(t *testing.T) {
 		"<html>Sign in</html>",
 		"<h2>Aktuelle Meldungen</h2>",
 		statusPage(`<a class="table-entry">changed markup</a>`, ""),
+		strings.ReplaceAll(statusPage("", ""), "Aktuelle Meldungen", "Keine aktuellen Meldungen"),
+		strings.ReplaceAll(statusPage("", ""), "Beendete Meldungen ↑", "Noch nicht Beendete Meldungen"),
+		strings.ReplaceAll(statusPage("", ""), "Beendete Meldungen ↑", "Unknown section"),
 		strings.ReplaceAll(statusPage("", ""), "table-headers", "changed"),
 	} {
 		_, err := parseTUMOnlineStatus(strings.NewReader(body))
