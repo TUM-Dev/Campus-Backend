@@ -1,0 +1,82 @@
+{{define "club-detail"}}{{template "header" .}}
+<div class="event-heading">
+  <div><a href="/admin/clubs">← Clubs</a><h2>{{.Club.Name}}</h2></div>
+</div>
+<div class="feeds-layout"><div class="feed-list">
+<section class="panel">
+<div class="panel-heading"><h2>Allowlisted members</h2></div>
+{{if .Members}}
+<div class="table"><table>
+<thead><tr><th>Name</th><th>Subject</th><th>Added</th><th>Last sign-in</th><th></th></tr></thead>
+<tbody>
+{{range .Members}}
+<tr>
+  <td>{{if .DisplayName}}{{.DisplayName}}{{else if .LastLoginAt.Valid}}<span class="muted">Not provided</span>{{else}}<span class="muted">Not signed in yet</span>{{end}}</td>
+  <td><code>{{.Subject}}</code></td>
+  <td>{{.CreatedAt.UTC.Format "02 Jan 2006"}}{{if .AddedBy}}<br><small class="muted">by {{.AddedBy}}</small>{{end}}</td>
+  <td>{{if .LastLoginAt.Valid}}{{.LastLoginAt.Time.UTC.Format "02 Jan 2006 15:04 UTC"}}{{else}}<span class="muted">Never</span>{{end}}</td>
+  <td>
+    <form method="post" action="/admin/clubs/{{$.Club.ID}}/members/{{.ID}}/delete">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <button class="button button-secondary">Remove</button>
+    </form>
+  </td>
+</tr>
+{{end}}
+</tbody>
+</table></div>
+{{else}}
+<p class="muted">No representatives allowlisted yet.</p>
+{{end}}
+</section>
+<section class="panel">
+<div class="panel-heading"><h2>Linked newsfeeds</h2></div>
+{{if .LinkedSources}}
+<div class="table"><table>
+<thead><tr><th>Feed</th><th>Language</th><th>Type</th><th></th></tr></thead>
+<tbody>
+{{range .LinkedSources}}
+<tr>
+  <td><strong>{{.Title}}</strong><br><small class="muted">Source #{{.Source}}{{if .URL.Valid}} · {{.URL.String}}{{end}}</small></td>
+  <td>{{.Language}}</td>
+  <td>{{if .EventsOnly}}Events only{{else}}News and mixed{{end}}</td>
+  <td>
+    <form method="post" action="/admin/clubs/{{$.Club.ID}}/sources/{{.Source}}/unlink">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <button class="button button-secondary">Unlink</button>
+    </form>
+  </td>
+</tr>
+{{end}}
+</tbody>
+</table></div>
+{{else}}
+<p class="muted">No newsfeeds linked to this club yet.</p>
+{{end}}
+</section>
+</div><aside class="source-create">
+<section class="panel"><div class="panel-heading"><h2>Allowlist member</h2></div>
+<form class="source-form" method="post" action="/admin/clubs/{{.Club.ID}}/members">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="form-field"><label for="member-subject">Subject</label><input id="member-subject" name="subject" required maxlength="255" placeholder="e.g. ab12cde"><small class="muted">TUM ID (SAML uid).</small></div>
+<div class="form-field"><label for="member-name">Name (optional)</label><input id="member-name" name="display_name" maxlength="255" placeholder="e.g. Erika Musterfrau"><small class="muted">Updated automatically from SAML on sign-in.</small></div>
+<button class="button button-primary button-wide">Add member</button>
+</form>
+<p class="notice">Removing a member immediately revokes their active session unless they hold another club role or admin access.</p>
+</section>
+<section class="panel"><div class="panel-heading"><h2>Link existing feed</h2></div>
+{{if .AvailableSources}}
+<form class="source-form" method="post" action="/admin/clubs/{{.Club.ID}}/sources">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="form-field"><label for="source-id">Feed source</label>
+<select id="source-id" name="source_id" required>
+<option value="">Choose a feed</option>
+{{range .AvailableSources}}<option value="{{.Source}}">{{.Title}} (#{{.Source}})</option>{{end}}
+</select></div>
+<button class="button button-secondary button-wide">Link feed</button>
+</form>
+{{else}}
+<p class="muted">All existing feeds are already linked to clubs.</p>
+{{end}}
+</section>
+</aside></div>{{template "footer"}}{{end}}

@@ -1,0 +1,33 @@
+{{define "clubs"}}{{template "header" .}}
+<datalist id="club-directory">{{range .Suggestions}}<option value="{{.}}"></option>{{end}}</datalist>
+<div class="feeds-layout"><div class="feed-list">
+{{if .Clubs}}
+<section class="panel">
+<div class="panel-heading"><h2>Student club workspaces</h2></div>
+<div class="table"><table>
+<thead><tr><th>Club</th><th>Members</th><th>Linked feeds</th><th>Pending</th><th></th></tr></thead>
+<tbody>
+{{range .Clubs}}
+<tr>
+  <td><strong>{{.Name}}</strong><br><small class="muted">Added {{.CreatedAt.UTC.Format "02 Jan 2006"}}{{if .AddedBy}} by {{.AddedBy}}{{end}}</small></td>
+  <td>{{.MemberCount}}</td>
+  <td>{{.SourceCount}}</td>
+  <td>{{if gt .PendingCount 0}}<span class="badge badge-warning">{{.PendingCount}} pending</span>{{else}}<span class="muted">0</span>{{end}}</td>
+  <td><a class="button button-secondary" href="/admin/clubs/{{.ID}}">Manage</a></td>
+</tr>
+{{end}}
+</tbody>
+</table></div>
+</section>
+{{else}}
+<div class="empty-state">{{template "icon-groups"}}<h2>No club workspaces yet</h2><p>Create a workspace to allowlist representatives and link their newsfeeds.</p></div>
+{{end}}
+{{template "pagination" .}}
+</div><aside class="panel source-create" id="add-club"><div class="panel-heading"><h2>Add club workspace</h2></div>
+<form class="source-form" method="post" action="/admin/clubs">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="form-field"><label for="new-club-name">Club name</label><input id="new-club-name" name="name" list="club-directory" required maxlength="255" placeholder="e.g. TUM Robotics"><small class="muted">Choose a suggestion from the directory or enter a name.</small></div>
+<button class="button button-primary button-wide">Create workspace</button>
+</form>
+<p class="notice">Workspaces are independent from the scraped student directory, so refreshes never unlink members or events.</p>
+</aside></div>{{template "footer"}}{{end}}
