@@ -125,7 +125,7 @@ func (s *server) createClub(w http.ResponseWriter, r *http.Request, session mode
 		s.internalError(w, err)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/admin/clubs/%d", club.ID), http.StatusSeeOther)
+	http.Redirect(w, r, fmt.Sprintf("/clubs/%d", club.ID), http.StatusSeeOther)
 }
 
 func (s *server) deleteClub(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
@@ -186,7 +186,7 @@ func (s *server) deleteClub(w http.ResponseWriter, r *http.Request, session mode
 		s.internalError(w, err)
 		return
 	}
-	http.Redirect(w, r, "/admin/clubs", http.StatusSeeOther)
+	http.Redirect(w, r, "/clubs", http.StatusSeeOther)
 }
 
 func parseClubID(r *http.Request) (uint64, error) {
@@ -292,7 +292,7 @@ func (s *server) addClubMember(w http.ResponseWriter, r *http.Request, session m
 	case err != nil:
 		s.internalError(w, err)
 	default:
-		http.Redirect(w, r, fmt.Sprintf("/admin/clubs/%d", clubID), http.StatusSeeOther)
+		http.Redirect(w, r, fmt.Sprintf("/clubs/%d", clubID), http.StatusSeeOther)
 	}
 }
 
@@ -347,7 +347,7 @@ func (s *server) deleteClubMember(w http.ResponseWriter, r *http.Request, sessio
 		s.internalError(w, err)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/admin/clubs/%d", clubID), http.StatusSeeOther)
+	http.Redirect(w, r, fmt.Sprintf("/clubs/%d", clubID), http.StatusSeeOther)
 }
 
 func (s *server) linkClubSource(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
@@ -397,7 +397,7 @@ func (s *server) linkClubSource(w http.ResponseWriter, r *http.Request, session 
 	case err != nil:
 		s.internalError(w, err)
 	default:
-		http.Redirect(w, r, fmt.Sprintf("/admin/clubs/%d", clubID), http.StatusSeeOther)
+		http.Redirect(w, r, fmt.Sprintf("/clubs/%d", clubID), http.StatusSeeOther)
 	}
 }
 
@@ -440,5 +440,5 @@ func (s *server) unlinkClubSource(w http.ResponseWriter, r *http.Request, sessio
 		s.internalError(w, err)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/admin/clubs/%d", clubID), http.StatusSeeOther)
+	http.Redirect(w, r, fmt.Sprintf("/clubs/%d", clubID), http.StatusSeeOther)
 }

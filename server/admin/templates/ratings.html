@@ -1,6 +1,6 @@
 {{define "ratings"}}{{template "header" .}}
 {{$kind := .Filter.Kind}}
-<nav class="segmented" aria-label="Rating type">{{range .Kinds}}<a href="/admin/ratings{{if ne .Key "canteen"}}?kind={{.Key}}{{end}}" {{if eq .Key $kind.Key}}aria-current="page"{{end}}>{{.Label}}s</a>{{end}}</nav>
+<nav class="segmented" aria-label="Rating type">{{range .Kinds}}<a href="/ratings{{if ne .Key "canteen"}}?kind={{.Key}}{{end}}" {{if eq .Key $kind.Key}}aria-current="page"{{end}}>{{.Label}}s</a>{{end}}</nav>
 
 <div class="ratings-summary"><article class="metric-card"><span>Visible in total</span><strong>{{.Count}}</strong></article><article class="metric-card"><span>Hidden in total</span><strong>{{.Hidden}}</strong></article><article class="metric-card"><span>Average score</span><strong>{{if .Average.Valid}}{{printf "%.2f" .Average.Float64}}<small> / 5</small>{{else}}No ratings{{end}}</strong></article></div>
 
@@ -12,16 +12,16 @@
 <form method="post" action="{{$.ModerateURL}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="kind" value="{{$kind.Key}}">{{range .IDs}}<input type="hidden" name="ids" value="{{.}}">{{end}}<button class="button button-secondary" name="action" value="{{.Undo}}">Undo</button></form>{{end}}
 </div>{{end}}
 
-<form class="filter-bar" method="get" action="/admin/ratings">
+<form class="filter-bar" method="get" action="/ratings">
 {{if ne $kind.Key "canteen"}}<input type="hidden" name="kind" value="{{$kind.Key}}">{{end}}
 {{if .Filter.Device}}<input type="hidden" name="device" value="{{.Filter.Device}}">{{end}}
 <div class="form-field"><label for="rating-search">Search comments</label><input type="search" name="q" id="rating-search" value="{{.Filter.Search}}" maxlength="200" placeholder="e.g. DROP TABLE"></div>
 <div class="form-field"><label for="canteen-filter">Cafeteria</label><select name="canteen" id="canteen-filter"><option value="">All cafeterias</option>{{range .Canteens}}<option value="{{.CanteenID}}" {{if eq $.Filter.CanteenID .CanteenID}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
 <div class="form-field"><label for="status-filter">Status</label><select name="status" id="status-filter"><option value="">Visible</option><option value="hidden" {{if eq .Filter.Status "hidden"}}selected{{end}}>Hidden</option><option value="all" {{if eq .Filter.Status "all"}}selected{{end}}>Visible and hidden</option>{{if eq $kind.Key "dish"}}<option value="reported" {{if eq .Filter.Status "reported"}}selected{{end}}>Reported by users</option>{{end}}</select></div>
-<button class="button button-primary">Apply filters</button>{{if .Query}}<a class="button button-quiet" href="/admin/ratings{{if ne $kind.Key "canteen"}}?kind={{$kind.Key}}{{end}}">Reset</a>{{end}}
+<button class="button button-primary">Apply filters</button>{{if .Query}}<a class="button button-quiet" href="/ratings{{if ne $kind.Key "canteen"}}?kind={{$kind.Key}}{{end}}">Reset</a>{{end}}
 </form>
 
-{{if .Filter.Device}}<p class="notice filter-chip">Showing only ratings from device <code title="{{.Filter.Device}}">{{.ShortFilterDevice}}</code>. The totals above still cover all devices. <a href="/admin/ratings{{if ne $kind.Key "canteen"}}?kind={{$kind.Key}}{{end}}">Show all devices</a></p>{{end}}
+{{if .Filter.Device}}<p class="notice filter-chip">Showing only ratings from device <code title="{{.Filter.Device}}">{{.ShortFilterDevice}}</code>. The totals above still cover all devices. <a href="/ratings{{if ne $kind.Key "canteen"}}?kind={{$kind.Key}}{{end}}">Show all devices</a></p>{{end}}
 
 <div class="results-bar"><span><strong>{{.Matching}}</strong> {{if eq .Matching 1}}rating matches{{else}}ratings match{{end}}{{if and .Filter.Narrowed (eq .Filter.Status "all")}} ({{.MatchingVisible}} visible, {{.MatchingHidden}} hidden){{end}}</span>
 {{if .Filter.Narrowed}}<div class="results-actions">
@@ -35,10 +35,10 @@
 <div class="rating-list">{{range .Entries}}<article class="rating-card{{if .Hidden}} rating-hidden{{end}}" id="rating-{{.ID}}">
 <div class="rating-heading"><input type="checkbox" name="ids" value="{{.ID}}" id="select-{{.ID}}" aria-label="Select rating #{{.ID}}"><div><h2><label for="select-{{.ID}}">{{.Place}}</label></h2><span class="muted">Rating #{{.ID}}</span>{{if .Hidden}} <span class="badge badge-hidden">Hidden</span>{{end}}{{if .Reports}} <span class="badge badge-warning">Reported {{.Reports}}×</span>{{end}}{{if .UpdatedAt.Valid}} <span class="badge" title="Edited by its author on {{.UpdatedAt.Time.UTC.Format "02 Jan 2006 15:04 UTC"}}">Edited {{.UpdatedAt.Time.UTC.Format "02 Jan"}}</span>{{end}}</div><span class="rating-score">{{template "icon-star"}}{{.Points}}<small>/ 5</small></span><time datetime="{{.Timestamp.UTC.Format "2006-01-02T15:04:05Z"}}">{{.Timestamp.UTC.Format "02 Jan 2006"}}<span>{{.Timestamp.UTC.Format "15:04 UTC"}}</span></time></div>
 {{if .Comment}}<p class="rating-comment">{{.Comment}}</p>{{else}}<p class="muted">No written feedback.</p>{{end}}
-{{if .Image}}<a class="rating-image" href="/admin/ratings/{{$kind.Key}}/{{.ID}}/image" target="_blank" rel="noopener"><img src="/admin/ratings/{{$kind.Key}}/{{.ID}}/image" alt="Photo attached to rating #{{.ID}}" loading="lazy"></a>{{end}}
+{{if .Image}}<a class="rating-image" href="/ratings/{{$kind.Key}}/{{.ID}}/image" target="_blank" rel="noopener"><img src="/ratings/{{$kind.Key}}/{{.ID}}/image" alt="Photo attached to rating #{{.ID}}" loading="lazy"></a>{{end}}
 {{if .Tags}}<div class="rating-tags">{{range .Tags}}<span class="badge badge-neutral">{{.Label}} <strong>{{.Points}} / 5</strong></span>{{end}}</div>{{end}}
 <div class="rating-footer"><div>{{if .Reasons}}<div class="rating-reports"><strong>Report reasons</strong><ul>{{range .Reasons}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
-<p class="rating-device">{{if .DeviceHash.Valid}}Device <code title="{{.DeviceHash.String}}">{{.ShortDevice}}</code> · {{.DeviceRatings}} {{if eq .DeviceRatings 1}}rating{{else}}ratings{{end}}{{if .DeviceHidden}}, {{.DeviceHidden}} hidden{{end}}{{if and (gt .DeviceRatings 1) (ne $.Filter.Device .DeviceHash.String)}} · <a href="/admin/ratings?{{if ne $kind.Key "canteen"}}kind={{$kind.Key}}&amp;{{end}}device={{.DeviceHash.String}}">Show all from this device</a>{{end}}{{else}}No device ID; cannot be grouped by device{{end}}</p></div>
+<p class="rating-device">{{if .DeviceHash.Valid}}Device <code title="{{.DeviceHash.String}}">{{.ShortDevice}}</code> · {{.DeviceRatings}} {{if eq .DeviceRatings 1}}rating{{else}}ratings{{end}}{{if .DeviceHidden}}, {{.DeviceHidden}} hidden{{end}}{{if and (gt .DeviceRatings 1) (ne $.Filter.Device .DeviceHash.String)}} · <a href="/ratings?{{if ne $kind.Key "canteen"}}kind={{$kind.Key}}&amp;{{end}}device={{.DeviceHash.String}}">Show all from this device</a>{{end}}{{else}}No device ID; cannot be grouped by device{{end}}</p></div>
 {{/* The action follows the content so the moderator reads before acting. */}}{{if .Hidden}}<button class="button button-secondary" name="rating" value="restore:{{.ID}}:{{.Next}}">Restore</button>{{else}}<button class="button button-danger" name="rating" value="hide:{{.ID}}:{{.Next}}">Hide</button>{{end}}</div>
 </article>{{else}}<div class="empty-state">{{template "icon-star"}}<h2>{{if or .Filter.Narrowed .Filter.Status}}No matching ratings{{else}}Nothing to moderate{{end}}</h2><p>{{if or .Filter.Narrowed .Filter.Status}}Try a different search or status.{{else}}No visible {{$kind.Plural}} here.{{if .Hidden}} Choose Hidden under Status to review the {{.Hidden}} hidden ones.{{end}}{{end}}</p></div>{{end}}</div>
 {{if .Entries}}<div class="bulk-bar"><span class="muted">Tick ratings on this page, then:</span>{{if ne .Filter.Status "hidden"}}<button class="button button-danger" name="action" value="hide">Hide selected</button>{{end}}{{if .Filter.Status}}<button class="button button-secondary" name="action" value="restore">Restore selected</button>{{end}}</div>{{end}}

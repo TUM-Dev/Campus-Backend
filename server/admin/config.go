@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -25,7 +26,8 @@ type SAMLConfig struct {
 }
 
 type Config struct {
-	BaseURL string
+	BaseURL      string
+	ClubsBaseURL string
 	// PasswordSHA256 is the hex SHA-256 digest of the shared admin password.
 	// An unsalted digest is only safe for a long, randomly generated password.
 	PasswordSHA256  string
@@ -46,6 +48,7 @@ func ConfigFromEnv() (Config, error) {
 	}
 	cfg := Config{
 		BaseURL:        os.Getenv("ADMIN_BASE_URL"),
+		ClubsBaseURL:   os.Getenv("CLUBS_BASE_URL"),
 		PasswordSHA256: strings.ToLower(strings.TrimSpace(os.Getenv("ADMIN_PASSWORD_SHA256"))),
 		SAML: SAMLConfig{
 			EntityID:         strings.TrimSpace(os.Getenv("ADMIN_SAML_ENTITY_ID")),
@@ -92,7 +95,45 @@ func (c Config) samlEntityID() string {
 	if c.SAML.EntityID != "" {
 		return c.SAML.EntityID
 	}
-	return c.BaseURL + "/admin/saml/metadata"
+	return c.BaseURL + "/saml/metadata"
+}
+
+// AdminHost returns the canonical host[:port] of ADMIN_BASE_URL, or "" if unset or invalid.
+func (c Config) AdminHost() string {
+	return originHost(c.BaseURL)
+}
+
+// ClubsHost returns the canonical host[:port] of CLUBS_BASE_URL, or "" if unset or invalid.
+func (c Config) ClubsHost() string {
+	return originHost(c.ClubsBaseURL)
+}
+
+// NormalizeHost canonicalizes an HTTP Host header for matching against configured origins.
+// It lowercases the hostname, brackets IPv6 literals, and strips the default HTTPS port (:443).
+func NormalizeHost(hostport string) string {
+	if hostport == "" {
+		return ""
+	}
+	host, port, err := net.SplitHostPort(hostport)
+	if err != nil || port == "" {
+		return strings.ToLower(hostport)
+	}
+	host = strings.ToLower(host)
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	if port == "443" {
+		return host
+	}
+	return host + ":" + port
+}
+
+func originHost(origin string) string {
+	u, err := url.Parse(origin)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" {
+		return ""
+	}
+	return strings.TrimPrefix(canonicalOrigin(u), "https://")
 }
 
 func (c Config) samlIDPMetadataURL() string {
@@ -103,7 +144,7 @@ func (c Config) samlIDPMetadataURL() string {
 }
 
 func (c Config) configured() bool {
-	return c.BaseURL != "" || c.passwordEnabled() || c.samlEnabled() || len(c.AllowedSubjects) > 0
+	return c.BaseURL != "" || c.ClubsBaseURL != "" || c.passwordEnabled() || c.samlEnabled() || len(c.AllowedSubjects) > 0
 }
 
 func (c Config) validate() error {
@@ -118,19 +159,16 @@ func (c Config) validate() error {
 			return err
 		}
 	}
-	u, err := url.Parse(c.BaseURL)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return fmt.Errorf("ADMIN_BASE_URL must be an absolute HTTPS URL without credentials, query or fragment")
+	if err := validateOrigin("ADMIN_BASE_URL", c.BaseURL); err != nil {
+		return err
 	}
-	if u.Path != "" || u.RawPath != "" {
-		return fmt.Errorf("ADMIN_BASE_URL must be an origin without a path or trailing slash")
-	}
-	if !isASCII(u.Host) {
-		return fmt.Errorf("ADMIN_BASE_URL must write an internationalized host in its punycode (xn--) form")
-	}
-	// Browsers send the origin lowercased, in ASCII and without the default port; sameOrigin compares it verbatim.
-	if canonical := canonicalOrigin(u); c.BaseURL != canonical {
-		return fmt.Errorf("ADMIN_BASE_URL must be written as browsers send it in the Origin header, e.g. %q", canonical)
+	if c.ClubsBaseURL != "" {
+		if err := validateOrigin("CLUBS_BASE_URL", c.ClubsBaseURL); err != nil {
+			return err
+		}
+		if c.ClubsBaseURL == c.BaseURL {
+			return fmt.Errorf("CLUBS_BASE_URL must use a different host than ADMIN_BASE_URL")
+		}
 	}
 	for _, subject := range c.AllowedSubjects {
 		if subject == "" || len(subject) > 255 {
@@ -141,6 +179,24 @@ func (c Config) validate() error {
 		if err := c.validateSAML(); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func validateOrigin(envName, raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("%s must be an absolute HTTPS URL without credentials, query or fragment", envName)
+	}
+	if u.Path != "" || u.RawPath != "" {
+		return fmt.Errorf("%s must be an origin without a path or trailing slash", envName)
+	}
+	if !isASCII(u.Host) {
+		return fmt.Errorf("%s must write an internationalized host in its punycode (xn--) form", envName)
+	}
+	// Browsers send the origin lowercased, in ASCII and without the default port; sameOrigin compares it verbatim.
+	if canonical := canonicalOrigin(u); raw != canonical {
+		return fmt.Errorf("%s must be written as browsers send it in the Origin header, e.g. %q", envName, canonical)
 	}
 	return nil
 }

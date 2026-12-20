@@ -23,6 +23,15 @@ services:
       - "traefik.http.routers.backend.rule=Host(`api.tum.app`) && !PathPrefix(`/metrics`)"
       - "traefik.http.routers.backend.service=backend"
       - "traefik.http.services.backend.loadbalancer.server.port=50051"
+      # Admin and club portal UI routers (HTTP/1 only; gRPC stays on api.tum.app)
+      - "traefik.http.routers.backend_admin.entrypoints=webs"
+      - "traefik.http.routers.backend_admin.tls.certresolver=leacme"
+      - "traefik.http.routers.backend_admin.rule=Host(`admin.tum.app`) && !PathPrefix(`/metrics`)"
+      - "traefik.http.routers.backend_admin.service=backend"
+      - "traefik.http.routers.backend_clubs.entrypoints=webs"
+      - "traefik.http.routers.backend_clubs.tls.certresolver=leacme"
+      - "traefik.http.routers.backend_clubs.rule=Host(`clubs.tum.app`) && !PathPrefix(`/metrics`)"
+      - "traefik.http.routers.backend_clubs.service=backend"
       # gRPC (h2c) router + service
       - "traefik.http.routers.backend_h2.entrypoints=webs"
       - "traefik.http.routers.backend_h2.tls.certresolver=leacme"
@@ -52,6 +61,7 @@ services:
       - FCM_ENABLED=${FCM_ENABLED:-false}
       - TUMONLINE_STATUS_SYNC_ENABLED=${TUMONLINE_STATUS_SYNC_ENABLED:-false}
       - ADMIN_BASE_URL=${ADMIN_BASE_URL:-}
+      - CLUBS_BASE_URL=${CLUBS_BASE_URL:-}
       - ADMIN_PASSWORD_SHA256=${ADMIN_PASSWORD_SHA256:-}
       - ADMIN_ALLOWED_SUBJECTS=${ADMIN_ALLOWED_SUBJECTS:-}
       - ADMIN_SAML_ENTITY_ID=${ADMIN_SAML_ENTITY_ID:-}

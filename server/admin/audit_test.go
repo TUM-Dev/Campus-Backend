@@ -64,7 +64,7 @@ func TestAdminAuditFilters(t *testing.T) {
 	require.NoError(t, db.Create(&entries).Error)
 
 	get := func(query string) (int, string) {
-		response := adminRequest(handler, http.MethodGet, "/admin/audit?"+query, nil, cookie)
+		response := adminRequest(handler, http.MethodGet, "/audit?"+query, nil, cookie)
 		return response.Code, response.Body.String()
 	}
 	for _, test := range []struct {
@@ -75,7 +75,7 @@ func TestAdminAuditFilters(t *testing.T) {
 		{"", []string{"Showing 1–3 of 3 changes", "Glühweinabend", "Admin user added", "Source edited", "Tuesday, 2026-12-15", "2026-12-14 23:30:00 UTC", "<del>18:00</del>", "<ins>17:30</ins>"}, []string{"Monday, 2026-12-14"}},
 		{"actor=bob%40example.com", []string{"Showing 1–2 of 2 changes", "Admin user added", "Source edited"}, []string{"Glühweinabend"}},
 		{"kind=event", []string{"Showing 1–1 of 1 change", "Glühweinabend", `<option value="event" selected>Events</option>`, `<option value="rating" >Ratings</option>`}, []string{"Admin user added"}},
-		{"item=Event+%234412", []string{"Showing the history of <strong>Glühweinabend (Event #4412)</strong>", `value="event 4412"`, `href="/admin/events/4412"`}, []string{"Source edited"}},
+		{"item=Event+%234412", []string{"Showing the history of <strong>Glühweinabend (Event #4412)</strong>", `value="event 4412"`, `href="/events/4412"`}, []string{"Source edited"}},
 		{"source=12", []string{"Source edited", `value="source 12"`}, []string{"Glühweinabend"}},
 		{fmt.Sprintf("id=%d", entries[1].ID), []string{"Showing change <strong>#" + fmt.Sprint(entries[1].ID), "Admin user added"}, []string{"Glühweinabend"}},
 		{"from=2026-12-15&to=2026-12-15", []string{"Showing 1–3 of 3 changes"}, nil},

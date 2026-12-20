@@ -13,7 +13,7 @@
   <td>{{.MemberCount}}</td>
   <td>{{.SourceCount}}</td>
   <td>{{if gt .PendingCount 0}}<span class="badge badge-warning">{{.PendingCount}} pending</span>{{else}}<span class="muted">0</span>{{end}}</td>
-  <td><a class="button button-secondary" href="/admin/clubs/{{.ID}}">Manage</a></td>
+  <td><a class="button button-secondary" href="/clubs/{{.ID}}">Manage</a></td>
 </tr>
 {{end}}
 </tbody>
@@ -24,7 +24,7 @@
 {{end}}
 {{template "pagination" .}}
 </div><aside class="panel source-create" id="add-club"><div class="panel-heading"><h2>Add club workspace</h2></div>
-<form class="source-form" method="post" action="/admin/clubs">
+<form class="source-form" method="post" action="/clubs">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <div class="form-field"><label for="new-club-name">Club name</label><input id="new-club-name" name="name" list="club-directory" required maxlength="255" placeholder="e.g. TUM Robotics"><small class="muted">Choose a suggestion from the directory or enter a name.</small></div>
 <button class="button button-primary button-wide">Create workspace</button>

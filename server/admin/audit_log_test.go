@@ -56,10 +56,10 @@ func TestAuditLogRoundTrip(t *testing.T) {
 		talkJSON       = `{"id":7,"title":"Imported talk","description":"","location":"","organizer":"","link":"","english":` + emptyText + `,"start_date":"2026-12-20","start_time":"","end_date":"","end_time":"","published":true}`
 		hiddenTalkJSON = `{"id":7,"title":"Imported talk","description":"","location":"","organizer":"","link":"","english":` + emptyText + `,"start_date":"2026-12-20","start_time":"","end_date":"","end_time":"","published":false}`
 		canteenRatings = `[{"id":8,"place":"Mensa","points":5,"comment":"Great","device_hash":null,"reports":["spam"]},{"id":9,"place":"Mensa","points":4,"comment":"","device_hash":null}]`
-		feedHistory    = "/admin/audit?source=12"
-		fairHistory    = "/admin/audit?event=42"
-		talkHistory    = "/admin/audit?event=7"
-		fairEditor     = "/admin/events/42"
+		feedHistory    = "/audit?source=12"
+		fairHistory    = "/audit?event=42"
+		talkHistory    = "/audit?event=7"
+		fairEditor     = "/events/42"
 	)
 	restored := []ratingAuditItem{{ID: 8, Place: "Mensa", Points: 5, Comment: "Great", Reports: []string{"spam"}}, {ID: 9, Place: "Mensa", Points: 4}}
 
@@ -201,7 +201,7 @@ func TestAuditLogReadsStoredEntries(t *testing.T) {
 			name: "feed edit written before feed types, languages and groups",
 			entry: model.AdminAudit{Action: "feed.update", SourceID: null.IntFrom(42),
 				Details: `{"before":{"id":42,"title":"Old","url":"https://example.com/rss","icon_id":1,"interval":3600},"after":{"id":42,"title":"New","url":"https://example.com/rss","icon_id":1,"interval":3600}}`},
-			want: auditEntry{Title: "New", ActionLabel: "Source edited", Target: "Source #42", Effect: "edited", HistoryURL: "/admin/audit?source=42",
+			want: auditEntry{Title: "New", ActionLabel: "Source edited", Target: "Source #42", Effect: "edited", HistoryURL: "/audit?source=42",
 				Changes: []auditChange{{"Title", "Old", "New"}}},
 		},
 		{
@@ -209,20 +209,20 @@ func TestAuditLogReadsStoredEntries(t *testing.T) {
 			entry: model.AdminAudit{Action: "event.update", EventID: null.IntFrom(7),
 				Details: `{"before":{"id":7,"title":"Talk","description":"","organizer":"","location":"","link":"","start_date":"2026-12-18","start_time":"","end_date":"","end_time":"","published":false},` +
 					`"after":{"id":7,"title":"Talk","description":"","organizer":"Chess club","location":"","link":"","start_date":"2026-12-18","start_time":"","end_date":"","end_time":"","published":true}}`},
-			want: auditEntry{Title: "Talk", ActionLabel: "Event edited", Target: "Event #7", Effect: "edited", HistoryURL: "/admin/audit?event=7", OpenURL: "/admin/events/7",
+			want: auditEntry{Title: "Talk", ActionLabel: "Event edited", Target: "Event #7", Effect: "edited", HistoryURL: "/audit?event=7", OpenURL: "/events/7",
 				Changes: []auditChange{{"Publication", "Unpublished", "Published"}, {"Organizer (DE)", "", "Chess club"}}},
 		},
 		{
 			name:  "event with only an English title",
 			entry: model.AdminAudit{Action: "event.hide", EventID: null.IntFrom(7), Details: `{"before":{"id":7,"english":{"title":"Talk"},"published":true},"after":{"id":7,"english":{"title":"Talk"}}}`},
-			want: auditEntry{Title: "Talk", ActionLabel: "Imported event hidden", Target: "Event #7", Effect: "hidden", HistoryURL: "/admin/audit?event=7",
+			want: auditEntry{Title: "Talk", ActionLabel: "Imported event hidden", Target: "Event #7", Effect: "hidden", HistoryURL: "/audit?event=7",
 				Changes: []auditChange{{"Publication", "Published", "Unpublished"}}},
 		},
 		// Entries that cannot be described still name and link their item.
 		{
 			name:  "malformed details",
 			entry: model.AdminAudit{Action: "feed.update", SourceID: null.IntFrom(12), Details: "{invalid"},
-			want:  auditEntry{InvalidDetails: true, Target: "Source #12", HistoryURL: "/admin/audit?source=12"},
+			want:  auditEntry{InvalidDetails: true, Target: "Source #12", HistoryURL: "/audit?source=12"},
 		},
 		{
 			name:  "feed change without a source",
@@ -232,22 +232,22 @@ func TestAuditLogReadsStoredEntries(t *testing.T) {
 		{
 			name:  "event change of another event",
 			entry: model.AdminAudit{Action: "event.update", EventID: null.IntFrom(43), Details: `{"before":` + event7 + `,"after":` + event7 + `}`},
-			want:  auditEntry{InvalidDetails: true, Target: "Event #43", HistoryURL: "/admin/audit?event=43", OpenURL: "/admin/events/43"},
+			want:  auditEntry{InvalidDetails: true, Target: "Event #43", HistoryURL: "/audit?event=43", OpenURL: "/events/43"},
 		},
 		{
 			name:  "event change with a source",
 			entry: model.AdminAudit{Action: "event.hide", EventID: null.IntFrom(7), SourceID: null.IntFrom(3), Details: `{"before":` + event7 + `,"after":` + event7 + `}`},
-			want:  auditEntry{InvalidDetails: true, Target: "Event #7", HistoryURL: "/admin/audit?event=7"},
+			want:  auditEntry{InvalidDetails: true, Target: "Event #7", HistoryURL: "/audit?event=7"},
 		},
 		{
 			name:  "event without a title",
 			entry: model.AdminAudit{Action: "event.create", EventID: null.IntFrom(7), Details: `{"before":{},"after":{"id":7}}`},
-			want:  auditEntry{InvalidDetails: true, Target: "Event #7", HistoryURL: "/admin/audit?event=7", OpenURL: "/admin/events/7"},
+			want:  auditEntry{InvalidDetails: true, Target: "Event #7", HistoryURL: "/audit?event=7", OpenURL: "/events/7"},
 		},
 		{
 			name:  "unknown event action",
 			entry: model.AdminAudit{Action: "event.archive", EventID: null.IntFrom(7), Details: `{"before":` + event7 + `,"after":` + event7 + `}`},
-			want:  auditEntry{InvalidDetails: true, Target: "Event #7", HistoryURL: "/admin/audit?event=7"},
+			want:  auditEntry{InvalidDetails: true, Target: "Event #7", HistoryURL: "/audit?event=7"},
 		},
 		{
 			name:  "user without a subject",

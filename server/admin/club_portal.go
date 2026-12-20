@@ -17,15 +17,17 @@ import (
 
 type clubPage struct {
 	page
-	Club    model.ClubAccount
-	Clubs   []model.ClubAccount
-	IsAdmin bool
+	Club     model.ClubAccount
+	Clubs    []model.ClubAccount
+	IsAdmin  bool
+	AdminURL string
 }
 
 type clubPickerPage struct {
 	page
-	Clubs   []model.ClubAccount
-	IsAdmin bool
+	Clubs    []model.ClubAccount
+	IsAdmin  bool
+	AdminURL string
 }
 
 type clubEventSubmission struct {
@@ -112,7 +114,7 @@ func (s *server) clubLoginPage(w http.ResponseWriter, _ *http.Request) {
 
 func (s *server) clubHome(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
 	if len(session.ClubIDs) == 1 {
-		http.Redirect(w, r, fmt.Sprintf("/clubs/%d/events", session.ClubIDs[0]), http.StatusSeeOther)
+		http.Redirect(w, r, fmt.Sprintf("/%d/events", session.ClubIDs[0]), http.StatusSeeOther)
 		return
 	}
 	var clubs []model.ClubAccount
@@ -122,9 +124,10 @@ func (s *server) clubHome(w http.ResponseWriter, r *http.Request, session model.
 		return
 	}
 	s.render(w, "club-picker", clubPickerPage{
-		page:    basePage("Choose club", "events", session),
-		Clubs:   clubs,
-		IsAdmin: session.IsAdmin,
+		page:     basePage("Choose club", "events", session),
+		Clubs:    clubs,
+		IsAdmin:  session.IsAdmin,
+		AdminURL: s.cfg.BaseURL + "/",
 	})
 }
 
@@ -155,10 +158,11 @@ func (s *server) resolveClub(w http.ResponseWriter, r *http.Request, session mod
 
 func (s *server) newClubPage(title, nav string, session model.AdminSession, club model.ClubAccount, clubs []model.ClubAccount) clubPage {
 	return clubPage{
-		page:    basePage(title, nav, session),
-		Club:    club,
-		Clubs:   clubs,
-		IsAdmin: session.IsAdmin,
+		page:     basePage(title, nav, session),
+		Club:     club,
+		Clubs:    clubs,
+		IsAdmin:  session.IsAdmin,
+		AdminURL: s.cfg.BaseURL + "/",
 	}
 }
 
@@ -219,8 +223,8 @@ func (s *server) clubNewEvent(w http.ResponseWriter, r *http.Request, session mo
 	}
 	data := clubEventEditorPage{
 		clubPage:   s.newClubPage("New event", "events", session, club, clubs),
-		ActionURL:  fmt.Sprintf("/clubs/%d/events/new", club.ID),
-		BackURL:    fmt.Sprintf("/clubs/%d/events", club.ID),
+		ActionURL:  fmt.Sprintf("/%d/events/new", club.ID),
+		BackURL:    fmt.Sprintf("/%d/events", club.ID),
 		AllowDraft: true,
 	}
 	data.Input.Organizer = club.Name
@@ -265,7 +269,7 @@ func (s *server) clubNewEvent(w http.ResponseWriter, r *http.Request, session mo
 				s.internalError(w, err)
 				return
 			}
-			http.Redirect(w, r, fmt.Sprintf("/clubs/%d/event-submissions/%d?saved=1", club.ID, req.ID), http.StatusSeeOther)
+			http.Redirect(w, r, fmt.Sprintf("/%d/event-submissions/%d?saved=1", club.ID, req.ID), http.StatusSeeOther)
 			return
 		}
 	}
@@ -301,8 +305,8 @@ func (s *server) clubEditSubmission(w http.ResponseWriter, r *http.Request, sess
 	data := clubEventEditorPage{
 		clubPage:    s.newClubPage("Edit event submission", "events", session, club, clubs),
 		Input:       input,
-		ActionURL:   fmt.Sprintf("/clubs/%d/event-submissions/%d", club.ID, req.ID),
-		BackURL:     fmt.Sprintf("/clubs/%d/events", club.ID),
+		ActionURL:   fmt.Sprintf("/%d/event-submissions/%d", club.ID, req.ID),
+		BackURL:     fmt.Sprintf("/%d/events", club.ID),
 		Status:      req.Status,
 		StatusLabel: moderationStatusLabel(req.Status),
 		StatusClass: moderationStatusClass(req.Status),
@@ -365,7 +369,7 @@ func (s *server) clubEditSubmission(w http.ResponseWriter, r *http.Request, sess
 				http.Error(w, "This submission can no longer be edited.", http.StatusConflict)
 				return
 			}
-			http.Redirect(w, r, fmt.Sprintf("/clubs/%d/event-submissions/%d?saved=1", club.ID, req.ID), http.StatusSeeOther)
+			http.Redirect(w, r, fmt.Sprintf("/%d/event-submissions/%d?saved=1", club.ID, req.ID), http.StatusSeeOther)
 			return
 		}
 	}
@@ -403,7 +407,7 @@ func (s *server) clubWithdrawSubmission(w http.ResponseWriter, r *http.Request, 
 	case err != nil:
 		s.internalError(w, err)
 	default:
-		http.Redirect(w, r, fmt.Sprintf("/clubs/%d/events", club.ID), http.StatusSeeOther)
+		http.Redirect(w, r, fmt.Sprintf("/%d/events", club.ID), http.StatusSeeOther)
 	}
 }
 
@@ -435,8 +439,8 @@ func (s *server) clubProposeEventEdit(w http.ResponseWriter, r *http.Request, se
 		clubPage:   s.newClubPage("Propose event edit", "events", session, club, clubs),
 		Input:      current,
 		Preview:    &preview,
-		ActionURL:  fmt.Sprintf("/clubs/%d/events/%d", club.ID, event.ID),
-		BackURL:    fmt.Sprintf("/clubs/%d/events", club.ID),
+		ActionURL:  fmt.Sprintf("/%d/events/%d", club.ID, event.ID),
+		BackURL:    fmt.Sprintf("/%d/events", club.ID),
 		IsLiveEdit: true,
 	}
 	status := http.StatusOK
@@ -481,7 +485,7 @@ func (s *server) clubProposeEventEdit(w http.ResponseWriter, r *http.Request, se
 				s.internalError(w, err)
 				return
 			}
-			http.Redirect(w, r, fmt.Sprintf("/clubs/%d/event-submissions/%d?saved=1", club.ID, req.ID), http.StatusSeeOther)
+			http.Redirect(w, r, fmt.Sprintf("/%d/event-submissions/%d?saved=1", club.ID, req.ID), http.StatusSeeOther)
 			return
 		}
 	}
@@ -526,5 +530,5 @@ func (s *server) clubUnpublishEvent(w http.ResponseWriter, r *http.Request, sess
 		s.internalError(w, err)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/clubs/%d/events", club.ID), http.StatusSeeOther)
+	http.Redirect(w, r, fmt.Sprintf("/%d/events", club.ID), http.StatusSeeOther)
 }

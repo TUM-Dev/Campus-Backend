@@ -136,8 +136,8 @@ func sendModerationDigest(db *gorm.DB, now time.Time, baseURL, from string, send
 
 	data := moderationDigestData{TotalNew: len(pending), OlderPending: olderPending}
 	if baseURL != "" {
-		data.QueueURL = baseURL + "/admin/moderation"
-		data.PreferencesURL = baseURL + "/admin/users"
+		data.QueueURL = baseURL + "/moderation"
+		data.PreferencesURL = baseURL + "/users"
 	}
 	ids := make([]uint64, 0, len(pending))
 	for _, req := range pending {
@@ -150,7 +150,7 @@ func sendModerationDigest(db *gorm.DB, now time.Time, baseURL, from string, send
 			item.SubmittedAt = req.SubmittedAt.Time.In(moderationDigestLocation).Format("02 Jan 15:04")
 		}
 		if baseURL != "" {
-			item.ReviewURL = fmt.Sprintf("%s/admin/moderation/%d", baseURL, req.ID)
+			item.ReviewURL = fmt.Sprintf("%s/moderation/%d", baseURL, req.ID)
 		}
 		if req.Kind == model.ModerationKindEventCreate || req.Kind == model.ModerationKindEventUpdate {
 			data.Events = append(data.Events, item)

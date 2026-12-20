@@ -363,7 +363,7 @@ func (s *server) saveFeed(w http.ResponseWriter, r *http.Request, session model.
 		s.internalError(w, err)
 		return
 	}
-	http.Redirect(w, r, "/admin/feeds", http.StatusSeeOther)
+	http.Redirect(w, r, "/feeds", http.StatusSeeOther)
 }
 
 type directoryEntry struct {

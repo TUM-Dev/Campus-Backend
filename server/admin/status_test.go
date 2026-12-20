@@ -176,6 +176,6 @@ func TestDashboardModerationDigestAndNotice(t *testing.T) {
 	data := buildDashboard(facts, berlin(t))
 	require.Empty(t, data.Attention)
 	require.Len(t, data.Notices, 1)
-	require.Equal(t, "/admin/moderation", data.Notices[0].Link)
+	require.Equal(t, "/moderation", data.Notices[0].Link)
 	require.Contains(t, data.Notices[0].Title, "2 club submissions")
 }

@@ -29,16 +29,16 @@ func TestAdminClubsManagement(t *testing.T) {
 	require.NoError(t, db.Create(&feed).Error)
 
 	// Create club workspace and reject duplicate names.
-	createResp := adminRequest(handler, http.MethodPost, "/admin/clubs", url.Values{
+	createResp := adminRequest(handler, http.MethodPost, "/clubs", url.Values{
 		"csrf": {adminSession.CSRFToken},
 		"name": {"TUM Robotics"},
 	}, adminCookie)
 	require.Equal(t, http.StatusSeeOther, createResp.Code, createResp.Body.String())
 	var club, otherClub model.ClubAccount
 	require.NoError(t, db.First(&club, "name = ?", "TUM Robotics").Error)
-	require.Equal(t, fmt.Sprintf("/admin/clubs/%d", club.ID), createResp.Header().Get("Location"))
+	require.Equal(t, fmt.Sprintf("/clubs/%d", club.ID), createResp.Header().Get("Location"))
 
-	dupClubResp := adminRequest(handler, http.MethodPost, "/admin/clubs", url.Values{
+	dupClubResp := adminRequest(handler, http.MethodPost, "/clubs", url.Values{
 		"csrf": {adminSession.CSRFToken},
 		"name": {"TUM Robotics"},
 	}, adminCookie)
@@ -49,7 +49,7 @@ func TestAdminClubsManagement(t *testing.T) {
 
 	// Add allowlisted member to both clubs, link feed, reject cross-club link.
 	addMember := func(cID uint64, subject, name string) *http.Response {
-		return adminRequest(handler, http.MethodPost, fmt.Sprintf("/admin/clubs/%d/members", cID), url.Values{
+		return adminRequest(handler, http.MethodPost, fmt.Sprintf("/clubs/%d/members", cID), url.Values{
 			"csrf":         {adminSession.CSRFToken},
 			"subject":      {subject},
 			"display_name": {name},
@@ -60,20 +60,20 @@ func TestAdminClubsManagement(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, addMember(otherClub.ID, "rep@tum.de", "Rep").StatusCode)
 	require.Equal(t, http.StatusSeeOther, addMember(club.ID, "solo@tum.de", "Solo").StatusCode)
 
-	linkResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/admin/clubs/%d/sources", club.ID), url.Values{
+	linkResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/clubs/%d/sources", club.ID), url.Values{
 		"csrf":      {adminSession.CSRFToken},
 		"source_id": {fmt.Sprintf("%d", feed.Source)},
 	}, adminCookie)
 	require.Equal(t, http.StatusSeeOther, linkResp.Code, linkResp.Body.String())
-	crossLink := adminRequest(handler, http.MethodPost, fmt.Sprintf("/admin/clubs/%d/sources", otherClub.ID), url.Values{
+	crossLink := adminRequest(handler, http.MethodPost, fmt.Sprintf("/clubs/%d/sources", otherClub.ID), url.Values{
 		"csrf":      {adminSession.CSRFToken},
 		"source_id": {fmt.Sprintf("%d", feed.Source)},
 	}, adminCookie)
 	require.Equal(t, http.StatusConflict, crossLink.Code)
 
 	// Verify list, detail, and club audit pages render.
-	require.Contains(t, adminRequest(handler, http.MethodGet, "/admin/clubs", nil, adminCookie).Body.String(), "TUM Robotics")
-	detailBody := adminRequest(handler, http.MethodGet, fmt.Sprintf("/admin/clubs/%d", club.ID), nil, adminCookie).Body.String()
+	require.Contains(t, adminRequest(handler, http.MethodGet, "/clubs", nil, adminCookie).Body.String(), "TUM Robotics")
+	detailBody := adminRequest(handler, http.MethodGet, fmt.Sprintf("/clubs/%d", club.ID), nil, adminCookie).Body.String()
 	require.Contains(t, detailBody, "rep@tum.de")
 	require.Contains(t, detailBody, "Club Feed")
 
@@ -85,13 +85,13 @@ func TestAdminClubsManagement(t *testing.T) {
 	require.NoError(t, db.First(&repMember, "club_id = ? AND subject = ?", club.ID, "rep@tum.de").Error)
 
 	require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost,
-		fmt.Sprintf("/admin/clubs/%d/members/%d/delete", club.ID, soloMember.ID),
+		fmt.Sprintf("/clubs/%d/members/%d/delete", club.ID, soloMember.ID),
 		url.Values{"csrf": {adminSession.CSRFToken}}, adminCookie).Code)
 	_, _, _, err := validateCookie(sessions, soloCookie)
 	require.ErrorIs(t, err, errNoSession)
 
 	require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost,
-		fmt.Sprintf("/admin/clubs/%d/members/%d/delete", club.ID, repMember.ID),
+		fmt.Sprintf("/clubs/%d/members/%d/delete", club.ID, repMember.ID),
 		url.Values{"csrf": {adminSession.CSRFToken}}, adminCookie).Code)
 	repSess, _, _, err := validateCookie(sessions, repCookie)
 	require.NoError(t, err)
@@ -99,9 +99,9 @@ func TestAdminClubsManagement(t *testing.T) {
 
 	// Unlink source and check audit history.
 	require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost,
-		fmt.Sprintf("/admin/clubs/%d/sources/%d/unlink", club.ID, feed.Source),
+		fmt.Sprintf("/clubs/%d/sources/%d/unlink", club.ID, feed.Source),
 		url.Values{"csrf": {adminSession.CSRFToken}}, adminCookie).Code)
-	auditBody := adminRequest(handler, http.MethodGet, "/admin/audit?kind=club", nil, adminCookie).Body.String()
+	auditBody := adminRequest(handler, http.MethodGet, "/audit?kind=club", nil, adminCookie).Body.String()
 	require.Contains(t, auditBody, "Club workspace added")
 	require.Contains(t, auditBody, "Club member allowlisted")
 	require.Contains(t, auditBody, "Club member removed")
@@ -143,7 +143,7 @@ func TestAdminClubsConcurrency(t *testing.T) {
 
 	csrf := url.Values{"csrf": {adminSession.CSRFToken}}
 	clubVals := url.Values{"csrf": {adminSession.CSRFToken}, "name": {"Race Club"}}
-	require.Equal(t, []int{http.StatusSeeOther, http.StatusConflict}, racePosts("/admin/clubs", "/admin/clubs", clubVals, clubVals))
+	require.Equal(t, []int{http.StatusSeeOther, http.StatusConflict}, racePosts("/clubs", "/clubs", clubVals, clubVals))
 	var clubCount int64
 	require.NoError(t, db.Model(&model.ClubAccount{}).Where("name = ?", "Race Club").Count(&clubCount).Error)
 	require.EqualValues(t, 1, clubCount)
@@ -154,7 +154,7 @@ func TestAdminClubsConcurrency(t *testing.T) {
 	require.NoError(t, db.Create(&clubB).Error)
 
 	// 2. Concurrent member addition to the same club -> 303 and 409, one row.
-	memPath := fmt.Sprintf("/admin/clubs/%d/members", clubA.ID)
+	memPath := fmt.Sprintf("/clubs/%d/members", clubA.ID)
 	memVals := url.Values{"csrf": {adminSession.CSRFToken}, "subject": {"dup@tum.de"}}
 	require.Equal(t, []int{http.StatusSeeOther, http.StatusConflict}, racePosts(memPath, memPath, memVals, memVals))
 	var memCount int64
@@ -164,7 +164,7 @@ func TestAdminClubsConcurrency(t *testing.T) {
 	// 3. Competing feed links from different clubs -> 303 and 409, one row.
 	linkVals := url.Values{"csrf": {adminSession.CSRFToken}, "source_id": {fmt.Sprintf("%d", feed.Source)}}
 	require.Equal(t, []int{http.StatusSeeOther, http.StatusConflict},
-		racePosts(fmt.Sprintf("/admin/clubs/%d/sources", clubA.ID), fmt.Sprintf("/admin/clubs/%d/sources", clubB.ID), linkVals, linkVals))
+		racePosts(fmt.Sprintf("/clubs/%d/sources", clubA.ID), fmt.Sprintf("/clubs/%d/sources", clubB.ID), linkVals, linkVals))
 	var linkCount int64
 	require.NoError(t, db.Model(&model.ClubNewsSource{}).Where("source_id = ?", feed.Source).Count(&linkCount).Error)
 	require.EqualValues(t, 1, linkCount)
@@ -181,12 +181,12 @@ func TestAdminClubsConcurrency(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			delCode = adminRequest(handler, http.MethodPost, fmt.Sprintf("/admin/clubs/%d/members/%d/delete", clubA.ID, member.ID), csrf, adminCookie).Code
+			delCode = adminRequest(handler, http.MethodPost, fmt.Sprintf("/clubs/%d/members/%d/delete", clubA.ID, member.ID), csrf, adminCookie).Code
 		}()
 		go func() {
 			defer wg.Done()
 			<-start
-			req := httptest.NewRequest(http.MethodGet, "https://admin.example/admin/saml/acs", nil)
+			req := httptest.NewRequest(http.MethodGet, "https://admin.example/saml/acs", nil)
 			_ = sessions.start(httptest.NewRecorder(), req, subj, "Race")
 		}()
 		close(start)
@@ -206,8 +206,8 @@ func TestAdminClubsConcurrency(t *testing.T) {
 		require.NoError(t, db.Create(&mB).Error)
 		cookie, _ := startSession(t, db, sessions, subj, "Dual")
 		codes := racePosts(
-			fmt.Sprintf("/admin/clubs/%d/members/%d/delete", clubA.ID, mA.ID),
-			fmt.Sprintf("/admin/clubs/%d/members/%d/delete", clubB.ID, mB.ID),
+			fmt.Sprintf("/clubs/%d/members/%d/delete", clubA.ID, mA.ID),
+			fmt.Sprintf("/clubs/%d/members/%d/delete", clubB.ID, mB.ID),
 			csrf, csrf,
 		)
 		require.Equal(t, []int{http.StatusSeeOther, http.StatusSeeOther}, codes)
@@ -257,7 +257,7 @@ func TestDeleteClubWorkspace(t *testing.T) {
 	sharedCookie, _ := startSession(t, db, sessions, "shared@tum.de", "Shared")
 
 	// 1. Missing confirm=on returns 400 and leaves the workspace intact.
-	unconfirmed := adminRequest(handler, http.MethodPost, fmt.Sprintf("/admin/clubs/%d/delete", club.ID),
+	unconfirmed := adminRequest(handler, http.MethodPost, fmt.Sprintf("/clubs/%d/delete", club.ID),
 		url.Values{"csrf": {adminSession.CSRFToken}}, adminCookie)
 	require.Equal(t, http.StatusBadRequest, unconfirmed.Code)
 	var clubCount int64
@@ -265,14 +265,14 @@ func TestDeleteClubWorkspace(t *testing.T) {
 	require.EqualValues(t, 1, clubCount)
 
 	// 2. Detail page renders the deletion panel.
-	detailBody := adminRequest(handler, http.MethodGet, fmt.Sprintf("/admin/clubs/%d", club.ID), nil, adminCookie).Body.String()
+	detailBody := adminRequest(handler, http.MethodGet, fmt.Sprintf("/clubs/%d", club.ID), nil, adminCookie).Body.String()
 	require.Contains(t, detailBody, "Delete workspace")
 
 	// 3. Confirmed deletion redirects, cascades memberships/links/requests, keeps feed & published event.
-	delResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/admin/clubs/%d/delete", club.ID),
+	delResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/clubs/%d/delete", club.ID),
 		url.Values{"csrf": {adminSession.CSRFToken}, "confirm": {"on"}}, adminCookie)
 	require.Equal(t, http.StatusSeeOther, delResp.Code, delResp.Body.String())
-	require.Equal(t, "/admin/clubs", delResp.Header().Get("Location"))
+	require.Equal(t, "/clubs", delResp.Header().Get("Location"))
 
 	for name, q := range map[string]*gorm.DB{
 		"club":    db.Model(&model.ClubAccount{}).Where("id = ?", club.ID),
@@ -303,14 +303,14 @@ func TestDeleteClubWorkspace(t *testing.T) {
 	require.True(t, adminSess.IsAdmin)
 	require.Empty(t, adminSess.ClubIDs)
 
-	// 5. Audit history records deletion without a broken /admin/clubs/{id} link.
-	auditBody := adminRequest(handler, http.MethodGet, "/admin/audit?kind=club", nil, adminCookie).Body.String()
+	// 5. Audit history records deletion without a broken /clubs/{id} link.
+	auditBody := adminRequest(handler, http.MethodGet, "/audit?kind=club", nil, adminCookie).Body.String()
 	require.Contains(t, auditBody, "Club workspace deleted")
 	require.Contains(t, auditBody, "TUM Disbanding")
-	require.NotContains(t, auditBody, fmt.Sprintf(`href="/admin/clubs/%d"`, club.ID))
+	require.NotContains(t, auditBody, fmt.Sprintf(`href="/clubs/%d"`, club.ID))
 
 	// 6. Deleting an already-deleted workspace returns 404.
-	missingResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/admin/clubs/%d/delete", club.ID),
+	missingResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/clubs/%d/delete", club.ID),
 		url.Values{"csrf": {adminSession.CSRFToken}, "confirm": {"on"}}, adminCookie)
 	require.Equal(t, http.StatusNotFound, missingResp.Code)
 
@@ -327,13 +327,13 @@ func TestDeleteClubWorkspace(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			delCode = adminRequest(handler, http.MethodPost, fmt.Sprintf("/admin/clubs/%d/delete", rc.ID),
+			delCode = adminRequest(handler, http.MethodPost, fmt.Sprintf("/clubs/%d/delete", rc.ID),
 				url.Values{"csrf": {adminSession.CSRFToken}, "confirm": {"on"}}, adminCookie).Code
 		}()
 		go func() {
 			defer wg.Done()
 			<-start
-			req := httptest.NewRequest(http.MethodGet, "https://admin.example/admin/saml/acs", nil)
+			req := httptest.NewRequest(http.MethodGet, "https://admin.example/saml/acs", nil)
 			_ = sessions.start(httptest.NewRecorder(), req, subj, "Race")
 		}()
 		close(start)

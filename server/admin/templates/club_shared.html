@@ -4,20 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} | Campus club portal</title>
-<link rel="stylesheet" href="/admin/style.css">
+<link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header class="app-header"><div class="app-header-inner">
-<a class="brand" href="/clubs/{{.Club.ID}}/events"><span class="brand-mark">C</span><span>{{.Club.Name}}<small>Student club portal</small></span></a>
+<a class="brand" href="/{{.Club.ID}}/events"><span class="brand-mark">C</span><span>{{.Club.Name}}<small>Student club portal</small></span></a>
 <div class="account">
-{{if .IsAdmin}}<a class="button button-quiet" href="/admin/">Admin</a>{{end}}
+{{if .IsAdmin}}<a class="button button-quiet" href="{{.AdminURL}}">Admin</a>{{end}}
 <div class="account-identity"><small>Signed in</small><span title="{{.Subject}}">{{if .DisplayName}}{{.DisplayName}}{{else}}{{.Subject}}{{end}}</span></div>
-<form method="post" action="/clubs/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="button button-quiet">Sign out</button></form>
+<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="button button-quiet">Sign out</button></form>
 </div></div></header>
 <div class="app-nav"><nav aria-label="Club navigation">
-<a href="/clubs/{{.Club.ID}}/events" {{if eq .Nav "events"}}aria-current="page"{{end}}>{{template "icon-calendar"}}Events</a>
-<a href="/clubs/{{.Club.ID}}/feeds" {{if eq .Nav "feeds"}}aria-current="page"{{end}}>{{template "icon-feeds"}}Feeds</a>
-{{if gt (len .Clubs) 1}}<a href="/clubs/">Switch club</a>{{end}}
+<a href="/{{.Club.ID}}/events" {{if eq .Nav "events"}}aria-current="page"{{end}}>{{template "icon-calendar"}}Events</a>
+<a href="/{{.Club.ID}}/feeds" {{if eq .Nav "feeds"}}aria-current="page"{{end}}>{{template "icon-feeds"}}Feeds</a>
+{{if gt (len .Clubs) 1}}<a href="/">Switch club</a>{{end}}
 </nav></div>
 <main aria-label="{{.Title}}"><h1 class="sr-only">{{.Title}}</h1>{{end}}
 {{define "club-standalone-header"}}<!doctype html>
@@ -26,11 +26,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.}} | Campus club portal</title>
-<link rel="stylesheet" href="/admin/style.css">
+<link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header class="app-header"><div class="app-header-inner">
-<a class="brand" href="/clubs/"><span class="brand-mark">C</span><span>Campus Backend<small>Student club portal</small></span></a>
+<a class="brand" href="/"><span class="brand-mark">C</span><span>Campus Backend<small>Student club portal</small></span></a>
 </div></header>
 <main>{{end}}
 {{define "club-picker-header"}}<!doctype html>
@@ -39,15 +39,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} | Campus club portal</title>
-<link rel="stylesheet" href="/admin/style.css">
+<link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header class="app-header"><div class="app-header-inner">
-<a class="brand" href="/clubs/"><span class="brand-mark">C</span><span>Campus Backend<small>Student club portal</small></span></a>
+<a class="brand" href="/"><span class="brand-mark">C</span><span>Campus Backend<small>Student club portal</small></span></a>
 <div class="account">
-{{if .IsAdmin}}<a class="button button-quiet" href="/admin/">Admin</a>{{end}}
+{{if .IsAdmin}}<a class="button button-quiet" href="{{.AdminURL}}">Admin</a>{{end}}
 <div class="account-identity"><small>Signed in</small><span title="{{.Subject}}">{{if .DisplayName}}{{.DisplayName}}{{else}}{{.Subject}}{{end}}</span></div>
-<form method="post" action="/clubs/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="button button-quiet">Sign out</button></form>
+<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="button button-quiet">Sign out</button></form>
 </div></div></header>
 <main aria-label="{{.Title}}"><h1 class="sr-only">{{.Title}}</h1>{{end}}
 {{define "club-footer"}}</main></body></html>{{end}}

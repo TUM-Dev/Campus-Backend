@@ -219,7 +219,7 @@ type ratingsPage struct {
 // ModerateURL is the form target. It is built in Go because html/template
 // escapes "=" and "&" when a query is interpolated after a literal "?".
 func (p ratingsPage) ModerateURL() string {
-	return "/admin/ratings/moderate?" + p.Query
+	return "/ratings/moderate?" + p.Query
 }
 
 type moderationNotice struct {
@@ -451,7 +451,7 @@ func (s *server) moderateRatings(w http.ResponseWriter, r *http.Request, session
 			back.Set("page", page)
 		}
 		back.Set("done", reason)
-		http.Redirect(w, r, "/admin/ratings?"+back.Encode()+"#moderation-result", http.StatusSeeOther)
+		http.Redirect(w, r, "/ratings?"+back.Encode()+"#moderation-result", http.StatusSeeOther)
 	}
 	single := r.PostForm.Get("rating")
 	if single != "" && len(ids) > 0 {
@@ -597,7 +597,7 @@ func (s *server) moderateRatings(w http.ResponseWriter, r *http.Request, session
 			anchor = fmt.Sprintf("#rating-%d", next)
 		}
 	}
-	http.Redirect(w, r, "/admin/ratings?"+back.Encode()+anchor, http.StatusSeeOther)
+	http.Redirect(w, r, "/ratings?"+back.Encode()+anchor, http.StatusSeeOther)
 }
 
 // withPlace selects from the kind's table, aliased as r, with the joins needed for the place name.

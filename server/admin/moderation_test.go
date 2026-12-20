@@ -32,11 +32,11 @@ func TestAdminModerationQueue(t *testing.T) {
 	evPayload, _ := json.Marshal(eventInput{EventText: model.EventText{Title: "Launch Party", Organizer: "TUM Robotics"}, StartDate: "2027-07-01", StartTime: "19:00"})
 	evReq := model.ModerationRequest{ClubID: club.ID, Kind: model.ModerationKindEventCreate, Status: model.ModerationStatusPending, Payload: string(evPayload), SubmittedBy: "rep@tum.de", SubmittedAt: null.TimeFrom(time.Now().UTC())}
 	require.NoError(t, db.Create(&evReq).Error)
-	require.Contains(t, adminRequest(handler, http.MethodGet, "/admin/moderation", nil, adminCookie).Body.String(), "Launch Party")
-	require.Contains(t, adminRequest(handler, http.MethodGet, fmt.Sprintf("/admin/moderation/%d", evReq.ID), nil, adminCookie).Body.String(), "Launch Party")
+	require.Contains(t, adminRequest(handler, http.MethodGet, "/moderation", nil, adminCookie).Body.String(), "Launch Party")
+	require.Contains(t, adminRequest(handler, http.MethodGet, fmt.Sprintf("/moderation/%d", evReq.ID), nil, adminCookie).Body.String(), "Launch Party")
 
-	require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost, fmt.Sprintf("/admin/moderation/%d/approve", evReq.ID), url.Values{"csrf": {adminSess.CSRFToken}}, adminCookie).Code)
-	require.Equal(t, http.StatusConflict, adminRequest(handler, http.MethodPost, fmt.Sprintf("/admin/moderation/%d/approve", evReq.ID), url.Values{"csrf": {adminSess.CSRFToken}}, adminCookie).Code)
+	require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost, fmt.Sprintf("/moderation/%d/approve", evReq.ID), url.Values{"csrf": {adminSess.CSRFToken}}, adminCookie).Code)
+	require.Equal(t, http.StatusConflict, adminRequest(handler, http.MethodPost, fmt.Sprintf("/moderation/%d/approve", evReq.ID), url.Values{"csrf": {adminSess.CSRFToken}}, adminCookie).Code)
 	var live model.Event
 	require.NoError(t, db.First(&live, "title = ?", "Launch Party").Error)
 	require.True(t, live.Published)
@@ -46,7 +46,7 @@ func TestAdminModerationQueue(t *testing.T) {
 	updPayload, _ := json.Marshal(eventInput{EventText: model.EventText{Title: "Launch Party v2"}, StartDate: "2027-07-01", StartTime: "20:00"})
 	staleReq := model.ModerationRequest{ClubID: club.ID, Kind: model.ModerationKindEventUpdate, Status: model.ModerationStatusPending, TargetEventID: null.IntFrom(live.ID), TargetRevision: "outdated", Payload: string(updPayload), SubmittedBy: "rep@tum.de"}
 	require.NoError(t, db.Create(&staleReq).Error)
-	require.Equal(t, http.StatusConflict, adminRequest(handler, http.MethodPost, fmt.Sprintf("/admin/moderation/%d/approve", staleReq.ID), url.Values{"csrf": {adminSess.CSRFToken}}, adminCookie).Code)
+	require.Equal(t, http.StatusConflict, adminRequest(handler, http.MethodPost, fmt.Sprintf("/moderation/%d/approve", staleReq.ID), url.Values{"csrf": {adminSess.CSRFToken}}, adminCookie).Code)
 
 	freshReq := model.ModerationRequest{ClubID: club.ID, Kind: model.ModerationKindEventUpdate, Status: model.ModerationStatusPending, TargetEventID: null.IntFrom(live.ID), TargetRevision: (&server{eventZone: time.UTC}).eventInput(live).revision(), Payload: string(updPayload), SubmittedBy: "rep@tum.de"}
 	require.NoError(t, db.Create(&freshReq).Error)
@@ -54,17 +54,17 @@ func TestAdminModerationQueue(t *testing.T) {
 	berlin, err := time.LoadLocation("Europe/Berlin")
 	require.NoError(t, err)
 	require.NoError(t, db.Model(&freshReq).Update("target_revision", (&server{eventZone: berlin}).eventInput(live).revision()).Error)
-	detailBody := adminRequest(handler, http.MethodGet, fmt.Sprintf("/admin/moderation/%d", freshReq.ID), nil, adminCookie).Body.String()
+	detailBody := adminRequest(handler, http.MethodGet, fmt.Sprintf("/moderation/%d", freshReq.ID), nil, adminCookie).Body.String()
 	require.Contains(t, detailBody, "Launch Party v2")
 	require.NotContains(t, detailBody, "Unpublished")
-	require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost, fmt.Sprintf("/admin/moderation/%d/approve", freshReq.ID), url.Values{"csrf": {adminSess.CSRFToken}}, adminCookie).Code)
+	require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost, fmt.Sprintf("/moderation/%d/approve", freshReq.ID), url.Values{"csrf": {adminSess.CSRFToken}}, adminCookie).Code)
 	require.NoError(t, db.First(&live, live.ID).Error)
 	require.Equal(t, "Launch Party v2", live.Title)
 
 	// 3. Reject leaves no new event and stores review note.
 	rejReq := model.ModerationRequest{ClubID: club.ID, Kind: model.ModerationKindEventCreate, Status: model.ModerationStatusPending, Payload: string(evPayload), SubmittedBy: "rep@tum.de"}
 	require.NoError(t, db.Create(&rejReq).Error)
-	require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost, fmt.Sprintf("/admin/moderation/%d/reject", rejReq.ID), url.Values{"csrf": {adminSess.CSRFToken}, "review_note": {"Missing room"}}, adminCookie).Code)
+	require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost, fmt.Sprintf("/moderation/%d/reject", rejReq.ID), url.Values{"csrf": {adminSess.CSRFToken}, "review_note": {"Missing room"}}, adminCookie).Code)
 	var rejected model.ModerationRequest
 	require.NoError(t, db.First(&rejected, rejReq.ID).Error)
 	require.Equal(t, model.ModerationStatusRejected, rejected.Status)
@@ -74,7 +74,7 @@ func TestAdminModerationQueue(t *testing.T) {
 	feedPayload, _ := json.Marshal(clubFeedProposal{Title: "Robotics RSS", URL: "https://robotics.example/rss", Language: model.FeedMixed, Enabled: true})
 	feedReq := model.ModerationRequest{ClubID: club.ID, Kind: model.ModerationKindFeedCreate, Status: model.ModerationStatusPending, Payload: string(feedPayload), SubmittedBy: "rep@tum.de"}
 	require.NoError(t, db.Create(&feedReq).Error)
-	require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost, fmt.Sprintf("/admin/moderation/%d/approve", feedReq.ID),
+	require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost, fmt.Sprintf("/moderation/%d/approve", feedReq.ID),
 		url.Values{"csrf": {adminSess.CSRFToken}, "icon": {fmt.Sprintf("%d", icon.File)}, "interval": {"3600"}}, adminCookie).Code)
 	var src model.NewsSource
 	require.NoError(t, db.First(&src, "title = ?", "Robotics RSS").Error)
@@ -87,7 +87,7 @@ func TestAdminModerationQueue(t *testing.T) {
 	updFeedPayload, _ := json.Marshal(clubFeedProposal{Title: "Robotics RSS v2", URL: "https://robotics.example/atom.xml", Language: model.FeedEnglish, Enabled: false})
 	feedUpdReq := model.ModerationRequest{ClubID: club.ID, Kind: model.ModerationKindFeedUpdate, Status: model.ModerationStatusPending, TargetSourceID: null.IntFrom(src.Source), Payload: string(updFeedPayload), SubmittedBy: "rep@tum.de"}
 	require.NoError(t, db.Create(&feedUpdReq).Error)
-	require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost, fmt.Sprintf("/admin/moderation/%d/approve", feedUpdReq.ID),
+	require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost, fmt.Sprintf("/moderation/%d/approve", feedUpdReq.ID),
 		url.Values{"csrf": {adminSess.CSRFToken}, "icon": {fmt.Sprintf("%d", icon.File)}, "interval": {"3600"}}, adminCookie).Code)
 	require.NoError(t, db.First(&src, src.Source).Error)
 	require.Equal(t, "Robotics RSS v2", src.Title)
@@ -95,7 +95,7 @@ func TestAdminModerationQueue(t *testing.T) {
 	require.NoError(t, db.First(&ver, 1).Error)
 	require.Equal(t, startVer.Version+2, ver.Version)
 
-	auditBody := adminRequest(handler, http.MethodGet, "/admin/audit?kind=moderation", nil, adminCookie).Body.String()
+	auditBody := adminRequest(handler, http.MethodGet, "/audit?kind=moderation", nil, adminCookie).Body.String()
 	require.Contains(t, auditBody, "Club submission approved")
 	require.Contains(t, auditBody, "Club submission rejected")
 }

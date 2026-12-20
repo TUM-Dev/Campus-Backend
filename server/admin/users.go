@@ -119,7 +119,7 @@ func (s *server) addUser(w http.ResponseWriter, r *http.Request, session model.A
 		s.internalError(w, err)
 		return
 	}
-	http.Redirect(w, r, "/admin/users", http.StatusSeeOther)
+	http.Redirect(w, r, "/users", http.StatusSeeOther)
 }
 
 func (s *server) updateOwnNotifications(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
@@ -173,7 +173,7 @@ func (s *server) updateOwnNotifications(w http.ResponseWriter, r *http.Request, 
 		s.internalError(w, err)
 		return
 	}
-	http.Redirect(w, r, "/admin/users", http.StatusSeeOther)
+	http.Redirect(w, r, "/users", http.StatusSeeOther)
 }
 
 func (s *server) deleteUser(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
@@ -222,5 +222,5 @@ func (s *server) deleteUser(w http.ResponseWriter, r *http.Request, session mode
 		s.internalError(w, err)
 		return
 	}
-	http.Redirect(w, r, "/admin/users", http.StatusSeeOther)
+	http.Redirect(w, r, "/users", http.StatusSeeOther)
 }

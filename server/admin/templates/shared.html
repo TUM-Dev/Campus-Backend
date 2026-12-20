@@ -4,25 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} | Campus admin</title>
-<link rel="stylesheet" href="/admin/style.css">
+<link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header class="app-header"><div class="app-header-inner">
-<a class="brand" href="/admin/"><span class="brand-mark">C</span><span>Campus Backend<small>Admin workspace</small></span></a>
+<a class="brand" href="/"><span class="brand-mark">C</span><span>Campus Backend<small>Admin workspace</small></span></a>
 <div class="account"><div class="account-identity"><small>Signed in</small><span title="{{.Subject}}">{{if .DisplayName}}{{.DisplayName}}{{else}}{{.Subject}}{{end}}</span></div>
-<form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="button button-quiet">Sign out</button></form></div>
+<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="button button-quiet">Sign out</button></form></div>
 </div>
 </header>
 <div class="app-nav"><nav aria-label="Admin navigation">
-<a href="/admin/" {{if eq .Nav "status"}}aria-current="page"{{end}}>{{template "icon-status"}}System status</a>
-<a href="/admin/feeds" {{if eq .Nav "feeds"}}aria-current="page"{{end}}>{{template "icon-feeds"}}Feeds</a>
-<a href="/admin/events" {{if eq .Nav "events"}}aria-current="page"{{end}}>{{template "icon-calendar"}}Events</a>
-<a href="/admin/groups" {{if eq .Nav "groups"}}aria-current="page"{{end}}>{{template "icon-groups"}}Student groups</a>
-<a href="/admin/clubs" {{if eq .Nav "clubs"}}aria-current="page"{{end}}>{{template "icon-groups"}}Clubs</a>
-<a href="/admin/moderation" {{if eq .Nav "moderation"}}aria-current="page"{{end}}>{{template "icon-history"}}Moderation</a>
-<a href="/admin/ratings" {{if eq .Nav "ratings"}}aria-current="page"{{end}}>{{template "icon-star"}}Cafeteria ratings</a>
-<a href="/admin/users" {{if eq .Nav "users"}}aria-current="page"{{end}}>{{template "icon-users"}}Users</a>
-<a href="/admin/audit" {{if eq .Nav "audit"}}aria-current="page"{{end}}>{{template "icon-history"}}Change history</a>
+<a href="/" {{if eq .Nav "status"}}aria-current="page"{{end}}>{{template "icon-status"}}System status</a>
+<a href="/feeds" {{if eq .Nav "feeds"}}aria-current="page"{{end}}>{{template "icon-feeds"}}Feeds</a>
+<a href="/events" {{if eq .Nav "events"}}aria-current="page"{{end}}>{{template "icon-calendar"}}Events</a>
+<a href="/groups" {{if eq .Nav "groups"}}aria-current="page"{{end}}>{{template "icon-groups"}}Student groups</a>
+<a href="/clubs" {{if eq .Nav "clubs"}}aria-current="page"{{end}}>{{template "icon-groups"}}Clubs</a>
+<a href="/moderation" {{if eq .Nav "moderation"}}aria-current="page"{{end}}>{{template "icon-history"}}Moderation</a>
+<a href="/ratings" {{if eq .Nav "ratings"}}aria-current="page"{{end}}>{{template "icon-star"}}Cafeteria ratings</a>
+<a href="/users" {{if eq .Nav "users"}}aria-current="page"{{end}}>{{template "icon-users"}}Users</a>
+<a href="/audit" {{if eq .Nav "audit"}}aria-current="page"{{end}}>{{template "icon-history"}}Change history</a>
 </nav></div>
 <main aria-label="{{.Title}}"><h1 class="sr-only">{{.Title}}</h1>{{end}}
 {{define "footer"}}</main></body></html>{{end}}
@@ -44,10 +44,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.}} | Campus admin</title>
-<link rel="stylesheet" href="/admin/style.css">
+<link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header class="app-header"><div class="app-header-inner">
-<a class="brand" href="/admin/"><span class="brand-mark">C</span><span>Campus Backend<small>Admin workspace</small></span></a>
+<a class="brand" href="/"><span class="brand-mark">C</span><span>Campus Backend<small>Admin workspace</small></span></a>
 </div></header>
 <main>{{end}}

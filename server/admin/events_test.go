@@ -30,8 +30,8 @@ func TestAdminEventListAndVisibility(t *testing.T) {
 		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 		return response.Body.String()
 	}
-	require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodGet, "/admin/events", nil, nil).Code)
-	require.Contains(t, get("/admin/events"), "No matching events")
+	require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodGet, "/events", nil, nil).Code)
+	require.Contains(t, get("/events"), "No matching events")
 	icon := model.File{Name: "icon.png", Path: "news/sources/"}
 	require.NoError(t, db.Create(&icon).Error)
 	source := model.NewsSource{Title: "Campus calendar", FileID: icon.File, EventsOnly: true}
@@ -43,37 +43,37 @@ func TestAdminEventListAndVisibility(t *testing.T) {
 		{Title: "Past talk", StartsAt: now.Add(-72 * time.Hour), Published: true},
 	}
 	require.NoError(t, db.Create(&rows).Error)
-	page := get("/admin/events?status=published&origin=feed")
+	page := get("/events?status=published&origin=feed")
 	require.Contains(t, page, "&lt;script&gt;Talk&lt;/script&gt;")
 	require.Contains(t, page, "/visibility?origin=feed&amp;status=published")
 	require.NotContains(t, page, "Manual draft")
 	require.NotContains(t, page, "Past talk")
-	require.Contains(t, get("/admin/events?period=past"), "Past talk")
-	require.Contains(t, get("/admin/events?status=draft"), "Manual draft")
-	require.Equal(t, http.StatusBadRequest, adminRequest(handler, http.MethodGet, "/admin/events?status=bogus", nil, cookie).Code)
+	require.Contains(t, get("/events?period=past"), "Past talk")
+	require.Contains(t, get("/events?status=draft"), "Manual draft")
+	require.Equal(t, http.StatusBadRequest, adminRequest(handler, http.MethodGet, "/events?status=bogus", nil, cookie).Code)
 
 	form := url.Values{"csrf": {session.CSRFToken}, "action": {"hide"}, "title": {"Tampered"}}
-	path := fmt.Sprintf("/admin/events/%d/visibility?origin=feed", rows[0].ID)
+	path := fmt.Sprintf("/events/%d/visibility?origin=feed", rows[0].ID)
 	require.Equal(t, http.StatusUnauthorized, adminRequest(handler, http.MethodPost, path, form, nil).Code)
-	require.Equal(t, http.StatusConflict, adminRequest(handler, http.MethodPost, fmt.Sprintf("/admin/events/%d/visibility", rows[1].ID), form, cookie).Code)
+	require.Equal(t, http.StatusConflict, adminRequest(handler, http.MethodPost, fmt.Sprintf("/events/%d/visibility", rows[1].ID), form, cookie).Code)
 	api := backend.New(db)
 	ctx := metadata.NewIncomingContext(t.Context(), metadata.MD{})
 	for _, action := range []string{"hide", "restore"} {
 		form.Set("action", action)
 		response := adminRequest(handler, http.MethodPost, path, form, cookie)
 		require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
-		require.Equal(t, "/admin/events?origin=feed", response.Header().Get("Location"))
+		require.Equal(t, "/events?origin=feed", response.Header().Get("Location"))
 		public, err := api.ListEvents(ctx, &pb.ListEventsRequest{})
 		require.NoError(t, err)
 		if action == "hide" {
 			require.Empty(t, public.Events)
-			require.Contains(t, get("/admin/events?status=hidden"), "Restore")
+			require.Contains(t, get("/events?status=hidden"), "Restore")
 		} else {
 			require.Len(t, public.Events, 1)
 			require.Equal(t, rows[0].Title, public.Events[0].Title)
 		}
 	}
-	history := get("/admin/audit")
+	history := get("/audit")
 	require.Contains(t, history, "Imported event hidden")
 	require.Contains(t, history, "Imported event restored")
 	require.NotContains(t, history, "<script>")
@@ -83,7 +83,7 @@ func TestAdminEventListAndVisibility(t *testing.T) {
 		more[i] = model.Event{Title: fmt.Sprintf("Draft %02d", i), StartsAt: now.Add(24 * time.Hour)}
 	}
 	require.NoError(t, db.Create(&more).Error)
-	require.Contains(t, get("/admin/events?status=draft"), "page=2&amp;status=draft")
-	second := get("/admin/events?page=2&status=draft")
+	require.Contains(t, get("/events?status=draft"), "page=2&amp;status=draft")
+	second := get("/events?page=2&status=draft")
 	require.Equal(t, 1, strings.Count(second, `class="event-card"`))
 }

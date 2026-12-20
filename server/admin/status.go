@@ -606,7 +606,7 @@ func assessFreshness(f statusFacts, zone *time.Location, jobItems map[string][]a
 				quiet++
 			}
 		}
-		row := freshnessRow{Label: "News", Link: "/admin/feeds", Tone: toneOK}
+		row := freshnessRow{Label: "News", Link: "/feeds", Tone: toneOK}
 		parts := []string{plural(len(f.Feeds), "source")}
 		if failing := jobItems[cron.NewsType]; len(failing) > 0 {
 			row.Tone = toneWarn
@@ -627,7 +627,7 @@ func assessFreshness(f statusFacts, zone *time.Location, jobItems map[string][]a
 			if now.Sub(latest) > 2*24*time.Hour {
 				row.Tone = toneCrit
 				item := attentionItem{Tone: toneCrit, Title: "No new news articles in " + durationLabel(now.Sub(latest)),
-					Detail: "The apps show an outdated news feed.", Link: "/admin/feeds", LinkText: "Open feeds"}
+					Detail: "The apps show an outdated news feed.", Link: "/feeds", LinkText: "Open feeds"}
 				cause(&item, cron.NewsType)
 				items = append(items, item)
 			}
@@ -636,11 +636,11 @@ func assessFreshness(f statusFacts, zone *time.Location, jobItems map[string][]a
 		rows = append(rows, row)
 		if unscheduled > 0 {
 			items = append(items, attentionItem{Tone: toneWarn, kind: "config", Title: plural(unscheduled, "feed") + " without an import schedule",
-				Detail: "These sources never update. Enable imports or delete them.", Link: "/admin/feeds", LinkText: "Open feeds"})
+				Detail: "These sources never update. Enable imports or delete them.", Link: "/feeds", LinkText: "Open feeds"})
 		}
 		if duplicated > 0 {
 			items = append(items, attentionItem{Tone: toneWarn, kind: "config", Title: plural(duplicated, "feed") + " with several import schedules",
-				Detail: "The feed editor refuses to edit these until the extra crontab rows are removed.", Link: "/admin/feeds", LinkText: "Open feeds"})
+				Detail: "The feed editor refuses to edit these until the extra crontab rows are removed.", Link: "/feeds", LinkText: "Open feeds"})
 		}
 	}
 
@@ -689,10 +689,10 @@ func assessFreshness(f statusFacts, zone *time.Location, jobItems map[string][]a
 	if fr.EventsErr != nil {
 		unavailable("Events")
 	} else {
-		row := freshnessRow{Label: "Events", Value: fmt.Sprintf("%d upcoming published", fr.Upcoming), Tone: toneOK, Link: "/admin/events"}
+		row := freshnessRow{Label: "Events", Value: fmt.Sprintf("%d upcoming published", fr.Upcoming), Tone: toneOK, Link: "/events"}
 		if fr.Drafts > 0 {
 			row.Detail = plural(int(fr.Drafts), "upcoming draft") + " not published"
-			row.Link = "/admin/events?status=draft"
+			row.Link = "/events?status=draft"
 		}
 		rows = append(rows, row)
 	}
@@ -710,11 +710,11 @@ func assessFreshness(f statusFacts, zone *time.Location, jobItems map[string][]a
 	if fr.DirectoryErr != nil {
 		unavailable("Student directory")
 	} else {
-		row := freshnessRow{Label: "Student directory", Value: fmt.Sprintf("%d groups, %d councils", fr.Clubs, fr.Councils), Tone: toneOK, Link: "/admin/groups"}
+		row := freshnessRow{Label: "Student directory", Value: fmt.Sprintf("%d groups, %d councils", fr.Clubs, fr.Councils), Tone: toneOK, Link: "/groups"}
 		if fr.Clubs == 0 || fr.Councils == 0 {
 			row.Tone = toneCrit
 			item := attentionItem{Tone: toneCrit, Title: "Student directory is empty",
-				Detail: row.Value + "; the apps show an empty list.", Link: "/admin/groups", LinkText: "Open groups"}
+				Detail: row.Value + "; the apps show an empty list.", Link: "/groups", LinkText: "Open groups"}
 			cause(&item, cron.StudentClubType)
 			cause(&item, cron.StudentCouncilType)
 			items = append(items, item)
@@ -779,14 +779,14 @@ func assessFreshness(f statusFacts, zone *time.Location, jobItems map[string][]a
 	if fr.ModerationErr != nil {
 		unavailable("Club moderation")
 	} else {
-		row := freshnessRow{Label: "Club moderation", Value: "Queue clear", Tone: toneOK, Link: "/admin/moderation"}
+		row := freshnessRow{Label: "Club moderation", Value: "Queue clear", Tone: toneOK, Link: "/moderation"}
 		if fr.PendingModeration > 0 {
 			row.Value = plural(int(fr.PendingModeration), "submission") + " awaiting review"
 			row.Tone = toneInfo
 			items = append(items, attentionItem{
 				Tone: toneInfo, Title: plural(int(fr.PendingModeration), "club submission") + " awaiting moderation",
 				Detail: "Review pending student club events and feed requests.",
-				Link:   "/admin/moderation", LinkText: "Open queue",
+				Link:   "/moderation", LinkText: "Open queue",
 			})
 		}
 		rows = append(rows, row)

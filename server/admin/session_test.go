@@ -31,6 +31,7 @@ func samlModeHandler(t *testing.T, db *gorm.DB, allowed ...string) (http.Handler
 	}
 	cfg := Config{
 		BaseURL:         "https://admin.example",
+		ClubsBaseURL:    "https://clubs.example",
 		AllowedSubjects: allowed,
 		SAML:            SAMLConfig{CertPEM: certPEM, KeyPEM: keyPEM, idpMetadata: idp},
 	}
@@ -43,7 +44,7 @@ func samlModeHandler(t *testing.T, db *gorm.DB, allowed ...string) (http.Handler
 func startSession(t *testing.T, db *gorm.DB, policy *sessionPolicy, subject, displayName string) (*http.Cookie, model.AdminSession) {
 	t.Helper()
 	response := httptest.NewRecorder()
-	require.NoError(t, policy.start(response, httptest.NewRequest(http.MethodGet, "https://admin.example/admin/login", nil), subject, displayName))
+	require.NoError(t, policy.start(response, httptest.NewRequest(http.MethodGet, "https://admin.example/login", nil), subject, displayName))
 	cookie := findCookie(t, response, sessionCookie)
 	var session model.AdminSession
 	require.NoError(t, db.First(&session, "token_hash = ?", digest(cookie.Value)).Error)
@@ -61,7 +62,7 @@ func seedSession(t *testing.T, db *gorm.DB, issuer, subject string, expires time
 }
 
 func validateCookie(policy *sessionPolicy, cookie *http.Cookie) (model.AdminSession, string, *httptest.ResponseRecorder, error) {
-	request := httptest.NewRequest(http.MethodGet, "https://admin.example/admin/", nil)
+	request := httptest.NewRequest(http.MethodGet, "https://admin.example/", nil)
 	request.AddCookie(cookie)
 	response := httptest.NewRecorder()
 	session, displayName, err := policy.validate(response, request)
@@ -83,7 +84,7 @@ func TestPasswordSessions(t *testing.T) {
 
 	t.Run("only the password subject can hold a session", func(t *testing.T) {
 		response := httptest.NewRecorder()
-		err := policy.start(response, httptest.NewRequest(http.MethodGet, "https://admin.example/admin/login", nil), "ada@tum.de", "Ada")
+		err := policy.start(response, httptest.NewRequest(http.MethodGet, "https://admin.example/login", nil), "ada@tum.de", "Ada")
 		require.ErrorIs(t, err, errSubjectRejected)
 		require.Empty(t, response.Result().Cookies())
 	})
@@ -106,7 +107,7 @@ func TestSAMLSessions(t *testing.T) {
 	policy := newSAMLSessions(db, testIdPEntityID)
 	require.NoError(t, db.Create(&[]model.AdminUser{{Subject: "ada@tum.de", DisplayName: "Ada"}, {Subject: "grace@tum.de"}}).Error)
 	loginRequest := func() *http.Request {
-		return httptest.NewRequest(http.MethodPost, "https://admin.example/admin/saml/acs", nil)
+		return httptest.NewRequest(http.MethodPost, "https://admin.example/saml/acs", nil)
 	}
 	storedUser := func(subject string) model.AdminUser {
 		var user model.AdminUser
@@ -192,7 +193,7 @@ func TestSAMLStartupRevokesSessionsOfRemovedSubjects(t *testing.T) {
 	removed := seedSession(t, db, testIdPEntityID, "gone@tum.de", time.Now().Add(time.Hour))
 	handler, _ := samlModeHandler(t, db, "root@tum.de")
 	require.ErrorIs(t, db.First(&model.AdminSession{}, "token_hash = ?", digest(removed.Value)).Error, gorm.ErrRecordNotFound)
-	require.Equal(t, http.StatusOK, adminRequest(handler, http.MethodGet, "/admin/users", nil, kept).Code)
+	require.Equal(t, http.StatusOK, adminRequest(handler, http.MethodGet, "/users", nil, kept).Code)
 }
 
 // TestSessionRuleParity checks that requests and the startup cleanup accept exactly the same
@@ -274,7 +275,7 @@ func TestSAMLSignInSerializesWithRemoval(t *testing.T) {
 	require.NoError(t, removal.Delete(&model.AdminUser{}, "subject = ?", "ada@tum.de").Error)
 	signedIn := make(chan error, 1)
 	go func() {
-		request := httptest.NewRequest(http.MethodGet, "https://admin.example/admin/saml/acs", nil)
+		request := httptest.NewRequest(http.MethodGet, "https://admin.example/saml/acs", nil)
 		signedIn <- policy.start(httptest.NewRecorder(), request, "ada@tum.de", "")
 	}()
 	// Give the sign-in time to reach the allowlist lookup while the removal is uncommitted.
@@ -326,20 +327,20 @@ func TestClubMemberAndDualRoleSessions(t *testing.T) {
 	require.Equal(t, []uint64{club.ID}, sess.ClubIDs)
 	require.True(t, hasClub(sess, club.ID))
 
-	dashResp := adminRequest(handler, http.MethodGet, "/admin/", nil, clubCookie)
+	dashResp := adminRequest(handler, http.MethodGet, "/", nil, clubCookie)
 	require.Equal(t, http.StatusSeeOther, dashResp.Code)
-	require.Equal(t, "/clubs/", dashResp.Header().Get("Location"))
-	usersResp := adminRequest(handler, http.MethodGet, "/admin/users", nil, clubCookie)
+	require.Equal(t, "https://clubs.example/", dashResp.Header().Get("Location"))
+	usersResp := adminRequest(handler, http.MethodGet, "/users", nil, clubCookie)
 	require.Equal(t, http.StatusForbidden, usersResp.Code)
 
 	// SAML email auto-fills once when empty and does not overwrite a manual value.
-	_, err = policy.startWithEmail(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "https://admin.example/admin/login", nil), "admin@tum.de", "Admin", "auto@tum.de")
+	_, err = policy.startWithEmail(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "https://admin.example/login", nil), "admin@tum.de", "Admin", "auto@tum.de")
 	require.NoError(t, err)
 	var adminUser model.AdminUser
 	require.NoError(t, db.First(&adminUser, "subject = ?", "admin@tum.de").Error)
 	require.Equal(t, "auto@tum.de", adminUser.Email)
 
-	_, err = policy.startWithEmail(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "https://admin.example/admin/login", nil), "admin@tum.de", "Admin", "other@tum.de")
+	_, err = policy.startWithEmail(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "https://admin.example/login", nil), "admin@tum.de", "Admin", "other@tum.de")
 	require.NoError(t, err)
 	require.NoError(t, db.First(&adminUser, "subject = ?", "admin@tum.de").Error)
 	require.Equal(t, "auto@tum.de", adminUser.Email)

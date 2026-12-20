@@ -1,5 +1,5 @@
 {{define "moderation"}}{{template "header" .}}
-<form class="filter-bar" action="/admin/moderation" method="get">
+<form class="filter-bar" action="/moderation" method="get">
   <div class="form-field"><label for="mod-status">Status</label>
     <select id="mod-status" name="status">
       <option value="pending" {{if eq .Status "pending"}}selected{{end}}>Pending</option>
@@ -35,7 +35,7 @@
   <td>{{.KindLabel}}</td>
   <td><span class="badge {{.StatusClass}}">{{.StatusLabel}}</span></td>
   <td>{{if .SubmittedAt.Valid}}{{.SubmittedAt.Time.UTC.Format "02 Jan 2006 15:04 UTC"}}{{else}}<span class="muted">—</span>{{end}}</td>
-  <td><a class="button button-secondary" href="/admin/moderation/{{.ID}}">Review</a></td>
+  <td><a class="button button-secondary" href="/moderation/{{.ID}}">Review</a></td>
 </tr>
 {{end}}
 </tbody></table></div>

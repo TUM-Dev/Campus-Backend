@@ -3,7 +3,7 @@
 <h1>Student club portal</h1>
 <p class="muted">Sign in with TUM Login to submit events and manage feeds for your student club.</p>
 {{if .SAML}}
-<a class="button button-primary button-wide" href="/admin/saml/login?portal=club">Sign in with TUM Login</a>
+<a class="button button-primary button-wide" href="/saml/login">Sign in with TUM Login</a>
 {{else}}
 <p class="notice notice-warning">TUM Login (SAML) is not configured on this server.</p>
 {{end}}

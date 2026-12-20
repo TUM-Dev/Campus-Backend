@@ -7,7 +7,7 @@
 <div class="feed-meta"><span>Source #{{.Source}}</span><span>{{if .EventsOnly}}Events only{{else}}News and mixed{{end}}</span><span>{{.Language}}</span>{{if .FeedGroup.Valid}}<span>Group <code>{{.FeedGroup.String}}</code></span>{{end}}<span>{{.Schedule}}</span>{{if .Hook.Valid}}<span>Hook: <code>{{.Hook.String}}</code></span>{{end}}</div>
 {{if gt (len .Jobs) 1}}<p class="notice notice-warning">Multiple schedules exist for this source. Resolve the conflict before editing.</p>{{else}}
 <details class="feed-editor"><summary><span class="editor-closed">Edit source</span><span class="editor-open">Close editor</span><span aria-hidden="true" class="chevron"></span></summary>
-<form class="source-form" method="post" action="/admin/feeds">
+<form class="source-form" method="post" action="/feeds">
 <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.Source}}">
 <div class="form-field"><label for="title-{{.Source}}">Title</label><input id="title-{{.Source}}" name="title" required maxlength="255" value="{{.Title}}"></div>
 <div class="form-field"><label for="url-{{.Source}}">Feed URL</label><input id="url-{{.Source}}" name="url" type="url" required maxlength="2048" value="{{.URL.String}}"></div>
@@ -27,7 +27,7 @@
 {{else}}<div class="empty-state">{{template "icon-feeds"}}<h2>No feed sources yet</h2><p>Add a source to start collecting campus news and events.</p></div>{{end}}
 {{template "pagination" .}}
 </div><aside class="panel source-create" id="add-source"><div class="panel-heading"><h2>Add feed source</h2></div>
-<form class="source-form" method="post" action="/admin/feeds"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="0">
+<form class="source-form" method="post" action="/feeds"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="0">
 <div class="form-field"><label for="new-title">Title</label><input id="new-title" name="title" required maxlength="255" placeholder="e.g. Student Council News"></div>
 <div class="form-field"><label for="new-url">HTTPS feed URL</label><input id="new-url" name="url" type="url" required maxlength="2048" placeholder="https://example.org/feed.xml"></div>
 {{template "feed-language" .NewSource}}

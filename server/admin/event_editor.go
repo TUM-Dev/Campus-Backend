@@ -92,7 +92,7 @@ func (s *server) editEvent(w http.ResponseWriter, r *http.Request, session model
 				s.eventError(w, err)
 				return
 			}
-			http.Redirect(w, r, fmt.Sprintf("/admin/events/%d?saved=1", event.ID), http.StatusSeeOther)
+			http.Redirect(w, r, fmt.Sprintf("/events/%d?saved=1", event.ID), http.StatusSeeOther)
 			return
 		}
 	}

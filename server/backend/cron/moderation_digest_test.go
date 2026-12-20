@@ -47,7 +47,7 @@ func TestSendModerationDigest(t *testing.T) {
 	}).Error)
 	var sent []*gomail.Message
 	capture := func(m *gomail.Message) error { sent = append(sent, m); return nil }
-	require.NoError(t, sendModerationDigest(db, now, "https://api.tum.app", "bot@tum.app", capture))
+	require.NoError(t, sendModerationDigest(db, now, "https://admin.tum.app", "bot@tum.app", capture))
 	require.Empty(t, sent)
 
 	// New unnotified pending event + feed trigger one email ONLY to opted-in admin.
@@ -57,7 +57,7 @@ func TestSendModerationDigest(t *testing.T) {
 	require.NoError(t, db.Create(&fd).Error)
 
 	// Total SMTP failure leaves notified_at unset.
-	require.Error(t, sendModerationDigest(db, now, "https://api.tum.app", "bot@tum.app", func(*gomail.Message) error {
+	require.Error(t, sendModerationDigest(db, now, "https://admin.tum.app", "bot@tum.app", func(*gomail.Message) error {
 		return errors.New("smtp down")
 	}))
 	var check model.ModerationRequest
@@ -65,7 +65,7 @@ func TestSendModerationDigest(t *testing.T) {
 	require.False(t, check.NotifiedAt.Valid)
 
 	// Successful send delivers only to on@tum.de and marks notified_at.
-	require.NoError(t, sendModerationDigest(db, now, "https://api.tum.app", "bot@tum.app", capture))
+	require.NoError(t, sendModerationDigest(db, now, "https://admin.tum.app", "bot@tum.app", capture))
 	require.Len(t, sent, 1)
 	require.Equal(t, []string{"on@tum.de"}, sent[0].GetHeader("To"))
 	var raw bytes.Buffer
@@ -75,11 +75,11 @@ func TestSendModerationDigest(t *testing.T) {
 	require.Contains(t, body, "Robot Night")
 	require.Contains(t, body, "Robotics News")
 	require.Contains(t, body, "1 older previously-notified")
-	require.Contains(t, body, "https://api.tum.app/admin/moderation")
-	require.Contains(t, body, "https://api.tum.app/admin/users")
+	require.Contains(t, body, "https://admin.tum.app/moderation")
+	require.Contains(t, body, "https://admin.tum.app/users")
 
 	// Second run sends zero emails.
 	sent = nil
-	require.NoError(t, sendModerationDigest(db, now, "https://api.tum.app", "bot@tum.app", capture))
+	require.NoError(t, sendModerationDigest(db, now, "https://admin.tum.app", "bot@tum.app", capture))
 	require.Empty(t, sent)
 }

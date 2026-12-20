@@ -80,25 +80,19 @@ func main() {
 	httpListener := mux.Match(cmux.HTTP1Fast())
 
 	// HTTP Stuff
-	httpMux := http.NewServeMux()
-	httpServer := &http.Server{
-		Handler:           httpMux,
-		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      60 * time.Second,
-		IdleTimeout:       120 * time.Second,
-	}
-	httpMux.HandleFunc("/imprint", func(w http.ResponseWriter, r *http.Request) {
+	apiMux := http.NewServeMux()
+	apiMux.HandleFunc("/imprint", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("Hello, world!"))
 	})
 
-	httpMux.HandleFunc("/health", healthHandler(db))
-	httpMux.Handle("/metrics", promhttp.Handler())
+	apiMux.HandleFunc("/health", healthHandler(db))
+	apiMux.Handle("/metrics", promhttp.Handler())
 
-	httpMux.Handle("/", http.RedirectHandler("/swagger/", http.StatusTemporaryRedirect))
-	httpMux.Handle("/files/", http.StripPrefix("/files/", utils.PublicFileServer("/Storage")))
-	httpMux.Handle("/rating-images/", http.StripPrefix("/rating-images/", campusService.RatingImageHandler()))
-	httpMux.Handle("/swagger/", http.FileServer(http.FS(swagfs)))
+	filesHandler := http.StripPrefix("/files/", utils.PublicFileServer("/Storage"))
+	apiMux.Handle("/{$}", http.RedirectHandler("/swagger/", http.StatusTemporaryRedirect))
+	apiMux.Handle("/files/", filesHandler)
+	apiMux.Handle("/rating-images/", http.StripPrefix("/rating-images/", campusService.RatingImageHandler()))
+	apiMux.Handle("/swagger/", http.FileServer(http.FS(swagfs)))
 
 	adminConfig, err := admin.ConfigFromEnv()
 	if err != nil {
@@ -108,10 +102,6 @@ func main() {
 	if err != nil {
 		log.WithError(err).Fatal("could not initialize admin")
 	}
-	httpMux.Handle("/admin", adminHandler)
-	httpMux.Handle("/admin/", adminHandler)
-	httpMux.Handle("/clubs", adminHandler)
-	httpMux.Handle("/clubs/", adminHandler)
 
 	// Main GRPC Server
 	grpcServer := grpc.NewServer(
@@ -141,7 +131,15 @@ func main() {
 	if err := pb.RegisterCampusHandlerFromEndpoint(context.Background(), grpcGatewayMux, httpPort, opts); err != nil {
 		log.WithError(err).Fatal("could not RegisterCampusHandlerFromEndpoint")
 	}
-	httpMux.Handle("/v1/", utils.PublicReadCORS(http.StripPrefix("/v1", grpcGatewayMux)))
+	apiMux.Handle("/v1/", utils.PublicReadCORS(http.StripPrefix("/v1", grpcGatewayMux)))
+
+	httpServer := &http.Server{
+		Handler:           newRootHandler(apiMux, filesHandler, adminConfig, adminHandler),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -204,6 +202,25 @@ func main() {
 	if err := g.Wait(); err != nil {
 		log.WithError(err).Error("encountered issue while running the server")
 	}
+}
+
+func newRootHandler(apiHandler, filesHandler http.Handler, adminCfg admin.Config, adminHandler http.Handler) http.Handler {
+	adminHost := adminCfg.AdminHost()
+	clubsHost := adminCfg.ClubsHost()
+	if adminHost == "" && clubsHost == "" {
+		return apiHandler
+	}
+	uiMux := http.NewServeMux()
+	uiMux.Handle("GET /files/", filesHandler)
+	uiMux.Handle("/", adminHandler)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := admin.NormalizeHost(r.Host)
+		if (adminHost != "" && host == adminHost) || (clubsHost != "" && host == clubsHost) {
+			uiMux.ServeHTTP(w, r)
+			return
+		}
+		apiHandler.ServeHTTP(w, r)
+	})
 }
 
 func healthHandler(db *gorm.DB) http.HandlerFunc {

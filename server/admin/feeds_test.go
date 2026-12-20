@@ -36,14 +36,14 @@ func TestAdminFeedEditing(t *testing.T) {
 	cookie, session := signIn(t, db, handler, cfg)
 
 	t.Run("feed and history pages escape source data", func(t *testing.T) {
-		for _, path := range []string{"/admin/feeds", "/admin/audit"} {
+		for _, path := range []string{"/feeds", "/audit"} {
 			response := adminRequest(handler, http.MethodGet, path, nil, cookie)
 			require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 		}
-		page := adminRequest(handler, http.MethodGet, "/admin/feeds", nil, cookie)
+		page := adminRequest(handler, http.MethodGet, "/feeds", nil, cookie)
 		require.NotContains(t, page.Body.String(), "<script>unsafe</script>")
 		require.Contains(t, page.Body.String(), "&lt;script&gt;unsafe&lt;/script&gt;")
-		require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodGet, "/admin/feeds", nil, nil).Code)
+		require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodGet, "/feeds", nil, nil).Code)
 	})
 
 	form := url.Values{
@@ -57,9 +57,9 @@ func TestAdminFeedEditing(t *testing.T) {
 			invalid[key] = values
 		}
 		invalid.Set("csrf", "wrong")
-		require.Equal(t, http.StatusForbidden, adminRequest(handler, http.MethodPost, "/admin/feeds", invalid, cookie).Code)
-		require.Equal(t, http.StatusUnauthorized, adminRequest(handler, http.MethodPost, "/admin/feeds", form, nil).Code)
-		request := httptest.NewRequest(http.MethodPost, "/admin/feeds", strings.NewReader(form.Encode()))
+		require.Equal(t, http.StatusForbidden, adminRequest(handler, http.MethodPost, "/feeds", invalid, cookie).Code)
+		require.Equal(t, http.StatusUnauthorized, adminRequest(handler, http.MethodPost, "/feeds", form, nil).Code)
+		request := httptest.NewRequest(http.MethodPost, "https://admin.example/feeds", strings.NewReader(form.Encode()))
 		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		request.Header.Set("Origin", "https://evil.example")
 		request.AddCookie(cookie)
@@ -77,7 +77,7 @@ func TestAdminFeedEditing(t *testing.T) {
 				invalid[key] = values
 			}
 			invalid.Set(test.key, test.value)
-			require.Equal(t, http.StatusBadRequest, adminRequest(handler, http.MethodPost, "/admin/feeds", invalid, cookie).Code)
+			require.Equal(t, http.StatusBadRequest, adminRequest(handler, http.MethodPost, "/feeds", invalid, cookie).Code)
 		}
 	})
 	t.Run("private files cannot become source icons", func(t *testing.T) {
@@ -91,14 +91,14 @@ func TestAdminFeedEditing(t *testing.T) {
 				invalid[key] = values
 			}
 			invalid.Set("icon", strconv.FormatInt(file.File, 10))
-			require.Equal(t, http.StatusNotFound, adminRequest(handler, http.MethodPost, "/admin/feeds", invalid, cookie).Code, file.Path)
+			require.Equal(t, http.StatusNotFound, adminRequest(handler, http.MethodPost, "/feeds", invalid, cookie).Code, file.Path)
 			var unchanged model.NewsSource
 			require.NoError(t, db.First(&unchanged, source.Source).Error)
 			require.Equal(t, icon.File, unchanged.FileID)
 		}
 	})
 	t.Run("feed editing preserves hooks and last start time", func(t *testing.T) {
-		response := adminRequest(handler, http.MethodPost, "/admin/feeds", form, cookie)
+		response := adminRequest(handler, http.MethodPost, "/feeds", form, cookie)
 		require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
 		require.NoError(t, db.First(&source, source.Source).Error)
 		require.NoError(t, db.First(&job, job.Cron).Error)
@@ -111,7 +111,7 @@ func TestAdminFeedEditing(t *testing.T) {
 		require.Equal(t, session.Subject, audit.Subject)
 		require.Contains(t, audit.Details, "Updated feed")
 		require.NotContains(t, audit.Details, session.CSRFToken)
-		history := adminRequest(handler, http.MethodGet, "/admin/audit", nil, cookie)
+		history := adminRequest(handler, http.MethodGet, "/audit", nil, cookie)
 		require.Equal(t, http.StatusOK, history.Code)
 		require.Contains(t, history.Body.String(), "<del>2 hours</del>")
 		require.Contains(t, history.Body.String(), "<ins>1 hour</ins>")
@@ -123,7 +123,7 @@ func TestAdminFeedEditing(t *testing.T) {
 	t.Run("malformed audit data is reported without hiding valid changes", func(t *testing.T) {
 		entry := model.AdminAudit{Subject: session.Subject, Action: "feed.update", SourceID: null.IntFrom(source.Source), Details: "{invalid"}
 		require.NoError(t, db.Create(&entry).Error)
-		response := adminRequest(handler, http.MethodGet, "/admin/audit", nil, cookie)
+		response := adminRequest(handler, http.MethodGet, "/audit", nil, cookie)
 		require.Equal(t, http.StatusOK, response.Code)
 		require.Contains(t, response.Body.String(), "Details unavailable")
 		require.Contains(t, response.Body.String(), "Updated feed")
@@ -133,14 +133,14 @@ func TestAdminFeedEditing(t *testing.T) {
 		duplicate := model.Crontab{Type: null.StringFrom(cron.NewsType), ID: null.IntFrom(source.Source), Interval: 7200}
 		require.NoError(t, db.Create(&duplicate).Error)
 		t.Cleanup(func() { require.NoError(t, db.Delete(&duplicate).Error) })
-		require.Equal(t, http.StatusConflict, adminRequest(handler, http.MethodPost, "/admin/feeds", form, cookie).Code)
+		require.Equal(t, http.StatusConflict, adminRequest(handler, http.MethodPost, "/feeds", form, cookie).Code)
 	})
 	t.Run("new disabled feed does not inherit the GORM enabled default", func(t *testing.T) {
 		form.Set("id", "0")
 		form.Set("title", "Disabled new feed")
 		form.Set("events_only", "on")
 		form.Del("enabled")
-		require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost, "/admin/feeds", form, cookie).Code)
+		require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost, "/feeds", form, cookie).Code)
 		var created model.NewsSource
 		require.NoError(t, db.Where("title = ?", "Disabled new feed").First(&created).Error)
 		var schedule model.Crontab
@@ -148,15 +148,15 @@ func TestAdminFeedEditing(t *testing.T) {
 		require.Zero(t, schedule.Interval)
 		require.False(t, created.Hook.Valid)
 		require.True(t, created.EventsOnly)
-		page := adminRequest(handler, http.MethodGet, "/admin/feeds", nil, cookie)
+		page := adminRequest(handler, http.MethodGet, "/feeds", nil, cookie)
 		require.Contains(t, page.Body.String(), `name="events_only" type="checkbox" checked`)
 
 		form.Del("events_only")
 		form.Set("id", strconv.FormatInt(created.Source, 10))
-		require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost, "/admin/feeds", form, cookie).Code)
+		require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost, "/feeds", form, cookie).Code)
 		require.NoError(t, db.First(&created, created.Source).Error)
 		require.False(t, created.EventsOnly)
-		history := adminRequest(handler, http.MethodGet, "/admin/audit", nil, cookie)
+		history := adminRequest(handler, http.MethodGet, "/audit", nil, cookie)
 		require.Contains(t, history.Body.String(), "Feed type")
 		require.Contains(t, history.Body.String(), "Events only")
 		require.Contains(t, history.Body.String(), "News and mixed")
@@ -170,7 +170,7 @@ func TestAdminFeedEditing(t *testing.T) {
 		require.NoError(t, db.Exec("CREATE TRIGGER reject_admin_audit BEFORE INSERT ON admin_audits FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit unavailable'").Error)
 		t.Cleanup(func() { require.NoError(t, db.Exec("DROP TRIGGER reject_admin_audit").Error) })
 		form.Set("title", "Must roll back")
-		response := adminRequest(handler, http.MethodPost, "/admin/feeds", form, cookie)
+		response := adminRequest(handler, http.MethodPost, "/feeds", form, cookie)
 		require.Equal(t, http.StatusInternalServerError, response.Code)
 		require.NotContains(t, response.Body.String(), "audit unavailable")
 		var count int64
@@ -188,7 +188,7 @@ func TestAdminFeedEditing(t *testing.T) {
 		require.NoError(t, db.Delete(&version).Error)
 		t.Cleanup(func() { require.NoError(t, db.Create(&version).Error) })
 		form.Set("title", "Missing version must roll back")
-		response := adminRequest(handler, http.MethodPost, "/admin/feeds", form, cookie)
+		response := adminRequest(handler, http.MethodPost, "/feeds", form, cookie)
 		require.Equal(t, http.StatusInternalServerError, response.Code)
 		var count int64
 		require.NoError(t, db.Model(&model.NewsSource{}).Where("title = ?", "Missing version must roll back").Count(&count).Error)
@@ -218,7 +218,7 @@ func TestAdminFeedEditorReviewRegressions(t *testing.T) {
 				}).Error)
 			}
 			cookie, session := signIn(t, db, handler, cfg)
-			response := adminRequest(handler, http.MethodGet, "/admin/feeds", nil, cookie)
+			response := adminRequest(handler, http.MethodGet, "/feeds", nil, cookie)
 			require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 			require.True(t, strings.Contains(response.Body.String(), fmt.Sprintf(`<option value="%d">`, icon.File)), "bootstrap icon missing from the feed form")
 			if scenario == "first feed" {
@@ -229,7 +229,7 @@ func TestAdminFeedEditorReviewRegressions(t *testing.T) {
 					"id": {"0"}, "title": {"First feed"}, "url": {"https://example.com/rss"},
 					"icon": {strconv.FormatInt(icon.File, 10)}, "interval": {"7200"}, "csrf": {session.CSRFToken},
 				}
-				save := adminRequest(handler, http.MethodPost, "/admin/feeds", form, cookie)
+				save := adminRequest(handler, http.MethodPost, "/feeds", form, cookie)
 				require.Equal(t, http.StatusSeeOther, save.Code, save.Body.String())
 				var source model.NewsSource
 				require.NoError(t, db.First(&source).Error)
@@ -278,12 +278,12 @@ func TestAdminFeedSaveRefreshesPublicNewsCaches(t *testing.T) {
 		"url": {"https://example.com/rss"}, "icon": {strconv.FormatInt(newIcon.File, 10)},
 		"interval": {"7200"}, "csrf": {session.CSRFToken},
 	}
-	save := adminRequest(handler, http.MethodPost, "/admin/feeds", form, cookie)
+	save := adminRequest(handler, http.MethodPost, "/feeds", form, cookie)
 	require.Equal(t, http.StatusSeeOther, save.Code, save.Body.String())
 	assertPublicView("New title", newIcon.FullExternalUrl(), 1)
 	form.Set("id", "0")
 	form.Set("title", "Added feed")
-	save = adminRequest(handler, http.MethodPost, "/admin/feeds", form, cookie)
+	save = adminRequest(handler, http.MethodPost, "/feeds", form, cookie)
 	require.Equal(t, http.StatusSeeOther, save.Code, save.Body.String())
 	assertPublicView("New title", newIcon.FullExternalUrl(), 2)
 }
@@ -303,7 +303,7 @@ func TestAdminFeedLanguages(t *testing.T) {
 	}
 	save := func(code int) {
 		t.Helper()
-		resp := adminRequest(handler, http.MethodPost, "/admin/feeds", form, cookie)
+		resp := adminRequest(handler, http.MethodPost, "/feeds", form, cookie)
 		require.Equal(t, code, resp.Code, resp.Body.String())
 	}
 	save(http.StatusSeeOther)
@@ -331,7 +331,7 @@ func TestAdminFeedLanguages(t *testing.T) {
 	var en model.NewsSource
 	require.NoError(t, db.Last(&en).Error)
 	require.Equal(t, model.FeedEnglish, en.Language)
-	page := adminRequest(handler, http.MethodGet, "/admin/feeds", nil, cookie)
+	page := adminRequest(handler, http.MethodGet, "/feeds", nil, cookie)
 	require.Equal(t, http.StatusOK, page.Code)
 	require.Contains(t, page.Body.String(), `<option value="English" selected>`)
 	require.Contains(t, page.Body.String(), `<option value="campus-news"></option>`)
