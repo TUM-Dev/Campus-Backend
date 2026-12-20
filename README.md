@@ -159,7 +159,7 @@ The desired schema is the models plus [`legacy.sql`](server/tools/atlasloader/le
 <details>
 <summary><b>⏰ Add a cron job</b></summary>
 
-1. Add a type constant in `backend/cron/cronjobs.go` and wire it into the query and the `switch`.
+1. Add a type constant in `backend/cron/cronjobs.go`, add it to `handledTypes`, and handle it in the `switch`.
 2. Add the value to the `type` enum in `model/crontab.go`.
 3. Generate the migration with `atlas migrate diff --env gorm <short_name>`, append the `INSERT` for the `crontab` row, then run `atlas migrate hash --env gorm`.
 
