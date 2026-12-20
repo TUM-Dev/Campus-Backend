@@ -1,0 +1,56 @@
+{{define "club-feeds"}}{{template "club-header" .}}
+{{if .Saved}}<p class="notice event-message" role="status">Feed request submitted for admin review.</p>{{end}}
+<div class="feeds-layout"><div class="feed-list">
+{{range .Feeds}}{{$source := .}}<article class="feed-card">
+<div class="feed-card-heading"><span class="source-icon">{{template "icon-feeds"}}</span><div class="feed-identity"><h2>{{.Title}}</h2><p class="source-url" title="{{.URL.String}}">{{if .URL.Valid}}{{.URL.String}}{{else}}No feed URL configured{{end}}</p></div>
+<span class="badge {{if eq .State "active"}}event-published{{end}}">{{if eq .State "active"}}Active{{else if eq .State "unscheduled"}}Unscheduled{{else}}Paused{{end}}</span></div>
+<div class="feed-meta"><span>Source #{{.Source}}</span><span>{{if .EventsOnly}}Events only{{else}}News and mixed{{end}}</span><span>{{.Language}}</span>{{if .FeedGroup.Valid}}<span>Group <code>{{.FeedGroup.String}}</code></span>{{end}}<span>{{.Schedule}}</span></div>
+<details class="feed-editor"><summary><span class="editor-closed">Propose change</span><span class="editor-open">Close form</span><span aria-hidden="true" class="chevron"></span></summary>
+<form class="source-form" method="post" action="/clubs/{{$.Club.ID}}/feeds/request">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="source_id" value="{{.Source}}">
+<div class="form-field"><label for="title-{{.Source}}">Title</label><input id="title-{{.Source}}" name="title" required maxlength="255" value="{{.Title}}"></div>
+<div class="form-field"><label for="url-{{.Source}}">HTTPS feed URL</label><input id="url-{{.Source}}" name="url" type="url" required maxlength="2048" value="{{.URL.String}}"></div>
+<div class="form-row">
+  <div class="form-field"><label for="lang-{{.Source}}">Language</label><select id="lang-{{.Source}}" name="language"><option value="Mixed" {{if eq .Language "Mixed"}}selected{{end}}>Mixed</option><option value="German" {{if eq .Language "German"}}selected{{end}}>German</option><option value="English" {{if eq .Language "English"}}selected{{end}}>English</option></select></div>
+  <div class="form-field"><label for="group-{{.Source}}">Feed group</label><input id="group-{{.Source}}" name="feed_group" maxlength="64" value="{{.FeedGroup.String}}"></div>
+</div>
+<label class="checkbox"><input name="enabled" type="checkbox" {{if .Enabled}}checked{{end}}> Keep imports enabled</label>
+<label class="checkbox"><input name="events_only" type="checkbox" {{if .EventsOnly}}checked{{end}}> Events only</label>
+<div class="form-field"><label for="note-{{.Source}}">Note for admins (optional)</label><input id="note-{{.Source}}" name="note" maxlength="500" placeholder="Reason for this change"></div>
+<div class="form-actions"><button class="button button-primary">Submit change request</button></div>
+</form></details></article>
+{{else}}<div class="empty-state">{{template "icon-feeds"}}<h2>No linked feeds yet</h2><p>Request a new feed on the right or ask an admin to link an existing one.</p></div>{{end}}
+<section class="panel">
+<div class="panel-heading"><h2>Feed requests</h2></div>
+{{if .Submissions}}
+<div class="table"><table>
+<thead><tr><th>Request</th><th>Status</th><th>Updated</th><th></th></tr></thead>
+<tbody>
+{{range .Submissions}}
+<tr>
+  <td><strong>{{.Proposal.Title}}</strong><br><small class="muted">{{.KindLabel}}{{if eq .Kind "feed_update"}} #{{.TargetSourceID.Int64}}{{end}} · {{.Proposal.URL}}</small>{{if .ReviewNote}}<p class="notice notice-warning event-message">Admin note: {{.ReviewNote}}</p>{{end}}</td>
+  <td><span class="badge {{.StatusClass}}">{{.StatusLabel}}</span></td>
+  <td>{{.UpdatedAt.UTC.Format "02 Jan 2006 15:04 UTC"}}</td>
+  <td>{{if .Pending}}<form method="post" action="/clubs/{{$.Club.ID}}/feed-submissions/{{.ID}}/withdraw"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="button button-quiet">Withdraw</button></form>{{end}}</td>
+</tr>
+{{end}}
+</tbody></table></div>
+{{else}}<p class="muted">No feed requests yet.</p>{{end}}
+</section>
+</div><aside class="panel source-create">
+<div class="panel-heading"><h2>Request new feed</h2></div>
+<form class="source-form" method="post" action="/clubs/{{.Club.ID}}/feeds/request">
+<input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="source_id" value="0">
+<div class="form-field"><label for="new-feed-title">Title</label><input id="new-feed-title" name="title" required maxlength="255" placeholder="e.g. Robotics Events"></div>
+<div class="form-field"><label for="new-feed-url">HTTPS feed URL</label><input id="new-feed-url" name="url" type="url" required maxlength="2048" placeholder="https://club.example/feed.xml"></div>
+<div class="form-row">
+  <div class="form-field"><label for="new-feed-lang">Language</label><select id="new-feed-lang" name="language"><option value="Mixed">Mixed</option><option value="German">German</option><option value="English">English</option></select></div>
+  <div class="form-field"><label for="new-feed-group">Feed group</label><input id="new-feed-group" name="feed_group" maxlength="64" placeholder="optional"></div>
+</div>
+<label class="checkbox"><input name="enabled" type="checkbox" checked> Enable imports on approval</label>
+<label class="checkbox"><input name="events_only" type="checkbox"> Events only</label>
+<div class="form-field"><label for="new-feed-note">Note for admins (optional)</label><input id="new-feed-note" name="note" maxlength="500" placeholder="What does this feed publish?"></div>
+<button class="button button-primary button-wide">Submit feed request</button>
+</form>
+<p class="notice">Admins select the feed icon and import interval when approving a new feed.</p>
+</aside></div>{{template "club-footer"}}{{end}}
