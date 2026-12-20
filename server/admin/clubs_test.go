@@ -9,11 +9,13 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/TUM-Dev/Campus-Backend/server/model"
 	"github.com/TUM-Dev/Campus-Backend/server/utils"
 	"github.com/guregu/null"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 func TestAdminClubsManagement(t *testing.T) {
@@ -216,5 +218,129 @@ func TestAdminClubsConcurrency(t *testing.T) {
 		require.NoError(t, db.Create(&model.ClubMember{ClubID: clubA.ID, Subject: subj, AddedBy: "admin@tum.de"}).Error)
 		_, _, _, err := validateCookie(sessions, cookie)
 		require.ErrorIs(t, err, errNoSession)
+	}
+}
+
+func TestDeleteClubWorkspace(t *testing.T) {
+	db := utils.SetupTestContainer(context.Background(), t)
+	handler, sessions := samlModeHandler(t, db, "admin@tum.de")
+	adminCookie, adminSession := startSession(t, db, sessions, "admin@tum.de", "Admin")
+
+	club := model.ClubAccount{Name: "TUM Disbanding", AddedBy: "admin@tum.de"}
+	otherClub := model.ClubAccount{Name: "TUM Remaining", AddedBy: "admin@tum.de"}
+	require.NoError(t, db.Create(&club).Error)
+	require.NoError(t, db.Create(&otherClub).Error)
+
+	icon := model.File{Name: "icon.png", Path: "news/sources/", Downloaded: null.BoolFrom(true)}
+	require.NoError(t, db.Create(&icon).Error)
+	feed := model.NewsSource{Title: "Disbanding Feed", URL: null.StringFrom("https://disband.example/rss"), FileID: icon.File, Language: model.FeedMixed}
+	require.NoError(t, db.Create(&feed).Error)
+	require.NoError(t, db.Create(&model.ClubNewsSource{ClubID: club.ID, SourceID: feed.Source}).Error)
+
+	ev := model.Event{
+		Title: "Farewell Talk", Description: "Still live after workspace deletion.",
+		StartsAt: time.Now().UTC().Add(24 * time.Hour), Published: true, ClubID: null.IntFrom(int64(club.ID)),
+	}
+	require.NoError(t, db.Create(&ev).Error)
+	req := model.ModerationRequest{
+		ClubID: club.ID, Kind: model.ModerationKindEventCreate, Status: model.ModerationStatusPending,
+		Payload: "{}", SubmittedBy: "solo@tum.de",
+	}
+	require.NoError(t, db.Create(&req).Error)
+
+	require.NoError(t, db.Create(&model.ClubMember{ClubID: club.ID, Subject: "solo@tum.de", AddedBy: "admin@tum.de"}).Error)
+	require.NoError(t, db.Create(&model.ClubMember{ClubID: club.ID, Subject: "shared@tum.de", AddedBy: "admin@tum.de"}).Error)
+	require.NoError(t, db.Create(&model.ClubMember{ClubID: otherClub.ID, Subject: "shared@tum.de", AddedBy: "admin@tum.de"}).Error)
+	require.NoError(t, db.Create(&model.ClubMember{ClubID: club.ID, Subject: "admin@tum.de", AddedBy: "admin@tum.de"}).Error)
+
+	soloCookie, _ := startSession(t, db, sessions, "solo@tum.de", "Solo")
+	sharedCookie, _ := startSession(t, db, sessions, "shared@tum.de", "Shared")
+
+	// 1. Missing confirm=on returns 400 and leaves the workspace intact.
+	unconfirmed := adminRequest(handler, http.MethodPost, fmt.Sprintf("/admin/clubs/%d/delete", club.ID),
+		url.Values{"csrf": {adminSession.CSRFToken}}, adminCookie)
+	require.Equal(t, http.StatusBadRequest, unconfirmed.Code)
+	var clubCount int64
+	require.NoError(t, db.Model(&model.ClubAccount{}).Where("id = ?", club.ID).Count(&clubCount).Error)
+	require.EqualValues(t, 1, clubCount)
+
+	// 2. Detail page renders the deletion panel.
+	detailBody := adminRequest(handler, http.MethodGet, fmt.Sprintf("/admin/clubs/%d", club.ID), nil, adminCookie).Body.String()
+	require.Contains(t, detailBody, "Delete workspace")
+
+	// 3. Confirmed deletion redirects, cascades memberships/links/requests, keeps feed & published event.
+	delResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/admin/clubs/%d/delete", club.ID),
+		url.Values{"csrf": {adminSession.CSRFToken}, "confirm": {"on"}}, adminCookie)
+	require.Equal(t, http.StatusSeeOther, delResp.Code, delResp.Body.String())
+	require.Equal(t, "/admin/clubs", delResp.Header().Get("Location"))
+
+	for name, q := range map[string]*gorm.DB{
+		"club":    db.Model(&model.ClubAccount{}).Where("id = ?", club.ID),
+		"members": db.Model(&model.ClubMember{}).Where("club_id = ?", club.ID),
+		"links":   db.Model(&model.ClubNewsSource{}).Where("club_id = ?", club.ID),
+		"reqs":    db.Model(&model.ModerationRequest{}).Where("club_id = ?", club.ID),
+	} {
+		var c int64
+		require.NoError(t, q.Count(&c).Error)
+		require.Zero(t, c, name)
+	}
+
+	var keptFeed model.NewsSource
+	require.NoError(t, db.First(&keptFeed, feed.Source).Error)
+	var keptEvent model.Event
+	require.NoError(t, db.First(&keptEvent, ev.ID).Error)
+	require.True(t, keptEvent.Published)
+	require.False(t, keptEvent.ClubID.Valid)
+
+	// 4. Solo member session revoked; shared member and admin sessions preserved with updated clubs.
+	_, _, _, err := validateCookie(sessions, soloCookie)
+	require.ErrorIs(t, err, errNoSession)
+	sharedSess, _, _, err := validateCookie(sessions, sharedCookie)
+	require.NoError(t, err)
+	require.Equal(t, []uint64{otherClub.ID}, sharedSess.ClubIDs)
+	adminSess, _, _, err := validateCookie(sessions, adminCookie)
+	require.NoError(t, err)
+	require.True(t, adminSess.IsAdmin)
+	require.Empty(t, adminSess.ClubIDs)
+
+	// 5. Audit history records deletion without a broken /admin/clubs/{id} link.
+	auditBody := adminRequest(handler, http.MethodGet, "/admin/audit?kind=club", nil, adminCookie).Body.String()
+	require.Contains(t, auditBody, "Club workspace deleted")
+	require.Contains(t, auditBody, "TUM Disbanding")
+	require.NotContains(t, auditBody, fmt.Sprintf(`href="/admin/clubs/%d"`, club.ID))
+
+	// 6. Deleting an already-deleted workspace returns 404.
+	missingResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/admin/clubs/%d/delete", club.ID),
+		url.Values{"csrf": {adminSession.CSRFToken}, "confirm": {"on"}}, adminCookie)
+	require.Equal(t, http.StatusNotFound, missingResp.Code)
+
+	// 7. Sign-in racing workspace deletion leaves zero active sessions for a solo member.
+	for i := range 5 {
+		rc := model.ClubAccount{Name: fmt.Sprintf("Race Del %d", i), AddedBy: "admin@tum.de"}
+		require.NoError(t, db.Create(&rc).Error)
+		subj := fmt.Sprintf("del-race-%d@tum.de", i)
+		require.NoError(t, db.Create(&model.ClubMember{ClubID: rc.ID, Subject: subj, AddedBy: "admin@tum.de"}).Error)
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		wg.Add(2)
+		var delCode int
+		go func() {
+			defer wg.Done()
+			<-start
+			delCode = adminRequest(handler, http.MethodPost, fmt.Sprintf("/admin/clubs/%d/delete", rc.ID),
+				url.Values{"csrf": {adminSession.CSRFToken}, "confirm": {"on"}}, adminCookie).Code
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			req := httptest.NewRequest(http.MethodGet, "https://admin.example/admin/saml/acs", nil)
+			_ = sessions.start(httptest.NewRecorder(), req, subj, "Race")
+		}()
+		close(start)
+		wg.Wait()
+		require.Equal(t, http.StatusSeeOther, delCode)
+		var sessCount int64
+		require.NoError(t, db.Model(&model.AdminSession{}).Where("subject = ?", subj).Count(&sessCount).Error)
+		require.Zero(t, sessCount, "iteration %d left unrevoked session", i)
 	}
 }

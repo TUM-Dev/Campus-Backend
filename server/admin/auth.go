@@ -153,6 +153,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("POST /admin/moderation/{id}/reject", s.protected(s.rejectModeration))
 	mux.HandleFunc("POST /admin/clubs", s.protected(s.createClub))
 	mux.HandleFunc("GET /admin/clubs/{id}", s.protected(s.clubDetail))
+	mux.HandleFunc("POST /admin/clubs/{id}/delete", s.protected(s.deleteClub))
 	mux.HandleFunc("POST /admin/clubs/{id}/members", s.protected(s.addClubMember))
 	mux.HandleFunc("POST /admin/clubs/{id}/members/{memberID}/delete", s.protected(s.deleteClubMember))
 	mux.HandleFunc("POST /admin/clubs/{id}/sources", s.protected(s.linkClubSource))

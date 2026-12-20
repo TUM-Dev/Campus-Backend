@@ -54,6 +54,15 @@
 <p class="muted">No newsfeeds linked to this club yet.</p>
 {{end}}
 </section>
+<section class="panel">
+<div class="panel-heading"><h2>Delete workspace</h2></div>
+<p class="muted">Deleting this workspace removes all allowlisted members (revoking active club-only sessions), unlinks its newsfeeds, and deletes its moderation requests. Published events remain live.</p>
+<form class="source-form" method="post" action="/admin/clubs/{{.Club.ID}}/delete">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label class="checkbox"><input type="checkbox" name="confirm" value="on" required> Delete {{.Club.Name}} permanently</label>
+<div class="form-actions"><button class="button button-danger">Delete workspace</button></div>
+</form>
+</section>
 </div><aside class="source-create">
 <section class="panel"><div class="panel-heading"><h2>Allowlist member</h2></div>
 <form class="source-form" method="post" action="/admin/clubs/{{.Club.ID}}/members">
