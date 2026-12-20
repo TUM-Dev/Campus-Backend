@@ -1,99 +1,57 @@
 # AGENTS.md
 
-Backend for the TUM Campus Apps (Android, iOS, Flutter). It is one Go binary that serves gRPC and REST on a single port, and it also runs cron jobs that scrape and download data into MySQL.
-It runs in production at `api.tum.app`.
+Backend for the TUM Campus Apps (Android, iOS, Flutter): one Go binary that serves gRPC and REST on one port and runs cron jobs that scrape data into MySQL. It runs in production at `api.tum.app`, and released apps call it directly.
 
-## Layout
+Work like a principal Go engineer: idiomatic, simple Go in the style of the surrounding package, the smallest change that solves the problem, a test for every behavior change, and a PR that states what you verified and how.
 
-| Path | What |
-|---|---|
-| `server/` | The Go module `github.com/TUM-Dev/Campus-Backend/server`. Run all `go` commands from here. |
-| `server/main.go` | Entry point. Uses `cmux` to split port `:50051` into gRPC (HTTP/2, `content-type: application/grpc`) and HTTP/1, and runs the grpc-gateway under `/v1/`. Also serves `/admin/` (when configured), `/health`, `/metrics` (Prometheus), `/swagger/` and `/files/` (from `/Storage`). |
-| `server/admin/` | Server-rendered HTML admin dashboard (`/admin/`) for system status, news/event feeds, manual/imported events, student directory, cafeteria ratings, and audit history. Supports shared-password and SAML 2.0 SP authentication. |
-| `server/api/tumdev/campus_backend.proto` | **The single API definition.** The `*.pb.go`, `*.pb.gw.go`, `*_grpc.pb.go` and `*.swagger.json` files next to it are generated. Don't edit them by hand. |
-| `server/backend/` | `CampusServer` (see `rpcserver.go`) implements `pb.CampusServer`, with one file per domain (`news.go`, `cafeteria.go`, `movie.go`, …). |
-| `server/backend/cron/` | `CronService`. Every 30 s it polls the `crontab` table and runs due jobs in goroutines. |
-| `server/backend/migration/` | Schema migrations (see below). |
-| `server/model/` | GORM models, one file per table, snake_case file names. |
-| `server/utils/` | DB setup (`SetupDB`), test DB helper (`SetupTestContainer`), Sentry/logrus telemetry, gRPC→HTTP error mapping. |
-| `server/swagger/` | Swagger UI assets, embedded via `go:embed`. `swagger.json` is copied in only by the Dockerfile. |
-| `client/` | A separate Go module with example gRPC clients (`local/`, `public/`). It pins an old server version and is rarely touched. |
+[README.md](README.md) is the map. It has the repo layout, the env-var table under **Configuration**, and, under **Recipes**, the steps for adding an endpoint, changing the database schema, and adding a cron job. Before you start one of those three tasks, read its recipe. The rules below add to it.
 
-## Commands (from `server/`)
+## Commands
 
-```bash
-go build ./...
-go test ./...                        # Docker required: one MySQL testcontainer per test binary
-TEST_MYSQL_DSN='root:pw@tcp(localhost:3306)/' go test ./...   # reuse an existing MySQL instead
-DB_DSN='user:pw@tcp(localhost:3306)/campus_db?charset=utf8mb4&parseTime=True&loc=Local' go run .
-bash api/generate.bash               # regenerate protobuf/gateway/swagger (needs buf, goimports, protoc plugins in $(go env GOPATH)/bin)
-```
+Run `go` commands from `server/`. `client/` is a separate Go module, and `go test ./...` in `server/` doesn't cover it.
 
-For a full local stack, run `docker compose -f docker-compose.local.yml up -d` from the repo root.
+- `go test ./...` starts one MySQL testcontainer per test binary, so it needs Docker. To use a running MySQL instead, set `TEST_MYSQL_DSN='root:pw@tcp(localhost:3306)/'`.
+- `DB_DSN='user:pw@tcp(localhost:3306)/campus_db?charset=utf8mb4&parseTime=True&loc=Local' go run .` runs the server. For a full local stack, run `docker compose -f docker-compose.local.yml up -d` from the repo root.
+- `bash api/generate.bash` regenerates the protobuf, gateway and Swagger code. It needs buf, goimports and the protoc plugins in `$(go env GOPATH)/bin`.
+- Run `pre-commit run -a` before pushing. CI runs the same hooks (go fmt, goimports, proto regeneration, `go mod tidy`) plus golangci-lint (pinned in `.github/workflows/lint.yml`).
 
-## Making changes
+## API
 
-### Adding or changing an endpoint
-1. Edit `server/api/tumdev/campus_backend.proto`. Add the `rpc` to `service Campus` with a `google.api.http` option, plus the request and reply messages.
-2. Run `bash api/generate.bash` and commit the generated files.
-3. Implement the method on `*CampusServer` in `server/backend/<domain>.go`.
+- `server/api/tumdev/campus_backend.proto` is the single API definition. The `*.pb.go`, `*.pb.gw.go`, `*_grpc.pb.go` and `*.swagger.json` files next to it come from `generate.bash`: change the proto and regenerate.
+- Released apps depend on proto field numbers. Give new fields new numbers, and keep every existing number with its meaning. A proto change on `main` opens a PR in `TUM-Dev/Campus-Flutter` (`client_update.yml`).
+- Return gRPC status errors. `utils.GrpcErrorToWebError` maps them for REST. Keep `codes.Internal` messages generic, and log the real error with logrus.
 
-Notes:
-- Most handlers start with `if err := s.checkDevice(ctx); err != nil { return nil, err }`. It records the `x-device-id`, `x-os-version` and `x-app-version` metadata in a buffer that is flushed to the `devices` table every minute.
-- Return gRPC status errors (`status.Error(codes.X, "...")`). `utils.GrpcErrorToWebError` maps them to HTTP for REST clients. Don't leak internal error text in `codes.Internal` messages. Log the error with logrus instead.
-- Pushing a proto change to `main` triggers `client_update.yml`, which opens a PR in `TUM-Dev/Campus-Flutter`. Keep changes backward compatible: never renumber or reuse field numbers, because released apps depend on them.
+## Database
 
-### Changing the database schema
-- `migration.Migrate` runs at startup and records applied migrations in the `migrations` table:
-  1. The legacy gormigrate migrations in `server/backend/migration/<YYYYMMDDhhmmss>.go`. These are frozen, so don't add new ones.
-  2. The SQL migrations in `server/backend/migration/sql/`, which [Atlas](https://atlasgo.io) generates from the models.
-- The desired schema is the GORM models (`migration.Models()`) plus `server/tools/atlasloader/legacy.sql`. `legacy.sql` declares the production tables that have no model, and the foreign keys whose production names GORM can't generate.
-- To change the schema:
-  1. Edit the model. If you added a new model, add it to `migration.Models()`.
-  2. In `server/`, run `atlas migrate diff --env gorm <short_name>` (needs Docker). It writes `sql/<version>_<short_name>.sql` and updates `atlas.sum`.
-  3. Review the generated SQL and commit it together with `atlas.sum`.
-- For data changes, or anything Atlas doesn't manage (views, triggers), edit the generated file or create one with `atlas migrate new --env gorm <short_name>`, then run `atlas migrate hash --env gorm`.
-- `test_migration.yml` runs the migrations like production and checks that the result matches the models. If the models changed without a migration, it fails and comments the missing SQL on the PR.
-- Model conventions:
-  - Use explicit `gorm:"column:…;type:…"` tags.
-  - Foreign keys are declared on the relation field, e.g. `constraint:OnUpdate:CASCADE,OnDelete:CASCADE`. Relations tagged `constraint:-` have their foreign key in `legacy.sql` instead.
-  - Use `guregu/null` types for nullable columns.
-  - Tables are created with `ENGINE=InnoDB CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`, set in `migration.TableOptions`.
+- New migrations are Atlas SQL files in `server/backend/migration/sql/`. The Go migrations in `backend/migration/*.go` are frozen.
+- `server/tools/atlasloader/legacy.sql` declares the production tables that have no model, and the foreign keys whose production names GORM can't generate. Relations tagged `constraint:-` have their foreign key there.
+- Models use explicit `gorm:"column:…;type:…"` tags, `guregu/null` types for nullable columns, and foreign keys on the relation field (`constraint:OnUpdate:CASCADE,OnDelete:CASCADE`).
+- Match legacy table and column names exactly (`lastRun`, `barrierFree_moreInfo`), because production depends on them.
+- `test_migration.yml` applies the migrations like production (with `CI_EXIT_AFTER_MIGRATION=true`, the server exits after migrating). If the models changed without a migration, it fails and comments the missing SQL on the PR.
 
-### Adding a cron job
-1. Add a type constant in `backend/cron/cronjobs.go`.
-2. Add it to `handledTypes` and to the `switch`.
-3. Add the value to the `type` enum in `model/crontab.go`.
-4. Generate the migration with `atlas migrate diff --env gorm <short_name>`, append the `INSERT` for the `crontab` row to the generated file, then run `atlas migrate hash --env gorm`.
+## Cron jobs
 
-## Testing conventions
-- Tests use `testify` (`require`, `suite`).
-- Unit tests in `backend/` mostly use `go-sqlmock` with a GORM mysql dialector, and match queries with `regexp.QuoteMeta`. Copy the setup from an existing `*_test.go` (e.g. `news_test.go`).
-- Tests that need a real DB call `utils.SetupTestContainer(ctx, t)`. Each test gets its own database, created from the migration baseline (`migration.MigrateFromBaseline`), so it has the production schema.
-- Cron jobs write to `cron.StorageDir`, which defaults to `/Storage/`. Override it in tests.
+- A new job type needs its constant in `backend/cron/cronjobs.go`, an entry in `handledTypes` and a case in the `switch`. The server skips `crontab` rows whose type isn't in `handledTypes`.
 
-## Lint / CI
-- CI (`main.yml`): `go test -v ./...` in `server/`, and a Docker build that pushes to `ghcr.io/tum-dev/campus-backend/backend-server`.
-- `lint.yml`:
-  - golangci-lint v2.11.4 (default config) on `server` and `client`.
-  - pre-commit: trailing whitespace, EOF newline, json/yaml checks, `go fmt`, `goimports`, protobuf regen, and `go mod tidy` in `server/`.
-  - ls-lint: directories lowercase, `.go` files snake_case.
-- `staticcheck.conf` turns off ST1000/ST1003.
-- Go version is 1.27 everywhere (CI, Dockerfile, `go.mod`).
+## Tests
 
-## Configuration (env vars)
-- `DB_DSN` is required.
-- Optional:
-  - `ENVIRONMENT` (`prod` changes telemetry behavior)
-  - `SENTRY_DSN`
-  - `OMDB_API_KEY` (movie metadata)
-  - `SMTP_URL`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` (feedback emails)
-  - `ADMIN_BASE_URL`, `ADMIN_PASSWORD_SHA256`, `ADMIN_ALLOWED_SUBJECTS`, `ADMIN_SAML_*` (enable `/admin/` dashboard; returns 404 when unset; configure either the shared password or SAML; startup fails if both are set)
-  - `CI_EXIT_AFTER_MIGRATION=true` (exit after migrating, used by CI)
-- The root `.env` is committed and holds only local dev defaults. Never put real secrets in it. Use `.env.local`, which is gitignored.
+- Tests use `testify` (`require`, `suite`). Handler unit tests in `backend/` use `go-sqlmock` with the GORM mysql dialector and match queries with `regexp.QuoteMeta`. Copy the setup from `news_test.go`.
+- Tests that need a real DB call `utils.SetupTestContainer(ctx, t)`, which gives each test its own database with the production schema.
+- Cron jobs write to `cron.StorageDir` (default `/Storage/`). In tests, point it at `t.TempDir()`.
+
+## Screenshots for frontend-visible changes
+
+Screenshots are the proof that a frontend-visible change works. A change that alters anything a person sees (today the `/admin/` dashboard and `/swagger/`) is done only when its PR body embeds screenshots of every affected page, taken from the real rendered page after the change. Show before and after when an existing page changed, and add dark-mode or 600px-wide shots when the change touches those styles. If you can't render a page, the change isn't done: say so in the PR and leave it open as a draft.
+
+The admin dashboard's design rules (colors, corners, breakpoints) are in [`server/admin/AGENTS.md`](server/admin/AGENTS.md). Read it before changing a template or `style.css`.
+
+- Render the page by running the server with the `ADMIN_*` variables from the README, or from a throwaway test against a test database. Capture it with headless Chrome.
+- Host the images on the images-only `pr-shots` branch, in a `<pr-number>/` folder, as a new commit on top of `origin/pr-shots`. Other PRs' images live there, so the push is a plain fast-forward. Before pushing, check that `git diff --stat origin/pr-shots <new-commit>` lists only your added files.
+- Embed the images with commit-SHA URLs: `https://github.com/TUM-Dev/Campus-Backend/raw/<sha>/<pr-number>/<file>.png`.
+- When you ask another agent to review a UI change, give it the screenshot paths too.
 
 ## Gotchas
-- When running locally, `/swagger/` has no `swagger.json` unless you copy `api/tumdev/campus_backend.swagger.json` to `swagger/swagger.json` (the Dockerfile does this).
+
 - `docker-compose.yml` is the **production** deployment (Cloud SQL proxy + Traefik). Use `docker-compose.local.yml` for local work.
-- `client/` is a separate Go module. `go test ./...` in `server/` does not cover it.
-- Several legacy tables and columns use camelCase or odd names (`lastRun`, `barrierFree_moreInfo`). Match the existing column names exactly and don't "fix" them, because production depends on them.
+- Locally, `/swagger/` has no spec until you copy `api/tumdev/campus_backend.swagger.json` to `swagger/swagger.json`. The Dockerfile does this.
+- The root `.env` is committed and holds only local dev defaults. Put real secrets in `.env.local`, which is gitignored.
