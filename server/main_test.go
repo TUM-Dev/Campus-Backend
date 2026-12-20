@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/TUM-Dev/Campus-Backend/server/admin"
 	log "github.com/sirupsen/logrus"
 	"github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/require"
@@ -95,4 +96,73 @@ func TestStreamRequestLoggerLevels(t *testing.T) {
 	require.Equal(t, expectedErr, err)
 	require.NotNil(t, hook.LastEntry())
 	require.Equal(t, log.WarnLevel, hook.LastEntry().Level)
+}
+
+func TestRootHandlerHostRouting(t *testing.T) {
+	apiMux := http.NewServeMux()
+	apiMux.Handle("/{$}", http.RedirectHandler("/swagger/", http.StatusTemporaryRedirect))
+	apiMux.HandleFunc("/v1/ping", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("api")) })
+	apiMux.HandleFunc("/metrics", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("metrics")) })
+	filesHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("file:" + r.URL.Path)) })
+	apiMux.Handle("/files/", filesHandler)
+
+	uiHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch admin.NormalizeHost(r.Host) {
+		case "admin.tum.app":
+			if r.URL.Path == "/" || r.URL.Path == "/events" {
+				_, _ = w.Write([]byte("admin:" + r.URL.Path))
+				return
+			}
+		case "clubs.tum.app":
+			if r.URL.Path == "/" || r.URL.Path == "/login" {
+				_, _ = w.Write([]byte("clubs:" + r.URL.Path))
+				return
+			}
+		}
+		http.NotFound(w, r)
+	})
+
+	root := newRootHandler(apiMux, filesHandler, admin.Config{
+		BaseURL:      "https://admin.tum.app",
+		ClubsBaseURL: "https://clubs.tum.app",
+	}, uiHandler)
+
+	do := func(method, rawURL string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		root.ServeHTTP(rec, httptest.NewRequest(method, rawURL, nil))
+		return rec
+	}
+
+	// API host serves API/Swagger/files/metrics and returns 404 for UI paths.
+	rootAPI := do(http.MethodGet, "https://api.tum.app/")
+	require.Equal(t, http.StatusTemporaryRedirect, rootAPI.Code)
+	require.Equal(t, "/swagger/", rootAPI.Header().Get("Location"))
+	require.Equal(t, "api", do(http.MethodGet, "https://api.tum.app/v1/ping").Body.String())
+	require.Equal(t, "file:/files/logo.png", do(http.MethodGet, "https://api.tum.app/files/logo.png").Body.String())
+	for _, uiPath := range []string{"/admin", "/admin/", "/admin/login", "/clubs", "/clubs/", "/login", "/events"} {
+		require.Equal(t, http.StatusNotFound, do(http.MethodGet, "https://api.tum.app"+uiPath).Code, uiPath)
+	}
+
+	// Admin host serves admin UI and /files/ (GET only), and blocks API/metrics.
+	require.Equal(t, "admin:/", do(http.MethodGet, "https://admin.tum.app/").Body.String())
+	require.Equal(t, "admin:/events", do(http.MethodGet, "https://ADMIN.TUM.APP:443/events").Body.String())
+	require.Equal(t, "file:/files/logo.png", do(http.MethodGet, "https://admin.tum.app/files/logo.png").Body.String())
+	require.Equal(t, http.StatusNotFound, do(http.MethodPost, "https://admin.tum.app/files/logo.png").Code)
+	for _, blocked := range []string{"/v1/ping", "/metrics", "/swagger/"} {
+		require.Equal(t, http.StatusNotFound, do(http.MethodGet, "https://admin.tum.app"+blocked).Code, blocked)
+	}
+
+	// Clubs host serves clubs UI and /files/, and blocks API/metrics/admin routes.
+	require.Equal(t, "clubs:/", do(http.MethodGet, "https://clubs.tum.app/").Body.String())
+	require.Equal(t, "clubs:/login", do(http.MethodGet, "https://clubs.tum.app:443/login").Body.String())
+	require.Equal(t, "file:/files/poster.jpg", do(http.MethodGet, "https://clubs.tum.app/files/poster.jpg").Body.String())
+	for _, blocked := range []string{"/v1/ping", "/metrics", "/events"} {
+		require.Equal(t, http.StatusNotFound, do(http.MethodGet, "https://clubs.tum.app"+blocked).Code, blocked)
+	}
+
+	// Unconfigured admin/clubs falls back directly to apiMux.
+	unconfigured := newRootHandler(apiMux, filesHandler, admin.Config{}, uiHandler)
+	rec := httptest.NewRecorder()
+	unconfigured.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "https://admin.tum.app/", nil))
+	require.Equal(t, http.StatusTemporaryRedirect, rec.Code)
 }

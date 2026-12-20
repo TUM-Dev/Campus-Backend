@@ -30,7 +30,7 @@ type eventChange struct {
 
 var eventChanges = &auditKind[eventChange]{
 	Key: "event", Plural: "Events",
-	Item:   &auditItem{Column: auditEventID, Name: "event", Label: "Event #%d", EditorURL: "/admin/events/%d"},
+	Item:   &auditItem{Column: auditEventID, Name: "event", Label: "Event #%d", EditorURL: "/events/%d"},
 	ItemID: func(change eventChange) int64 { return change.After.ID },
 }
 

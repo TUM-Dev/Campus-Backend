@@ -1,6 +1,12 @@
 {{define "signed-out"}}{{template "standalone-header" "Signed out"}}
 <div class="login"><h1>Signed out</h1>
 <p>Your admin session has been revoked.</p>
-<a class="button button-primary" href="/admin/login">Sign in again</a>
+<a class="button button-primary" href="/login">Sign in again</a>
 </div>
 </main></body></html>{{end}}
+{{define "club-signed-out"}}{{template "club-standalone-header" "Signed out"}}
+<div class="login"><h1>Signed out</h1>
+<p>Your session has been revoked.</p>
+<a class="button button-primary" href="/login">Sign in again</a>
+</div>
+{{template "club-footer"}}{{end}}

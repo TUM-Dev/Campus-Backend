@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,35 +29,46 @@ func TestClubPortalEventsAndIsolation(t *testing.T) {
 	require.NoError(t, db.Create(&model.ClubMember{ClubID: clubA.ID, Subject: "both@tum.de"}).Error)
 	require.NoError(t, db.Create(&model.ClubMember{ClubID: clubB.ID, Subject: "both@tum.de"}).Error)
 
-	// Unauthenticated user redirects to /clubs/login.
-	unauth := adminRequest(handler, http.MethodGet, "/clubs/", nil, nil)
+	// Unauthenticated user redirects to /login on clubs host.
+	unauth := clubsRequest(handler, http.MethodGet, "/", nil, nil)
 	require.Equal(t, http.StatusSeeOther, unauth.Code)
-	require.Equal(t, "/clubs/login", unauth.Header().Get("Location"))
-	require.Contains(t, adminRequest(handler, http.MethodGet, "/clubs/login", nil, nil).Body.String(), "/admin/saml/login?portal=club")
+	require.Equal(t, "/login", unauth.Header().Get("Location"))
+	require.Contains(t, clubsRequest(handler, http.MethodGet, "/login", nil, nil).Body.String(), `href="/saml/login"`)
 
 	// Single-club member redirects directly; multi-club member sees picker.
 	alphaCookie, alphaSess := startSession(t, db, sessions, "alpha@tum.de", "Alpha")
 	bothCookie, _ := startSession(t, db, sessions, "both@tum.de", "Both")
-	homeA := adminRequest(handler, http.MethodGet, "/clubs/", nil, alphaCookie)
+	homeA := clubsRequest(handler, http.MethodGet, "/", nil, alphaCookie)
 	require.Equal(t, http.StatusSeeOther, homeA.Code)
-	require.Equal(t, fmt.Sprintf("/clubs/%d/events", clubA.ID), homeA.Header().Get("Location"))
-	picker := adminRequest(handler, http.MethodGet, "/clubs/", nil, bothCookie)
+	require.Equal(t, fmt.Sprintf("/%d/events", clubA.ID), homeA.Header().Get("Location"))
+	picker := clubsRequest(handler, http.MethodGet, "/", nil, bothCookie)
 	require.Equal(t, http.StatusOK, picker.Code)
 	require.Contains(t, picker.Body.String(), "Club Alpha")
 	require.Contains(t, picker.Body.String(), "Club Beta")
 
-	// Strict isolation: Club A cannot access Club B or /admin/clubs.
-	require.Equal(t, http.StatusForbidden, adminRequest(handler, http.MethodGet, fmt.Sprintf("/clubs/%d/events", clubB.ID), nil, alphaCookie).Code)
-	require.Equal(t, http.StatusForbidden, adminRequest(handler, http.MethodGet, "/admin/clubs", nil, alphaCookie).Code)
+	// Strict isolation: Club A cannot access Club B, admin routes on admin host, or post from admin origin.
+	require.Equal(t, http.StatusForbidden, clubsRequest(handler, http.MethodGet, fmt.Sprintf("/%d/events", clubB.ID), nil, alphaCookie).Code)
+	require.Equal(t, http.StatusForbidden, adminRequest(handler, http.MethodGet, "/clubs", nil, alphaCookie).Code)
+	require.Equal(t, http.StatusNotFound, clubsRequest(handler, http.MethodGet, "/users", nil, alphaCookie).Code)
+	wrongOriginReq := httptest.NewRequest(http.MethodPost, fmt.Sprintf("https://clubs.example/%d/events/new", clubA.ID), strings.NewReader(url.Values{
+		"csrf": {alphaSess.CSRFToken}, "action": {"draft"},
+		"title": {"Demo Day"}, "start_date": {"2027-05-10"}, "start_time": {"18:00"},
+	}.Encode()))
+	wrongOriginReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	wrongOriginReq.Header.Set("Origin", "https://admin.example")
+	wrongOriginReq.AddCookie(alphaCookie)
+	wrongOriginResp := httptest.NewRecorder()
+	handler.ServeHTTP(wrongOriginResp, wrongOriginReq)
+	require.Equal(t, http.StatusForbidden, wrongOriginResp.Code)
 
 	// Save draft -> submit for review (does not create a live event).
-	newPage := adminRequest(handler, http.MethodGet, fmt.Sprintf("/clubs/%d/events/new", clubA.ID), nil, alphaCookie).Body.String()
-	require.Contains(t, newPage, `src="/admin/event-editor.js"`)
+	newPage := clubsRequest(handler, http.MethodGet, fmt.Sprintf("/%d/events/new", clubA.ID), nil, alphaCookie).Body.String()
+	require.Contains(t, newPage, `src="/event-editor.js"`)
 	require.Contains(t, newPage, `id="link"`)
 	require.NotContains(t, newPage, `id="link_en"`)
 	require.NotContains(t, newPage, `id="organizer_en"`)
 	require.NotContains(t, newPage, `id="location_en"`)
-	newResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/clubs/%d/events/new", clubA.ID), url.Values{
+	newResp := clubsRequest(handler, http.MethodPost, fmt.Sprintf("/%d/events/new", clubA.ID), url.Values{
 		"csrf": {alphaSess.CSRFToken}, "action": {"draft"},
 		"title": {"Demo Day"}, "start_date": {"2027-05-10"}, "start_time": {"18:00"},
 	}, alphaCookie)
@@ -71,9 +84,9 @@ func TestClubPortalEventsAndIsolation(t *testing.T) {
 	require.NoError(t, db.Model(&req).Updates(map[string]any{
 		"status": model.ModerationStatusRejected, "review_note": "Add location", "notified_at": null.TimeFrom(time.Now()),
 	}).Error)
-	require.Contains(t, adminRequest(handler, http.MethodGet, fmt.Sprintf("/clubs/%d/events", clubA.ID), nil, alphaCookie).Body.String(), "Add location")
+	require.Contains(t, clubsRequest(handler, http.MethodGet, fmt.Sprintf("/%d/events", clubA.ID), nil, alphaCookie).Body.String(), "Add location")
 
-	resubmit := adminRequest(handler, http.MethodPost, fmt.Sprintf("/clubs/%d/event-submissions/%d", clubA.ID, req.ID), url.Values{
+	resubmit := clubsRequest(handler, http.MethodPost, fmt.Sprintf("/%d/event-submissions/%d", clubA.ID, req.ID), url.Values{
 		"csrf": {alphaSess.CSRFToken}, "action": {"submit"},
 		"title": {"Demo Day v2"}, "location": {"MI HS1"}, "start_date": {"2027-05-10"}, "start_time": {"18:00"},
 	}, alphaCookie)
@@ -85,8 +98,8 @@ func TestClubPortalEventsAndIsolation(t *testing.T) {
 	require.Empty(t, reloaded.ReviewNote)
 
 	// Withdraw submission.
-	require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost,
-		fmt.Sprintf("/clubs/%d/event-submissions/%d/withdraw", clubA.ID, req.ID),
+	require.Equal(t, http.StatusSeeOther, clubsRequest(handler, http.MethodPost,
+		fmt.Sprintf("/%d/event-submissions/%d/withdraw", clubA.ID, req.ID),
 		url.Values{"csrf": {alphaSess.CSRFToken}}, alphaCookie).Code)
 	require.NoError(t, db.First(&req, req.ID).Error)
 	require.Equal(t, model.ModerationStatusWithdrawn, req.Status)
@@ -94,7 +107,7 @@ func TestClubPortalEventsAndIsolation(t *testing.T) {
 	// Live club event: proposing an edit leaves live row unchanged; unpublish hides it immediately & withdraws pending edit.
 	live := model.Event{Title: "Original Live", Description: "d", StartsAt: time.Date(2027, 6, 1, 18, 0, 0, 0, time.UTC), Published: true, ClubID: null.IntFrom(int64(clubA.ID))}
 	require.NoError(t, db.Create(&live).Error)
-	propose := adminRequest(handler, http.MethodPost, fmt.Sprintf("/clubs/%d/events/%d", clubA.ID, live.ID), url.Values{
+	propose := clubsRequest(handler, http.MethodPost, fmt.Sprintf("/%d/events/%d", clubA.ID, live.ID), url.Values{
 		"csrf": {alphaSess.CSRFToken}, "action": {"submit"},
 		"title": {"Edited Title"}, "start_date": {"2027-06-01"}, "start_time": {"20:00"},
 	}, alphaCookie)
@@ -106,8 +119,8 @@ func TestClubPortalEventsAndIsolation(t *testing.T) {
 	require.NoError(t, db.First(&live, live.ID).Error)
 	require.Equal(t, "Original Live", live.Title)
 
-	require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost,
-		fmt.Sprintf("/clubs/%d/events/%d/unpublish", clubA.ID, live.ID),
+	require.Equal(t, http.StatusSeeOther, clubsRequest(handler, http.MethodPost,
+		fmt.Sprintf("/%d/events/%d/unpublish", clubA.ID, live.ID),
 		url.Values{"csrf": {alphaSess.CSRFToken}}, alphaCookie).Code)
 	require.NoError(t, db.First(&live, live.ID).Error)
 	require.False(t, live.Published)
@@ -116,4 +129,13 @@ func TestClubPortalEventsAndIsolation(t *testing.T) {
 	var auditCount int64
 	require.NoError(t, db.Model(&model.AdminAudit{}).Where("event_id = ? AND subject = ?", live.ID, "alpha@tum.de").Count(&auditCount).Error)
 	require.EqualValues(t, 1, auditCount)
+
+	// Club logout redirects to club signed-out page linking to /login.
+	logoutResp := clubsRequest(handler, http.MethodPost, "/logout", url.Values{"csrf": {alphaSess.CSRFToken}}, alphaCookie)
+	require.Equal(t, http.StatusSeeOther, logoutResp.Code)
+	require.Equal(t, "/signed-out", logoutResp.Header().Get("Location"))
+	signedOut := clubsRequest(handler, http.MethodGet, "/signed-out", nil, nil)
+	require.Equal(t, http.StatusOK, signedOut.Code)
+	require.Contains(t, signedOut.Body.String(), "Student club portal")
+	require.Contains(t, signedOut.Body.String(), `href="/login"`)
 }

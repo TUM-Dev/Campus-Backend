@@ -6,7 +6,7 @@
 <span class="badge {{if eq .State "active"}}event-published{{end}}">{{if eq .State "active"}}Active{{else if eq .State "unscheduled"}}Unscheduled{{else}}Paused{{end}}</span></div>
 <div class="feed-meta"><span>Source #{{.Source}}</span><span>{{if .EventsOnly}}Events only{{else}}News and mixed{{end}}</span><span>{{.Language}}</span>{{if .FeedGroup.Valid}}<span>Group <code>{{.FeedGroup.String}}</code></span>{{end}}<span>{{.Schedule}}</span></div>
 <details class="feed-editor"><summary><span class="editor-closed">Propose change</span><span class="editor-open">Close form</span><span aria-hidden="true" class="chevron"></span></summary>
-<form class="source-form" method="post" action="/clubs/{{$.Club.ID}}/feeds/request">
+<form class="source-form" method="post" action="/{{$.Club.ID}}/feeds/request">
 <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="source_id" value="{{.Source}}">
 <div class="form-field"><label for="title-{{.Source}}">Title</label><input id="title-{{.Source}}" name="title" required maxlength="255" value="{{.Title}}"></div>
 <div class="form-field"><label for="url-{{.Source}}">HTTPS feed URL</label><input id="url-{{.Source}}" name="url" type="url" required maxlength="2048" value="{{.URL.String}}"></div>
@@ -31,7 +31,7 @@
   <td><strong>{{.Proposal.Title}}</strong><br><small class="muted">{{.KindLabel}}{{if eq .Kind "feed_update"}} #{{.TargetSourceID.Int64}}{{end}} · {{.Proposal.URL}}</small>{{if .ReviewNote}}<p class="notice notice-warning event-message">Admin note: {{.ReviewNote}}</p>{{end}}</td>
   <td><span class="badge {{.StatusClass}}">{{.StatusLabel}}</span></td>
   <td>{{.UpdatedAt.UTC.Format "02 Jan 2006 15:04 UTC"}}</td>
-  <td>{{if .Pending}}<form method="post" action="/clubs/{{$.Club.ID}}/feed-submissions/{{.ID}}/withdraw"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="button button-quiet">Withdraw</button></form>{{end}}</td>
+  <td>{{if .Pending}}<form method="post" action="/{{$.Club.ID}}/feed-submissions/{{.ID}}/withdraw"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="button button-quiet">Withdraw</button></form>{{end}}</td>
 </tr>
 {{end}}
 </tbody></table></div>
@@ -39,7 +39,7 @@
 </section>
 </div><aside class="panel source-create">
 <div class="panel-heading"><h2>Request new feed</h2></div>
-<form class="source-form" method="post" action="/clubs/{{.Club.ID}}/feeds/request">
+<form class="source-form" method="post" action="/{{.Club.ID}}/feeds/request">
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="source_id" value="0">
 <div class="form-field"><label for="new-feed-title">Title</label><input id="new-feed-title" name="title" required maxlength="255" placeholder="e.g. Robotics Events"></div>
 <div class="form-field"><label for="new-feed-url">HTTPS feed URL</label><input id="new-feed-url" name="url" type="url" required maxlength="2048" placeholder="https://club.example/feed.xml"></div>

@@ -24,7 +24,7 @@ func (change moderationChange) describe(view *auditEntry) bool {
 		return false
 	}
 	view.Title = change.Title
-	view.OpenURL = fmt.Sprintf("/admin/moderation/%d", change.RequestID)
+	view.OpenURL = fmt.Sprintf("/moderation/%d", change.RequestID)
 	status := "Rejected"
 	if view.Action == moderationApproved.name {
 		status = "Approved"

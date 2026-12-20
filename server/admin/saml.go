@@ -55,7 +55,8 @@ type samlLoginFlow struct {
 }
 
 type samlProvider struct {
-	sp          saml.ServiceProvider
+	adminSP     saml.ServiceProvider
+	clubsSP     *saml.ServiceProvider
 	idpEntityID string
 	loginCipher cipher.AEAD
 }
@@ -108,11 +109,11 @@ func newSAMLProvider(cfg Config, client *http.Client) (*samlProvider, error) {
 	if idpMetadata.EntityID == "" || len(idpMetadata.EntityID) > 255 {
 		return nil, fmt.Errorf("SAML IdP metadata has an invalid EntityID")
 	}
-	metadataURL, err := url.Parse(cfg.BaseURL + "/admin/saml/metadata")
+	metadataURL, err := url.Parse(cfg.BaseURL + "/saml/metadata")
 	if err != nil {
 		return nil, err
 	}
-	acsURL, err := url.Parse(cfg.BaseURL + "/admin/saml/acs")
+	adminACSURL, err := url.Parse(cfg.BaseURL + "/saml/acs")
 	if err != nil {
 		return nil, err
 	}
@@ -120,20 +121,32 @@ func newSAMLProvider(cfg Config, client *http.Client) (*samlProvider, error) {
 	if err != nil {
 		return nil, err
 	}
-	sp := saml.ServiceProvider{
-		EntityID:          cfg.samlEntityID(),
-		Key:               key,
-		Certificate:       cert,
-		MetadataURL:       *metadataURL,
-		AcsURL:            *acsURL,
-		IDPMetadata:       idpMetadata,
-		AllowIDPInitiated: false,
+	adminSP := saml.ServiceProvider{
+		EntityID:                         cfg.samlEntityID(),
+		Key:                              key,
+		Certificate:                      cert,
+		MetadataURL:                      *metadataURL,
+		AcsURL:                           *adminACSURL,
+		IDPMetadata:                      idpMetadata,
+		AllowIDPInitiated:                false,
+		AssertionConsumerServiceBindings: []string{saml.HTTPPostBinding},
 	}
-	if sp.GetSSOBindingLocation(saml.HTTPRedirectBinding) == "" {
+	if adminSP.GetSSOBindingLocation(saml.HTTPRedirectBinding) == "" {
 		return nil, fmt.Errorf("SAML IdP metadata does not advertise an HTTP-Redirect SSO endpoint")
 	}
+	var clubsSP *saml.ServiceProvider
+	if cfg.ClubsBaseURL != "" {
+		clubsACSURL, err := url.Parse(cfg.ClubsBaseURL + "/saml/acs")
+		if err != nil {
+			return nil, err
+		}
+		spCopy := adminSP
+		spCopy.AcsURL = *clubsACSURL
+		clubsSP = &spCopy
+	}
 	return &samlProvider{
-		sp:          sp,
+		adminSP:     adminSP,
+		clubsSP:     clubsSP,
 		idpEntityID: idpMetadata.EntityID,
 		loginCipher: loginCipher,
 	}, nil
@@ -163,7 +176,7 @@ func fetchIDPMetadata(ctx context.Context, client *http.Client, metadataURL stri
 }
 
 func newSAMLLoginCipher(cfg Config) (cipher.AEAD, error) {
-	key := sha256.Sum256([]byte("campus-admin-saml-state\x00" + cfg.SAML.KeyPEM + "\x00" + cfg.samlEntityID() + "\x00" + cfg.BaseURL))
+	key := sha256.Sum256([]byte("campus-admin-saml-state\x00" + cfg.SAML.KeyPEM + "\x00" + cfg.samlEntityID() + "\x00" + cfg.BaseURL + "\x00" + cfg.ClubsBaseURL))
 	block, err := aes.NewCipher(key[:])
 	if err != nil {
 		return nil, fmt.Errorf("create admin SAML login cipher: %w", err)
@@ -202,12 +215,39 @@ func (p *samlProvider) openLoginFlow(value string) (samlLoginFlow, error) {
 	return flow, nil
 }
 
+func (p *samlProvider) spFor(portal portalKind) *saml.ServiceProvider {
+	switch portal {
+	case portalAdmin:
+		return &p.adminSP
+	case portalClub:
+		return p.clubsSP
+	default:
+		return nil
+	}
+}
+
 func (p *samlProvider) metadata() *saml.EntityDescriptor {
-	meta := p.sp.Metadata()
+	meta := p.adminSP.Metadata()
 	if len(meta.SPSSODescriptors) > 0 {
 		isDefault := true
 		isRequired := true
 		isOptional := false
+		acs := []saml.IndexedEndpoint{
+			{
+				Binding:   saml.HTTPPostBinding,
+				Location:  p.adminSP.AcsURL.String(),
+				Index:     1,
+				IsDefault: &isDefault,
+			},
+		}
+		if p.clubsSP != nil {
+			acs = append(acs, saml.IndexedEndpoint{
+				Binding:  saml.HTTPPostBinding,
+				Location: p.clubsSP.AcsURL.String(),
+				Index:    2,
+			})
+		}
+		meta.SPSSODescriptors[0].AssertionConsumerServices = acs
 		meta.SPSSODescriptors[0].AttributeConsumingServices = []saml.AttributeConsumingService{
 			{
 				Index:     0,
@@ -274,96 +314,112 @@ func (s *server) samlMetadata(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write(buf)
 }
 
-func (s *server) samlLogin(w http.ResponseWriter, r *http.Request) {
-	idpSSOURL := s.saml.sp.GetSSOBindingLocation(saml.HTTPRedirectBinding)
-	authReq, err := s.saml.sp.MakeAuthenticationRequest(idpSSOURL, saml.HTTPRedirectBinding, saml.HTTPPostBinding)
-	if err != nil {
-		s.internalError(w, err)
-		return
+func (s *server) samlLogin(portal portalKind) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		sp := s.saml.spFor(portal)
+		if sp == nil {
+			http.NotFound(w, r)
+			return
+		}
+		idpSSOURL := sp.GetSSOBindingLocation(saml.HTTPRedirectBinding)
+		authReq, err := sp.MakeAuthenticationRequest(idpSSOURL, saml.HTTPRedirectBinding, saml.HTTPPostBinding)
+		if err != nil {
+			s.internalError(w, err)
+			return
+		}
+		relayState := secret()
+		redirectURL, err := authReq.Redirect(relayState, sp)
+		if err != nil {
+			s.internalError(w, err)
+			return
+		}
+		cookie, err := s.saml.sealLoginFlow(samlLoginFlow{
+			RequestID:  authReq.ID,
+			RelayState: relayState,
+			Portal:     string(portal),
+			Expires:    time.Now().Add(samlLoginLifetime),
+		})
+		if err != nil {
+			s.internalError(w, err)
+			return
+		}
+		// ACS receives a cross-site POST from the IdP, so the login state cookie must use SameSite=None.
+		setCookie(w, samlLoginCookie, cookie, samlLoginLifetime, http.SameSiteNoneMode)
+		http.Redirect(w, r, redirectURL.String(), http.StatusSeeOther)
 	}
-	relayState := secret()
-	redirectURL, err := authReq.Redirect(relayState, &s.saml.sp)
-	if err != nil {
-		s.internalError(w, err)
-		return
-	}
-	portal := ""
-	if r.URL.Query().Get("portal") == "club" {
-		portal = "club"
-	}
-	cookie, err := s.saml.sealLoginFlow(samlLoginFlow{
-		RequestID:  authReq.ID,
-		RelayState: relayState,
-		Portal:     portal,
-		Expires:    time.Now().Add(samlLoginLifetime),
-	})
-	if err != nil {
-		s.internalError(w, err)
-		return
-	}
-	// ACS receives a cross-site POST from the IdP, so the login state cookie must use SameSite=None.
-	setCookie(w, samlLoginCookie, cookie, samlLoginLifetime, http.SameSiteNoneMode)
-	http.Redirect(w, r, redirectURL.String(), http.StatusSeeOther)
 }
 
-func (s *server) samlACS(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Invalid or oversized SAML response.", http.StatusBadRequest)
-		return
-	}
-	cookie, err := r.Cookie(samlLoginCookie)
-	if err != nil {
-		http.Error(w, "Invalid SAML login state.", http.StatusBadRequest)
-		return
-	}
-	flow, err := s.saml.openLoginFlow(cookie.Value)
-	relayState := r.PostForm.Get("RelayState")
-	if err != nil || len(relayState) != 64 || subtle.ConstantTimeCompare([]byte(flow.RelayState), []byte(relayState)) != 1 {
-		http.Error(w, "Invalid SAML login state.", http.StatusBadRequest)
-		return
-	}
-	clearCookie(w, samlLoginCookie, http.SameSiteNoneMode)
-	if !time.Now().Before(flow.Expires) {
-		http.Error(w, "SAML login expired. Start a new login.", http.StatusBadRequest)
-		return
-	}
-	assertion, err := s.saml.sp.ParseResponse(r, []string{flow.RequestID})
-	if err != nil {
-		log.WithError(err).Warn("admin SAML response validation failed")
-		http.Error(w, "SAML login failed.", http.StatusUnauthorized)
-		return
-	}
-	subject := extractSAMLSubject(assertion, s.cfg.SAML.SubjectAttribute)
-	if subject == "" || len(subject) > 255 {
-		log.Warn("admin SAML assertion did not contain a usable subject")
-		http.Error(w, "SAML login failed.", http.StatusUnauthorized)
-		return
-	}
-	var idpSessionEnds []time.Time
-	for _, stmt := range assertion.AuthnStatements {
-		if stmt.SessionNotOnOrAfter != nil {
-			idpSessionEnds = append(idpSessionEnds, *stmt.SessionNotOnOrAfter)
+func (s *server) samlACS(portal portalKind) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		sp := s.saml.spFor(portal)
+		if sp == nil {
+			http.NotFound(w, r)
+			return
 		}
+		r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "Invalid or oversized SAML response.", http.StatusBadRequest)
+			return
+		}
+		cookie, err := r.Cookie(samlLoginCookie)
+		if err != nil {
+			http.Error(w, "Invalid SAML login state.", http.StatusBadRequest)
+			return
+		}
+		flow, err := s.saml.openLoginFlow(cookie.Value)
+		relayState := r.PostForm.Get("RelayState")
+		if err != nil || flow.Portal != string(portal) || len(relayState) != 64 || subtle.ConstantTimeCompare([]byte(flow.RelayState), []byte(relayState)) != 1 {
+			http.Error(w, "Invalid SAML login state.", http.StatusBadRequest)
+			return
+		}
+		clearCookie(w, samlLoginCookie, http.SameSiteNoneMode)
+		if !time.Now().Before(flow.Expires) {
+			http.Error(w, "SAML login expired. Start a new login.", http.StatusBadRequest)
+			return
+		}
+		assertion, err := sp.ParseResponse(r, []string{flow.RequestID})
+		if err != nil {
+			log.WithError(err).Warn("admin SAML response validation failed")
+			http.Error(w, "SAML login failed.", http.StatusUnauthorized)
+			return
+		}
+		subject := extractSAMLSubject(assertion, s.cfg.SAML.SubjectAttribute)
+		if subject == "" || len(subject) > 255 {
+			log.Warn("admin SAML assertion did not contain a usable subject")
+			http.Error(w, "SAML login failed.", http.StatusUnauthorized)
+			return
+		}
+		var idpSessionEnds []time.Time
+		for _, stmt := range assertion.AuthnStatements {
+			if stmt.SessionNotOnOrAfter != nil {
+				idpSessionEnds = append(idpSessionEnds, *stmt.SessionNotOnOrAfter)
+			}
+		}
+		principal, err := s.sessions.startForPortal(w, r, subject, extractSAMLName(assertion), extractSAMLEmail(assertion), portal, idpSessionEnds...)
+		switch {
+		case errors.Is(err, errSubjectRejected):
+			log.WithField("subject", subject).Warn("admin SAML login denied by subject allowlist")
+			http.Error(w, "This account does not have access.", http.StatusForbidden)
+			return
+		case errors.Is(err, errWrongPortal):
+			switch {
+			case portal == portalAdmin && len(principal.ClubIDs) > 0 && s.cfg.ClubsBaseURL != "":
+				http.Redirect(w, r, s.cfg.ClubsBaseURL+"/", http.StatusSeeOther)
+			case portal == portalClub && principal.IsAdmin:
+				http.Redirect(w, r, s.cfg.BaseURL+"/", http.StatusSeeOther)
+			default:
+				http.Error(w, "This account does not have access.", http.StatusForbidden)
+			}
+			return
+		case errors.Is(err, errSessionExpired):
+			http.Error(w, "SAML session has already expired.", http.StatusUnauthorized)
+			return
+		case err != nil:
+			s.internalError(w, err)
+			return
+		}
+		http.Redirect(w, r, "/", http.StatusSeeOther)
 	}
-	principal, err := s.sessions.startWithEmail(w, r, subject, extractSAMLName(assertion), extractSAMLEmail(assertion), idpSessionEnds...)
-	switch {
-	case errors.Is(err, errSubjectRejected):
-		log.WithField("subject", subject).Warn("admin SAML login denied by subject allowlist")
-		http.Error(w, "This account does not have access.", http.StatusForbidden)
-		return
-	case errors.Is(err, errSessionExpired):
-		http.Error(w, "SAML session has already expired.", http.StatusUnauthorized)
-		return
-	case err != nil:
-		s.internalError(w, err)
-		return
-	}
-	target := "/admin/"
-	if flow.Portal == "club" && len(principal.ClubIDs) > 0 || !principal.IsAdmin {
-		target = "/clubs/"
-	}
-	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
 func findSAMLAttr(assertion *saml.Assertion, names ...string) string {

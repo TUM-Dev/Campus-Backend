@@ -1,6 +1,6 @@
 {{define "club-detail"}}{{template "header" .}}
 <div class="event-heading">
-  <div><a href="/admin/clubs">← Clubs</a><h2>{{.Club.Name}}</h2></div>
+  <div><a href="/clubs">← Clubs</a><h2>{{.Club.Name}}</h2></div>
 </div>
 <div class="feeds-layout"><div class="feed-list">
 <section class="panel">
@@ -16,7 +16,7 @@
   <td>{{.CreatedAt.UTC.Format "02 Jan 2006"}}{{if .AddedBy}}<br><small class="muted">by {{.AddedBy}}</small>{{end}}</td>
   <td>{{if .LastLoginAt.Valid}}{{.LastLoginAt.Time.UTC.Format "02 Jan 2006 15:04 UTC"}}{{else}}<span class="muted">Never</span>{{end}}</td>
   <td>
-    <form method="post" action="/admin/clubs/{{$.Club.ID}}/members/{{.ID}}/delete">
+    <form method="post" action="/clubs/{{$.Club.ID}}/members/{{.ID}}/delete">
       <input type="hidden" name="csrf" value="{{$.CSRF}}">
       <button class="button button-secondary">Remove</button>
     </form>
@@ -41,7 +41,7 @@
   <td>{{.Language}}</td>
   <td>{{if .EventsOnly}}Events only{{else}}News and mixed{{end}}</td>
   <td>
-    <form method="post" action="/admin/clubs/{{$.Club.ID}}/sources/{{.Source}}/unlink">
+    <form method="post" action="/clubs/{{$.Club.ID}}/sources/{{.Source}}/unlink">
       <input type="hidden" name="csrf" value="{{$.CSRF}}">
       <button class="button button-secondary">Unlink</button>
     </form>
@@ -57,7 +57,7 @@
 <section class="panel">
 <div class="panel-heading"><h2>Delete workspace</h2></div>
 <p class="muted">Deleting this workspace removes all allowlisted members (revoking active club-only sessions), unlinks its newsfeeds, and deletes its moderation requests. Published events remain live.</p>
-<form class="source-form" method="post" action="/admin/clubs/{{.Club.ID}}/delete">
+<form class="source-form" method="post" action="/clubs/{{.Club.ID}}/delete">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <label class="checkbox"><input type="checkbox" name="confirm" value="on" required> Delete {{.Club.Name}} permanently</label>
 <div class="form-actions"><button class="button button-danger">Delete workspace</button></div>
@@ -65,7 +65,7 @@
 </section>
 </div><aside class="source-create">
 <section class="panel"><div class="panel-heading"><h2>Allowlist member</h2></div>
-<form class="source-form" method="post" action="/admin/clubs/{{.Club.ID}}/members">
+<form class="source-form" method="post" action="/clubs/{{.Club.ID}}/members">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <div class="form-field"><label for="member-subject">Subject</label><input id="member-subject" name="subject" required maxlength="255" placeholder="e.g. ab12cde"><small class="muted">TUM ID (SAML uid).</small></div>
 <div class="form-field"><label for="member-name">Name (optional)</label><input id="member-name" name="display_name" maxlength="255" placeholder="e.g. Erika Musterfrau"><small class="muted">Updated automatically from SAML on sign-in.</small></div>
@@ -75,7 +75,7 @@
 </section>
 <section class="panel"><div class="panel-heading"><h2>Link existing feed</h2></div>
 {{if .AvailableSources}}
-<form class="source-form" method="post" action="/admin/clubs/{{.Club.ID}}/sources">
+<form class="source-form" method="post" action="/clubs/{{.Club.ID}}/sources">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <div class="form-field"><label for="source-id">Feed source</label>
 <select id="source-id" name="source_id" required>

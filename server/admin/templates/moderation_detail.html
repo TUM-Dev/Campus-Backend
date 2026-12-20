@@ -1,6 +1,6 @@
 {{define "moderation-detail"}}{{template "header" .}}
 <div class="event-heading">
-  <div><a href="/admin/moderation">← Moderation queue</a><h2>{{.Request.Club.Name}} · {{.KindLabel}}</h2></div>
+  <div><a href="/moderation">← Moderation queue</a><h2>{{.Request.Club.Name}} · {{.KindLabel}}</h2></div>
   <span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>
 </div>
 <div class="feeds-layout"><div class="feed-list">
@@ -32,7 +32,7 @@
   <div class="panel-heading"><h2>Decision</h2></div>
   <p class="muted">Submitted by <code>{{.Request.SubmittedBy}}</code>{{if .Request.SubmittedAt.Valid}} on {{.Request.SubmittedAt.Time.UTC.Format "02 Jan 2006 15:04 UTC"}}{{end}}</p>
   {{if .CanModerate}}
-  <form class="source-form" method="post" action="/admin/moderation/{{.Request.ID}}/approve">
+  <form class="source-form" method="post" action="/moderation/{{.Request.ID}}/approve">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     {{if .IsFeed}}
     <div class="form-field"><label for="approve-icon">Feed icon</label><select id="approve-icon" name="icon" required>{{range .Icons}}<option value="{{.FileID}}" {{if eq .FileID $.DefaultIcon}}selected{{end}}>{{.Title}} (file {{.FileID}})</option>{{end}}</select></div>
@@ -41,7 +41,7 @@
     <div class="form-field"><label for="approve-note">Approval note (optional)</label><input id="approve-note" name="review_note" maxlength="2000"></div>
     <button class="button button-primary button-wide">Approve &amp; publish</button>
   </form>
-  <form class="source-form" method="post" action="/admin/moderation/{{.Request.ID}}/reject">
+  <form class="source-form" method="post" action="/moderation/{{.Request.ID}}/reject">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <div class="form-field"><label for="reject-note">Rejection reason</label><input id="reject-note" name="review_note" maxlength="2000" placeholder="Shown to the club so they can fix and resubmit"></div>
     <button class="button button-secondary button-wide">Reject submission</button>

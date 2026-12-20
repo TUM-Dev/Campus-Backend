@@ -32,7 +32,7 @@ func (change clubChange) describe(view *auditEntry) bool {
 	}
 	view.Title = change.ClubName
 	if view.Action != clubDeleted.name {
-		view.OpenURL = fmt.Sprintf("/admin/clubs/%d", change.ClubID)
+		view.OpenURL = fmt.Sprintf("/clubs/%d", change.ClubID)
 	}
 	switch view.Action {
 	case clubCreated.name:

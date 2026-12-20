@@ -114,86 +114,116 @@ func (s *server) seedAllowedSubjects() error {
 	})
 }
 
-func (s *server) handler() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /admin/login", s.loginPage)
-	if s.saml != nil {
-		mux.HandleFunc("GET /admin/saml/metadata", s.samlMetadata)
-		mux.HandleFunc("GET /admin/saml/login", s.samlLogin)
-		mux.HandleFunc("POST /admin/saml/acs", s.samlACS)
-	} else {
-		mux.HandleFunc("POST /admin/login", s.passwordLogin)
+func (s *server) serveAsset(path, contentType string) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", contentType)
+		body, err := assets.ReadFile(path)
+		if err != nil {
+			s.internalError(w, err)
+			return
+		}
+		_, _ = w.Write(body)
 	}
-	mux.HandleFunc("GET /admin/signed-out", func(w http.ResponseWriter, r *http.Request) {
+}
+
+func (s *server) adminMux() *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /login", s.loginPage)
+	if s.saml != nil {
+		mux.HandleFunc("GET /saml/metadata", s.samlMetadata)
+		mux.HandleFunc("GET /saml/login", s.samlLogin(portalAdmin))
+		mux.HandleFunc("POST /saml/acs", s.samlACS(portalAdmin))
+	} else {
+		mux.HandleFunc("POST /login", s.passwordLogin)
+	}
+	mux.HandleFunc("GET /signed-out", func(w http.ResponseWriter, r *http.Request) {
 		s.render(w, "signed-out", nil)
 	})
-	mux.HandleFunc("GET /admin/style.css", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/css; charset=utf-8")
-		body, err := assets.ReadFile("style.css")
-		if err != nil {
-			s.internalError(w, err)
-			return
-		}
-		_, _ = w.Write(body)
-	})
-	mux.HandleFunc("GET /admin/event-editor.js", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-		body, err := assets.ReadFile("event_editor.js")
-		if err != nil {
-			s.internalError(w, err)
-			return
-		}
-		_, _ = w.Write(body)
-	})
-	mux.HandleFunc("GET /admin/{$}", s.protected(s.dashboard))
-	mux.HandleFunc("GET /admin/feeds", s.protected(s.feeds))
-	mux.HandleFunc("POST /admin/feeds", s.protected(s.saveFeed))
-	mux.HandleFunc("GET /admin/events", s.protected(s.events))
-	mux.HandleFunc("GET /admin/events/{id}", s.protected(s.editEvent))
+	mux.HandleFunc("GET /style.css", s.serveAsset("style.css", "text/css; charset=utf-8"))
+	mux.HandleFunc("GET /event-editor.js", s.serveAsset("event_editor.js", "text/javascript; charset=utf-8"))
+	mux.HandleFunc("GET /{$}", s.protected(s.dashboard))
+	mux.HandleFunc("GET /feeds", s.protected(s.feeds))
+	mux.HandleFunc("POST /feeds", s.protected(s.saveFeed))
+	mux.HandleFunc("GET /events", s.protected(s.events))
+	mux.HandleFunc("GET /events/{id}", s.protected(s.editEvent))
 	// Two 10,000-character descriptions can expand to 240 KB when URL-encoded.
-	mux.HandleFunc("POST /admin/events/{id}", s.protectedWithLimit(s.editEvent, 320<<10))
-	mux.HandleFunc("POST /admin/events/{id}/visibility", s.protected(s.eventVisibility))
-	mux.HandleFunc("GET /admin/groups", s.protected(s.groups))
-	mux.HandleFunc("GET /admin/councils", s.protected(s.councils))
-	mux.HandleFunc("GET /admin/clubs", s.protected(s.clubs))
-	mux.HandleFunc("GET /admin/moderation", s.protected(s.moderationList))
-	mux.HandleFunc("GET /admin/moderation/{id}", s.protected(s.moderationDetail))
-	mux.HandleFunc("POST /admin/moderation/{id}/approve", s.protectedWithLimit(s.approveModeration, 320<<10))
-	mux.HandleFunc("POST /admin/moderation/{id}/reject", s.protected(s.rejectModeration))
-	mux.HandleFunc("POST /admin/clubs", s.protected(s.createClub))
-	mux.HandleFunc("GET /admin/clubs/{id}", s.protected(s.clubDetail))
-	mux.HandleFunc("POST /admin/clubs/{id}/delete", s.protected(s.deleteClub))
-	mux.HandleFunc("POST /admin/clubs/{id}/members", s.protected(s.addClubMember))
-	mux.HandleFunc("POST /admin/clubs/{id}/members/{memberID}/delete", s.protected(s.deleteClubMember))
-	mux.HandleFunc("POST /admin/clubs/{id}/sources", s.protected(s.linkClubSource))
-	mux.HandleFunc("POST /admin/clubs/{id}/sources/{sourceID}/unlink", s.protected(s.unlinkClubSource))
-	mux.HandleFunc("GET /admin/ratings", s.protected(s.ratings))
-	mux.HandleFunc("POST /admin/ratings/moderate", s.protected(s.moderateRatings))
-	mux.HandleFunc("GET /admin/ratings/{kind}/{id}/image", s.protected(s.ratingImage))
-	mux.HandleFunc("GET /admin/users", s.protected(s.users))
-	mux.HandleFunc("POST /admin/users", s.protected(s.addUser))
-	mux.HandleFunc("POST /admin/users/me/notifications", s.protected(s.updateOwnNotifications))
-	mux.HandleFunc("POST /admin/users/{id}/delete", s.protected(s.deleteUser))
-	mux.HandleFunc("GET /admin/audit", s.protected(s.audit))
-	mux.HandleFunc("POST /admin/logout", s.protected(s.logout))
-	mux.Handle("GET /admin", http.RedirectHandler("/admin/", http.StatusSeeOther))
-	mux.Handle("GET /clubs", http.RedirectHandler("/clubs/", http.StatusSeeOther))
-	mux.HandleFunc("GET /clubs/login", s.clubLoginPage)
-	mux.HandleFunc("GET /clubs/{$}", s.protectedClub(s.clubHome))
-	mux.HandleFunc("POST /clubs/logout", s.protectedClub(s.logout))
-	mux.HandleFunc("GET /clubs/{clubID}/events", s.protectedClub(s.clubEvents))
-	mux.HandleFunc("GET /clubs/{clubID}/events/new", s.protectedClub(s.clubNewEvent))
-	mux.HandleFunc("POST /clubs/{clubID}/events/new", s.protectedClubWithLimit(s.clubNewEvent, 320<<10))
-	mux.HandleFunc("GET /clubs/{clubID}/event-submissions/{reqID}", s.protectedClub(s.clubEditSubmission))
-	mux.HandleFunc("POST /clubs/{clubID}/event-submissions/{reqID}", s.protectedClubWithLimit(s.clubEditSubmission, 320<<10))
-	mux.HandleFunc("POST /clubs/{clubID}/event-submissions/{reqID}/withdraw", s.protectedClub(s.clubWithdrawSubmission))
-	mux.HandleFunc("GET /clubs/{clubID}/events/{eventID}", s.protectedClub(s.clubProposeEventEdit))
-	mux.HandleFunc("POST /clubs/{clubID}/events/{eventID}", s.protectedClubWithLimit(s.clubProposeEventEdit, 320<<10))
-	mux.HandleFunc("POST /clubs/{clubID}/events/{eventID}/unpublish", s.protectedClub(s.clubUnpublishEvent))
-	mux.HandleFunc("GET /clubs/{clubID}/feeds", s.protectedClub(s.clubFeeds))
-	mux.HandleFunc("POST /clubs/{clubID}/feeds/request", s.protectedClub(s.clubRequestFeed))
-	mux.HandleFunc("POST /clubs/{clubID}/feed-submissions/{reqID}/withdraw", s.protectedClub(s.clubWithdrawFeedSubmission))
+	mux.HandleFunc("POST /events/{id}", s.protectedWithLimit(s.editEvent, 320<<10))
+	mux.HandleFunc("POST /events/{id}/visibility", s.protected(s.eventVisibility))
+	mux.HandleFunc("GET /groups", s.protected(s.groups))
+	mux.HandleFunc("GET /councils", s.protected(s.councils))
+	mux.HandleFunc("GET /clubs", s.protected(s.clubs))
+	mux.HandleFunc("GET /moderation", s.protected(s.moderationList))
+	mux.HandleFunc("GET /moderation/{id}", s.protected(s.moderationDetail))
+	mux.HandleFunc("POST /moderation/{id}/approve", s.protectedWithLimit(s.approveModeration, 320<<10))
+	mux.HandleFunc("POST /moderation/{id}/reject", s.protected(s.rejectModeration))
+	mux.HandleFunc("POST /clubs", s.protected(s.createClub))
+	mux.HandleFunc("GET /clubs/{id}", s.protected(s.clubDetail))
+	mux.HandleFunc("POST /clubs/{id}/delete", s.protected(s.deleteClub))
+	mux.HandleFunc("POST /clubs/{id}/members", s.protected(s.addClubMember))
+	mux.HandleFunc("POST /clubs/{id}/members/{memberID}/delete", s.protected(s.deleteClubMember))
+	mux.HandleFunc("POST /clubs/{id}/sources", s.protected(s.linkClubSource))
+	mux.HandleFunc("POST /clubs/{id}/sources/{sourceID}/unlink", s.protected(s.unlinkClubSource))
+	mux.HandleFunc("GET /ratings", s.protected(s.ratings))
+	mux.HandleFunc("POST /ratings/moderate", s.protected(s.moderateRatings))
+	mux.HandleFunc("GET /ratings/{kind}/{id}/image", s.protected(s.ratingImage))
+	mux.HandleFunc("GET /users", s.protected(s.users))
+	mux.HandleFunc("POST /users", s.protected(s.addUser))
+	mux.HandleFunc("POST /users/me/notifications", s.protected(s.updateOwnNotifications))
+	mux.HandleFunc("POST /users/{id}/delete", s.protected(s.deleteUser))
+	mux.HandleFunc("GET /audit", s.protected(s.audit))
+	mux.HandleFunc("POST /logout", s.protected(s.logout))
+	return mux
+}
+
+func (s *server) clubsMux() *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /login", s.clubLoginPage)
+	if s.saml != nil && s.saml.clubsSP != nil {
+		mux.HandleFunc("GET /saml/login", s.samlLogin(portalClub))
+		mux.HandleFunc("POST /saml/acs", s.samlACS(portalClub))
+	}
+	mux.HandleFunc("GET /signed-out", func(w http.ResponseWriter, r *http.Request) {
+		s.render(w, "club-signed-out", nil)
+	})
+	mux.HandleFunc("GET /style.css", s.serveAsset("style.css", "text/css; charset=utf-8"))
+	mux.HandleFunc("GET /event-editor.js", s.serveAsset("event_editor.js", "text/javascript; charset=utf-8"))
+	mux.HandleFunc("GET /{$}", s.protectedClub(s.clubHome))
+	mux.HandleFunc("POST /logout", s.protectedClub(s.logout))
+	mux.HandleFunc("GET /{clubID}/events", s.protectedClub(s.clubEvents))
+	mux.HandleFunc("GET /{clubID}/events/new", s.protectedClub(s.clubNewEvent))
+	mux.HandleFunc("POST /{clubID}/events/new", s.protectedClubWithLimit(s.clubNewEvent, 320<<10))
+	mux.HandleFunc("GET /{clubID}/event-submissions/{reqID}", s.protectedClub(s.clubEditSubmission))
+	mux.HandleFunc("POST /{clubID}/event-submissions/{reqID}", s.protectedClubWithLimit(s.clubEditSubmission, 320<<10))
+	mux.HandleFunc("POST /{clubID}/event-submissions/{reqID}/withdraw", s.protectedClub(s.clubWithdrawSubmission))
+	mux.HandleFunc("GET /{clubID}/events/{eventID}", s.protectedClub(s.clubProposeEventEdit))
+	mux.HandleFunc("POST /{clubID}/events/{eventID}", s.protectedClubWithLimit(s.clubProposeEventEdit, 320<<10))
+	mux.HandleFunc("POST /{clubID}/events/{eventID}/unpublish", s.protectedClub(s.clubUnpublishEvent))
+	mux.HandleFunc("GET /{clubID}/feeds", s.protectedClub(s.clubFeeds))
+	mux.HandleFunc("POST /{clubID}/feeds/request", s.protectedClub(s.clubRequestFeed))
+	mux.HandleFunc("POST /{clubID}/feed-submissions/{reqID}/withdraw", s.protectedClub(s.clubWithdrawFeedSubmission))
+	return mux
+}
+
+func (s *server) handler() http.Handler {
+	adminHost := s.cfg.AdminHost()
+	clubsHost := s.cfg.ClubsHost()
+	adminMux := s.adminMux()
+	var clubsMux http.Handler
+	if clubsHost != "" {
+		clubsMux = s.clubsMux()
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := NormalizeHost(r.Host)
+		var target http.Handler
+		switch {
+		case adminHost != "" && host == adminHost:
+			target = adminMux
+		case clubsHost != "" && host == clubsHost:
+			target = clubsMux
+		default:
+			http.NotFound(w, r)
+			return
+		}
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -201,7 +231,7 @@ func (s *server) handler() http.Handler {
 		w.Header().Set("Referrer-Policy", "same-origin")
 		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 		defer cancel()
-		mux.ServeHTTP(w, r.WithContext(ctx))
+		target.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
@@ -219,7 +249,7 @@ func (s *server) passwordLogin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid or oversized form.", http.StatusBadRequest)
 		return
 	}
-	if !s.sameOrigin(r) {
+	if !sameOrigin(r, s.cfg.BaseURL) {
 		http.Error(w, "Invalid request origin.", http.StatusForbidden)
 		return
 	}
@@ -234,12 +264,12 @@ func (s *server) passwordLogin(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
-	http.Redirect(w, r, "/admin/", http.StatusSeeOther)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
-func (s *server) sameOrigin(r *http.Request) bool {
+func sameOrigin(r *http.Request, expectedOrigin string) bool {
 	origin := r.Header.Get("Origin")
-	return origin == "" || origin == s.cfg.BaseURL
+	return origin == "" || origin == expectedOrigin
 }
 
 type adminHandler func(http.ResponseWriter, *http.Request, model.AdminSession)
@@ -266,11 +296,7 @@ func (s *server) protectedRole(next adminHandler, limit int64, clubPortal bool) 
 		switch {
 		case errors.Is(err, errNoSession):
 			if r.Method == http.MethodGet {
-				loginURL := "/admin/login"
-				if clubPortal {
-					loginURL = "/clubs/login"
-				}
-				http.Redirect(w, r, loginURL, http.StatusSeeOther)
+				http.Redirect(w, r, "/login", http.StatusSeeOther)
 				return
 			}
 			http.Error(w, "Login required.", http.StatusUnauthorized)
@@ -288,8 +314,8 @@ func (s *server) protectedRole(next adminHandler, limit int64, clubPortal bool) 
 				return
 			}
 		} else if !session.IsAdmin {
-			if r.Method == http.MethodGet && r.URL.Path == "/admin/" {
-				http.Redirect(w, r, "/clubs/", http.StatusSeeOther)
+			if r.Method == http.MethodGet && r.URL.Path == "/" && s.cfg.ClubsBaseURL != "" && len(session.ClubIDs) > 0 {
+				http.Redirect(w, r, s.cfg.ClubsBaseURL+"/", http.StatusSeeOther)
 				return
 			}
 			http.Error(w, "Admin access required.", http.StatusForbidden)
@@ -302,7 +328,11 @@ func (s *server) protectedRole(next adminHandler, limit int64, clubPortal bool) 
 				http.Error(w, "Invalid or oversized form.", http.StatusBadRequest)
 				return
 			}
-			if !s.sameOrigin(r) {
+			expectedOrigin := s.cfg.BaseURL
+			if clubPortal {
+				expectedOrigin = s.cfg.ClubsBaseURL
+			}
+			if !sameOrigin(r, expectedOrigin) {
 				http.Error(w, "Invalid request origin.", http.StatusForbidden)
 				return
 			}
@@ -320,7 +350,7 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request, session model.Ad
 		s.internalError(w, err)
 		return
 	}
-	http.Redirect(w, r, "/admin/signed-out", http.StatusSeeOther)
+	http.Redirect(w, r, "/signed-out", http.StatusSeeOther)
 }
 
 func (s *server) internalError(w http.ResponseWriter, err error) {

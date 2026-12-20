@@ -237,7 +237,7 @@ func (s *server) clubRequestFeed(w http.ResponseWriter, r *http.Request, session
 		s.internalError(w, err)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/clubs/%d/feeds?saved=1", club.ID), http.StatusSeeOther)
+	http.Redirect(w, r, fmt.Sprintf("/%d/feeds?saved=1", club.ID), http.StatusSeeOther)
 }
 
 func (s *server) clubWithdrawFeedSubmission(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
@@ -271,6 +271,6 @@ func (s *server) clubWithdrawFeedSubmission(w http.ResponseWriter, r *http.Reque
 	case err != nil:
 		s.internalError(w, err)
 	default:
-		http.Redirect(w, r, fmt.Sprintf("/clubs/%d/feeds", club.ID), http.StatusSeeOther)
+		http.Redirect(w, r, fmt.Sprintf("/%d/feeds", club.ID), http.StatusSeeOther)
 	}
 }

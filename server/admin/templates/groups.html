@@ -1,7 +1,7 @@
 {{define "groups"}}{{template "header" .}}
 <nav class="directory-navigation" aria-label="Student directory">
-<a href="/admin/groups" {{if not .Councils}}aria-current="page"{{end}}>Student clubs</a>
-<a href="/admin/councils" {{if .Councils}}aria-current="page"{{end}}>Student councils</a>
+<a href="/groups" {{if not .Councils}}aria-current="page"{{end}}>Student clubs</a>
+<a href="/councils" {{if .Councils}}aria-current="page"{{end}}>Student councils</a>
 </nav>
 <div class="directory-list">{{range .Entries}}<article class="directory-card">
 {{if .ImageURL}}<figure class="directory-image">

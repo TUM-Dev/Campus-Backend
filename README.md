@@ -50,7 +50,7 @@ The API is **public**. If you want to build something for campus, you can use it
              MySQL ◀── CronService (scrapers, polls `crontab` every 30 s)
 ```
 
-In production, REST is served at [api.tum.app](https://api.tum.app) and gRPC at `api-grpc.tum.app:443`.
+In production, REST is served at [api.tum.app](https://api.tum.app), gRPC at `api-grpc.tum.app:443`, the admin workspace at `admin.tum.app`, and the student club portal at `clubs.tum.app`.
 
 - **One proto, two protocols.** [`campus_backend.proto`](server/api/tumdev/campus_backend.proto) is the single source of truth. gRPC stubs, the REST gateway and the OpenAPI spec are all generated from it.
 - **One port.** [`cmux`](https://github.com/soheilhy/cmux) looks at each connection and sends it to gRPC or HTTP.
@@ -174,9 +174,10 @@ The desired schema is the models plus [`legacy.sql`](server/tools/atlasloader/le
 | `SENTRY_DSN` | | Error reporting via [Sentry](https://sentry.io) |
 | `OMDB_API_KEY` | | Movie metadata from [OMDb](https://omdbapi.com/apikey.aspx) |
 | `SMTP_URL`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | | Sending feedback emails |
-| `ADMIN_BASE_URL`, `ADMIN_PASSWORD_SHA256` | | Enable the `/admin/` dashboard with a shared password. `ADMIN_BASE_URL` is the HTTPS origin exactly as browsers send it (lowercase, no `:443`, no trailing slash), and `ADMIN_PASSWORD_SHA256` is the hex SHA-256 of a randomly generated password (`openssl rand -base64 32`). Use either the password or SAML, not both; startup fails if both are configured. |
-| `ADMIN_SAML_CERT_PEM` / `ADMIN_SAML_CERT_FILE`, `ADMIN_SAML_KEY_PEM` / `ADMIN_SAML_KEY_FILE`, `ADMIN_SAML_ENTITY_ID`, `ADMIN_SAML_IDP_METADATA_URL`, `ADMIN_SAML_SUBJECT_ATTRIBUTE` | | Enable SAML 2.0 SP login (TUM Login) on `/admin/` (e.g. for TUM Shibboleth self-service provisioning). Requires `ADMIN_BASE_URL` and an RSA SP certificate/key pair. Allowlisted users are managed in `/admin/users` (and their names are requested via SAML and saved on sign-in). SP metadata is served at `/admin/saml/metadata`; `ADMIN_SAML_IDP_METADATA_URL` defaults to `https://tumidp.lrz.de/idp/shibboleth`. |
-| `ADMIN_ALLOWED_SUBJECTS` | | Optional comma-separated bootstrap allowlist for SAML. Seeded into `admin_users` on startup only when the table is empty; afterwards, manage allowlisted users in `/admin/users`. |
+| `ADMIN_BASE_URL`, `ADMIN_PASSWORD_SHA256` | | Enable the admin dashboard on its own host (e.g. `https://admin.tum.app`, served at `/`) with a shared password. `ADMIN_BASE_URL` is the HTTPS origin exactly as browsers send it (lowercase, no `:443`, no trailing slash), and `ADMIN_PASSWORD_SHA256` is the hex SHA-256 of a randomly generated password (`openssl rand -base64 32`). Use either the password or SAML, not both; startup fails if both are configured. |
+| `CLUBS_BASE_URL` | | Optional HTTPS origin for the student club self-service portal (e.g. `https://clubs.tum.app`, served at `/`). Must use a different host than `ADMIN_BASE_URL`. When set alongside SAML, its `/saml/acs` endpoint is advertised as an additional `AssertionConsumerService` in SP metadata. |
+| `ADMIN_SAML_CERT_PEM` / `ADMIN_SAML_CERT_FILE`, `ADMIN_SAML_KEY_PEM` / `ADMIN_SAML_KEY_FILE`, `ADMIN_SAML_ENTITY_ID`, `ADMIN_SAML_IDP_METADATA_URL`, `ADMIN_SAML_SUBJECT_ATTRIBUTE` | | Enable SAML 2.0 SP login (TUM Login) on the admin and club hosts (e.g. for TUM Shibboleth self-service provisioning). Requires `ADMIN_BASE_URL` and an RSA SP certificate/key pair. Allowlisted users are managed in `/users` on the admin host (and their names are requested via SAML and saved on sign-in). SP metadata is served at `/saml/metadata` on the admin host; `ADMIN_SAML_IDP_METADATA_URL` defaults to `https://tumidp.lrz.de/idp/shibboleth`. |
+| `ADMIN_ALLOWED_SUBJECTS` | | Optional comma-separated bootstrap allowlist for SAML. Seeded into `admin_users` on startup only when the table is empty; afterwards, manage allowlisted users in `/users`. |
 
 The committed `.env` contains only local dev defaults. Put real secrets in `.env.local`, which is gitignored.
 

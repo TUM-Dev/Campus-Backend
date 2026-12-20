@@ -20,28 +20,28 @@ func TestAdminUsersManagement(t *testing.T) {
 	rootCookie, rootSession := startSession(t, db, sessions, "root@tum.de", "")
 
 	// 1. The seeded admin is listed.
-	listResp := adminRequest(handler, http.MethodGet, "/admin/users", nil, rootCookie)
+	listResp := adminRequest(handler, http.MethodGet, "/users", nil, rootCookie)
 	require.Equal(t, http.StatusOK, listResp.Code)
 	require.Contains(t, listResp.Body.String(), "root@tum.de")
 
 	// 2. Rejects invalid subject (whitespace / empty).
-	badResp := adminRequest(handler, http.MethodPost, "/admin/users", url.Values{
+	badResp := adminRequest(handler, http.MethodPost, "/users", url.Values{
 		"csrf":    {rootSession.CSRFToken},
 		"subject": {"has space@tum.de"},
 	}, rootCookie)
 	require.Equal(t, http.StatusBadRequest, badResp.Code)
 
 	// 3. Add a user via the admin interface with optional email.
-	addResp := adminRequest(handler, http.MethodPost, "/admin/users", url.Values{
+	addResp := adminRequest(handler, http.MethodPost, "/users", url.Values{
 		"csrf":         {rootSession.CSRFToken},
 		"subject":      {"ab12cde@tum.de"},
 		"display_name": {"Initial Name"},
 		"email":        {"erika@tum.de"},
 	}, rootCookie)
 	require.Equal(t, http.StatusSeeOther, addResp.Code, addResp.Body.String())
-	require.Equal(t, "/admin/users", addResp.Header().Get("Location"))
+	require.Equal(t, "/users", addResp.Header().Get("Location"))
 
-	badEmailResp := adminRequest(handler, http.MethodPost, "/admin/users", url.Values{
+	badEmailResp := adminRequest(handler, http.MethodPost, "/users", url.Values{
 		"csrf":    {rootSession.CSRFToken},
 		"subject": {"bad@tum.de"},
 		"email":   {"not-an-email"},
@@ -49,7 +49,7 @@ func TestAdminUsersManagement(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, badEmailResp.Code)
 
 	// Duplicate subject returns 409 Conflict.
-	dupResp := adminRequest(handler, http.MethodPost, "/admin/users", url.Values{
+	dupResp := adminRequest(handler, http.MethodPost, "/users", url.Values{
 		"csrf":    {rootSession.CSRFToken},
 		"subject": {"ab12cde@tum.de"},
 	}, rootCookie)
@@ -64,20 +64,20 @@ func TestAdminUsersManagement(t *testing.T) {
 	require.True(t, user.LastLoginAt.Valid)
 
 	// 5. User cannot remove their own account.
-	selfDelResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/admin/users/%d/delete", user.ID), url.Values{
+	selfDelResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/users/%d/delete", user.ID), url.Values{
 		"csrf": {samlSession.CSRFToken},
 	}, samlSessionCookie)
 	require.Equal(t, http.StatusConflict, selfDelResp.Code)
 
 	// 6. Users page shows the user's SAML name, subject, and digest preference; user can deactivate digest reception.
-	usersPageResp := adminRequest(handler, http.MethodGet, "/admin/users", nil, samlSessionCookie)
+	usersPageResp := adminRequest(handler, http.MethodGet, "/users", nil, samlSessionCookie)
 	require.Equal(t, http.StatusOK, usersPageResp.Code)
 	require.Contains(t, usersPageResp.Body.String(), "Erika Musterfrau")
 	require.Contains(t, usersPageResp.Body.String(), "ab12cde@tum.de")
 	require.Contains(t, usersPageResp.Body.String(), "Current session")
 	require.Contains(t, usersPageResp.Body.String(), "Digest on")
 
-	prefResp := adminRequest(handler, http.MethodPost, "/admin/users/me/notifications", url.Values{
+	prefResp := adminRequest(handler, http.MethodPost, "/users/me/notifications", url.Values{
 		"csrf":  {samlSession.CSRFToken},
 		"email": {"erika.new@tum.de"},
 	}, samlSessionCookie)
@@ -86,34 +86,34 @@ func TestAdminUsersManagement(t *testing.T) {
 	require.Equal(t, "erika.new@tum.de", user.Email)
 	require.False(t, user.NotifyModerationDigest)
 
-	prefPage := adminRequest(handler, http.MethodGet, "/admin/users", nil, samlSessionCookie)
+	prefPage := adminRequest(handler, http.MethodGet, "/users", nil, samlSessionCookie)
 	require.Contains(t, prefPage.Body.String(), "Digest off")
 
 	// 7. SAML user adds a second user; audit page shows their DisplayName alongside their subject.
-	addSecond := adminRequest(handler, http.MethodPost, "/admin/users", url.Values{
+	addSecond := adminRequest(handler, http.MethodPost, "/users", url.Values{
 		"csrf":    {samlSession.CSRFToken},
 		"subject": {"cd34efg@tum.de"},
 	}, samlSessionCookie)
 	require.Equal(t, http.StatusSeeOther, addSecond.Code)
 
-	auditResp := adminRequest(handler, http.MethodGet, "/admin/audit", nil, rootCookie)
+	auditResp := adminRequest(handler, http.MethodGet, "/audit", nil, rootCookie)
 	require.Equal(t, http.StatusOK, auditResp.Code)
 	require.Contains(t, auditResp.Body.String(), "Admin user added")
 	require.Contains(t, auditResp.Body.String(), "Erika Musterfrau")
 	require.Contains(t, auditResp.Body.String(), "cd34efg@tum.de")
 
 	// 8. Removing the SAML user via another admin immediately revokes their SAML session.
-	delResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/admin/users/%d/delete", user.ID), url.Values{
+	delResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/users/%d/delete", user.ID), url.Values{
 		"csrf": {rootSession.CSRFToken},
 	}, rootCookie)
 	require.Equal(t, http.StatusSeeOther, delResp.Code, delResp.Body.String())
 
-	afterDelResp := adminRequest(handler, http.MethodGet, "/admin/", nil, samlSessionCookie)
+	afterDelResp := adminRequest(handler, http.MethodGet, "/", nil, samlSessionCookie)
 	require.Equal(t, http.StatusSeeOther, afterDelResp.Code)
-	require.Equal(t, "/admin/login", afterDelResp.Header().Get("Location"))
+	require.Equal(t, "/login", afterDelResp.Header().Get("Location"))
 
 	// Audit history records the removal including the admin's email address.
-	auditAfterDel := adminRequest(handler, http.MethodGet, "/admin/audit", nil, rootCookie)
+	auditAfterDel := adminRequest(handler, http.MethodGet, "/audit", nil, rootCookie)
 	require.Equal(t, http.StatusOK, auditAfterDel.Code)
 	require.Contains(t, auditAfterDel.Body.String(), "Admin user removed")
 	require.Contains(t, auditAfterDel.Body.String(), "erika.new@tum.de")
@@ -132,7 +132,7 @@ func TestDeleteDualRoleAdminRevokesSession(t *testing.T) {
 
 	dualCookie, _ := startSession(t, db, sessions, "dual@tum.de", "Dual")
 
-	delResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/admin/users/%d/delete", dualUser.ID), url.Values{
+	delResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/users/%d/delete", dualUser.ID), url.Values{
 		"csrf": {rootSession.CSRFToken},
 	}, rootCookie)
 	require.Equal(t, http.StatusSeeOther, delResp.Code, delResp.Body.String())
@@ -141,7 +141,7 @@ func TestDeleteDualRoleAdminRevokesSession(t *testing.T) {
 	require.ErrorIs(t, err, errNoSession)
 
 	// Re-adding admin access before cookie expiry must not revive the revoked cookie.
-	reAddResp := adminRequest(handler, http.MethodPost, "/admin/users", url.Values{
+	reAddResp := adminRequest(handler, http.MethodPost, "/users", url.Values{
 		"csrf":    {rootSession.CSRFToken},
 		"subject": {"dual@tum.de"},
 	}, rootCookie)
@@ -149,9 +149,9 @@ func TestDeleteDualRoleAdminRevokesSession(t *testing.T) {
 
 	_, _, _, err = validateCookie(sessions, dualCookie)
 	require.ErrorIs(t, err, errNoSession)
-	afterReAdd := adminRequest(handler, http.MethodGet, "/admin/", nil, dualCookie)
+	afterReAdd := adminRequest(handler, http.MethodGet, "/", nil, dualCookie)
 	require.Equal(t, http.StatusSeeOther, afterReAdd.Code)
-	require.Equal(t, "/admin/login", afterReAdd.Header().Get("Location"))
+	require.Equal(t, "/login", afterReAdd.Header().Get("Location"))
 }
 
 func TestSeedAllowedSubjectsOnlyWhenEmpty(t *testing.T) {

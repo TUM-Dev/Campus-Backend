@@ -175,5 +175,5 @@ func (s *server) eventVisibility(w http.ResponseWriter, r *http.Request, session
 		s.eventError(w, err)
 		return
 	}
-	http.Redirect(w, r, "/admin/events?"+r.URL.Query().Encode(), http.StatusSeeOther)
+	http.Redirect(w, r, "/events?"+r.URL.Query().Encode(), http.StatusSeeOther)
 }

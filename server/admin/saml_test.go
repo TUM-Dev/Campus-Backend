@@ -70,13 +70,22 @@ func newFakeSAMLIdP(t *testing.T) *fakeSAMLIdP {
 func (f *fakeSAMLIdP) signResponse(t *testing.T, spMetadata *saml.EntityDescriptor, authnReq *saml.AuthnRequest, subject string, sessionExpiry *time.Time, extraAttrs ...saml.Attribute) string {
 	t.Helper()
 	now := time.Now().UTC()
+	var acsEndpoint *saml.IndexedEndpoint
+	for i := range spMetadata.SPSSODescriptors[0].AssertionConsumerServices {
+		ep := &spMetadata.SPSSODescriptors[0].AssertionConsumerServices[i]
+		if ep.Location == authnReq.AssertionConsumerServiceURL {
+			acsEndpoint = ep
+			break
+		}
+	}
+	require.NotNil(t, acsEndpoint, "SP metadata missing ACS URL %s", authnReq.AssertionConsumerServiceURL)
 	req := &saml.IdpAuthnRequest{
 		IDP:                     f.idp,
 		Now:                     now,
 		Request:                 *authnReq,
 		ServiceProviderMetadata: spMetadata,
 		SPSSODescriptor:         &spMetadata.SPSSODescriptors[0],
-		ACSEndpoint:             &spMetadata.SPSSODescriptors[0].AssertionConsumerServices[0],
+		ACSEndpoint:             acsEndpoint,
 	}
 	attrs := append([]saml.Attribute{
 		{
@@ -174,7 +183,7 @@ func TestSAMLConfigValidation(t *testing.T) {
 			},
 		}
 		require.NoError(t, cfg.validate())
-		require.Equal(t, "https://admin.example/admin/saml/metadata", cfg.samlEntityID())
+		require.Equal(t, "https://admin.example/saml/metadata", cfg.samlEntityID())
 		require.Equal(t, defaultSAMLIDPMetadataURL, cfg.samlIDPMetadataURL())
 	})
 
@@ -308,6 +317,7 @@ func TestAdminSAMLLogin(t *testing.T) {
 
 	cfg := Config{
 		BaseURL:         "https://admin.example",
+		ClubsBaseURL:    "https://clubs.example",
 		AllowedSubjects: []string{"ab12cde@tum.de"},
 		SAML: SAMLConfig{
 			CertPEM:     spCertPEM,
@@ -318,15 +328,21 @@ func TestAdminSAMLLogin(t *testing.T) {
 	handler, err := New(db, cron.New(db), "test", cfg)
 	require.NoError(t, err)
 
-	// 1. Metadata endpoint serves valid SAML 2.0 SP EntityDescriptor for self-service registration.
-	metaResp := adminRequest(handler, http.MethodGet, "/admin/saml/metadata", nil, nil)
+	// 1. Metadata endpoint serves valid SAML 2.0 SP EntityDescriptor with both admin and clubs ACS URLs.
+	metaResp := adminRequest(handler, http.MethodGet, "/saml/metadata", nil, nil)
 	require.Equal(t, http.StatusOK, metaResp.Code)
 	require.Contains(t, metaResp.Header().Get("Content-Type"), "application/samlmetadata+xml")
 	var spMeta saml.EntityDescriptor
 	require.NoError(t, xml.Unmarshal(metaResp.Body.Bytes(), &spMeta))
-	require.Equal(t, "https://admin.example/admin/saml/metadata", spMeta.EntityID)
+	require.Equal(t, "https://admin.example/saml/metadata", spMeta.EntityID)
 	require.Len(t, spMeta.SPSSODescriptors, 1)
-	require.Equal(t, "https://admin.example/admin/saml/acs", spMeta.SPSSODescriptors[0].AssertionConsumerServices[0].Location)
+	require.Len(t, spMeta.SPSSODescriptors[0].AssertionConsumerServices, 2)
+	require.Equal(t, "https://admin.example/saml/acs", spMeta.SPSSODescriptors[0].AssertionConsumerServices[0].Location)
+	require.Equal(t, saml.HTTPPostBinding, spMeta.SPSSODescriptors[0].AssertionConsumerServices[0].Binding)
+	require.NotNil(t, spMeta.SPSSODescriptors[0].AssertionConsumerServices[0].IsDefault)
+	require.True(t, *spMeta.SPSSODescriptors[0].AssertionConsumerServices[0].IsDefault)
+	require.Equal(t, "https://clubs.example/saml/acs", spMeta.SPSSODescriptors[0].AssertionConsumerServices[1].Location)
+	require.Equal(t, saml.HTTPPostBinding, spMeta.SPSSODescriptors[0].AssertionConsumerServices[1].Binding)
 	require.Len(t, spMeta.SPSSODescriptors[0].AttributeConsumingServices, 1)
 	attrs := spMeta.SPSSODescriptors[0].AttributeConsumingServices[0].RequestedAttributes
 	requested := make([]string, 0, len(attrs))
@@ -342,15 +358,15 @@ func TestAdminSAMLLogin(t *testing.T) {
 	require.False(t, *attrs[4].IsRequired)
 
 	// 2. Login page offers SAML only; the password form and endpoint are absent.
-	loginPageResp := adminRequest(handler, http.MethodGet, "/admin/login", nil, nil)
+	loginPageResp := adminRequest(handler, http.MethodGet, "/login", nil, nil)
 	require.Equal(t, http.StatusOK, loginPageResp.Code)
-	require.Contains(t, loginPageResp.Body.String(), "/admin/saml/login")
+	require.Contains(t, loginPageResp.Body.String(), "/saml/login")
 	require.NotContains(t, loginPageResp.Body.String(), `name="password"`)
-	pwPost := adminRequest(handler, http.MethodPost, "/admin/login", url.Values{"password": {testPassword}}, nil)
+	pwPost := adminRequest(handler, http.MethodPost, "/login", url.Values{"password": {testPassword}}, nil)
 	require.Equal(t, http.StatusMethodNotAllowed, pwPost.Code)
 
 	// 3. SP-initiated SAML login sets SameSite=None cookie and redirects to IdP.
-	startResp := adminRequest(handler, http.MethodGet, "/admin/saml/login", nil, nil)
+	startResp := adminRequest(handler, http.MethodGet, "/saml/login", nil, nil)
 	require.Equal(t, http.StatusSeeOther, startResp.Code)
 	samlCookie := findCookie(t, startResp, samlLoginCookie)
 	require.Equal(t, http.SameSiteNoneMode, samlCookie.SameSite)
@@ -359,10 +375,11 @@ func TestAdminSAMLLogin(t *testing.T) {
 
 	authnReq, relayState := decodeRedirectAuthnRequest(t, startResp.Header().Get("Location"))
 	require.NotEmpty(t, authnReq.ID)
+	require.Equal(t, "https://admin.example/saml/acs", authnReq.AssertionConsumerServiceURL)
 	require.Len(t, relayState, 64)
 
 	// 4. Rejects wrong RelayState.
-	badRelayResp := adminRequest(handler, http.MethodPost, "/admin/saml/acs", url.Values{
+	badRelayResp := adminRequest(handler, http.MethodPost, "/saml/acs", url.Values{
 		"SAMLResponse": {"invalid"},
 		"RelayState":   {secret()},
 	}, samlCookie)
@@ -371,7 +388,7 @@ func TestAdminSAMLLogin(t *testing.T) {
 
 	// 5. Rejects non-allowlisted subject with 403.
 	deniedSAML := fakeIdP.signResponse(t, &spMeta, authnReq, "intruder@tum.de", nil)
-	deniedResp := adminRequest(handler, http.MethodPost, "/admin/saml/acs", url.Values{
+	deniedResp := adminRequest(handler, http.MethodPost, "/saml/acs", url.Values{
 		"SAMLResponse": {deniedSAML},
 		"RelayState":   {relayState},
 	}, samlCookie)
@@ -379,7 +396,7 @@ func TestAdminSAMLLogin(t *testing.T) {
 	requireNoSession(t, deniedResp)
 
 	// 6. Accepts allowlisted subject, saves SAML display name and email, and starts an authenticated admin session.
-	startResp2 := adminRequest(handler, http.MethodGet, "/admin/saml/login", nil, nil)
+	startResp2 := adminRequest(handler, http.MethodGet, "/saml/login", nil, nil)
 	samlCookie2 := findCookie(t, startResp2, samlLoginCookie)
 	authnReq2, relayState2 := decodeRedirectAuthnRequest(t, startResp2.Header().Get("Location"))
 	validSAML := fakeIdP.signResponse(t, &spMeta, authnReq2, "ab12cde@tum.de", nil,
@@ -397,12 +414,12 @@ func TestAdminSAMLLogin(t *testing.T) {
 		},
 	)
 
-	acsResp := adminRequest(handler, http.MethodPost, "/admin/saml/acs", url.Values{
+	acsResp := adminRequest(handler, http.MethodPost, "/saml/acs", url.Values{
 		"SAMLResponse": {validSAML},
 		"RelayState":   {relayState2},
 	}, samlCookie2)
 	require.Equal(t, http.StatusSeeOther, acsResp.Code, acsResp.Body.String())
-	require.Equal(t, "/admin/", acsResp.Header().Get("Location"))
+	require.Equal(t, "/", acsResp.Header().Get("Location"))
 
 	sessionC := findCookie(t, acsResp, sessionCookie)
 	var session model.AdminSession
@@ -416,25 +433,65 @@ func TestAdminSAMLLogin(t *testing.T) {
 	require.Equal(t, "max.mustermann@tum.de", adminUser.Email)
 	require.True(t, adminUser.LastLoginAt.Valid)
 
-	dashResp := adminRequest(handler, http.MethodGet, "/admin/", nil, sessionC)
+	dashResp := adminRequest(handler, http.MethodGet, "/", nil, sessionC)
 	require.Equal(t, http.StatusOK, dashResp.Code)
 	require.Contains(t, dashResp.Body.String(), "ab12cde@tum.de")
 	require.Contains(t, dashResp.Body.String(), "Max Mustermann")
 
-	// 7. Club-portal login redirects a club member to /clubs/.
+	// 7. Club-portal login uses clubs.example ACS and starts a session on clubs.example.
 	club := model.ClubAccount{Name: "TUM Boring", AddedBy: "ab12cde@tum.de"}
 	require.NoError(t, db.Create(&club).Error)
 	require.NoError(t, db.Create(&model.ClubMember{ClubID: club.ID, Subject: "clubrep@tum.de"}).Error)
-	clubStart := adminRequest(handler, http.MethodGet, "/admin/saml/login?portal=club", nil, nil)
+	clubStart := clubsRequest(handler, http.MethodGet, "/saml/login", nil, nil)
+	require.Equal(t, http.StatusSeeOther, clubStart.Code)
 	clubSAMLCookie := findCookie(t, clubStart, samlLoginCookie)
 	clubReq, clubRelay := decodeRedirectAuthnRequest(t, clubStart.Header().Get("Location"))
+	require.Equal(t, "https://clubs.example/saml/acs", clubReq.AssertionConsumerServiceURL)
 	clubSAML := fakeIdP.signResponse(t, &spMeta, clubReq, "clubrep@tum.de", nil)
-	clubACS := adminRequest(handler, http.MethodPost, "/admin/saml/acs", url.Values{
+
+	// Replaying a clubs login flow against admin ACS is rejected.
+	crossPortal := adminRequest(handler, http.MethodPost, "/saml/acs", url.Values{
 		"SAMLResponse": {clubSAML},
 		"RelayState":   {clubRelay},
 	}, clubSAMLCookie)
-	require.Equal(t, http.StatusSeeOther, clubACS.Code)
-	require.Equal(t, "/clubs/", clubACS.Header().Get("Location"))
+	require.Equal(t, http.StatusBadRequest, crossPortal.Code)
+	requireNoSession(t, crossPortal)
+
+	clubACS := clubsRequest(handler, http.MethodPost, "/saml/acs", url.Values{
+		"SAMLResponse": {clubSAML},
+		"RelayState":   {clubRelay},
+	}, clubSAMLCookie)
+	require.Equal(t, http.StatusSeeOther, clubACS.Code, clubACS.Body.String())
+	require.Equal(t, "/", clubACS.Header().Get("Location"))
+	clubSessionC := findCookie(t, clubACS, sessionCookie)
+	clubHome := clubsRequest(handler, http.MethodGet, "/", nil, clubSessionC)
+	require.Equal(t, http.StatusSeeOther, clubHome.Code)
+	require.Equal(t, "/1/events", clubHome.Header().Get("Location"))
+
+	// 8. Wrong-portal sign-ins redirect to the user's actual portal without minting a cookie on the wrong host.
+	clubOnAdminStart := adminRequest(handler, http.MethodGet, "/saml/login", nil, nil)
+	clubOnAdminCookie := findCookie(t, clubOnAdminStart, samlLoginCookie)
+	clubOnAdminReq, clubOnAdminRelay := decodeRedirectAuthnRequest(t, clubOnAdminStart.Header().Get("Location"))
+	clubOnAdminSAML := fakeIdP.signResponse(t, &spMeta, clubOnAdminReq, "clubrep@tum.de", nil)
+	clubOnAdminACS := adminRequest(handler, http.MethodPost, "/saml/acs", url.Values{
+		"SAMLResponse": {clubOnAdminSAML},
+		"RelayState":   {clubOnAdminRelay},
+	}, clubOnAdminCookie)
+	require.Equal(t, http.StatusSeeOther, clubOnAdminACS.Code)
+	require.Equal(t, "https://clubs.example/", clubOnAdminACS.Header().Get("Location"))
+	requireNoSession(t, clubOnAdminACS)
+
+	adminOnClubsStart := clubsRequest(handler, http.MethodGet, "/saml/login", nil, nil)
+	adminOnClubsCookie := findCookie(t, adminOnClubsStart, samlLoginCookie)
+	adminOnClubsReq, adminOnClubsRelay := decodeRedirectAuthnRequest(t, adminOnClubsStart.Header().Get("Location"))
+	adminOnClubsSAML := fakeIdP.signResponse(t, &spMeta, adminOnClubsReq, "ab12cde@tum.de", nil)
+	adminOnClubsACS := clubsRequest(handler, http.MethodPost, "/saml/acs", url.Values{
+		"SAMLResponse": {adminOnClubsSAML},
+		"RelayState":   {adminOnClubsRelay},
+	}, adminOnClubsCookie)
+	require.Equal(t, http.StatusSeeOther, adminOnClubsACS.Code)
+	require.Equal(t, "https://admin.example/", adminOnClubsACS.Header().Get("Location"))
+	requireNoSession(t, adminOnClubsACS)
 }
 
 func TestFetchIDPMetadata(t *testing.T) {

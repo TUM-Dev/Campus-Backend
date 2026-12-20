@@ -34,22 +34,22 @@ func TestClubPortalFeedsAndIsolation(t *testing.T) {
 	require.NoError(t, db.Create(&model.ClubNewsSource{ClubID: clubB.ID, SourceID: feedB.Source}).Error)
 
 	cookie, sess := startSession(t, db, sessions, "alpha@tum.de", "Alpha")
-	page := adminRequest(handler, http.MethodGet, fmt.Sprintf("/clubs/%d/feeds", clubA.ID), nil, cookie)
+	page := clubsRequest(handler, http.MethodGet, fmt.Sprintf("/%d/feeds", clubA.ID), nil, cookie)
 	require.Equal(t, http.StatusOK, page.Code)
 	require.Contains(t, page.Body.String(), "Alpha Feed")
 	require.NotContains(t, page.Body.String(), "Beta Feed")
-	require.Equal(t, http.StatusForbidden, adminRequest(handler, http.MethodGet, fmt.Sprintf("/clubs/%d/feeds", clubB.ID), nil, cookie).Code)
+	require.Equal(t, http.StatusForbidden, clubsRequest(handler, http.MethodGet, fmt.Sprintf("/%d/feeds", clubB.ID), nil, cookie).Code)
 
 	// Reject insecure URL and cross-club source edit.
-	require.Equal(t, http.StatusBadRequest, adminRequest(handler, http.MethodPost, fmt.Sprintf("/clubs/%d/feeds/request", clubA.ID), url.Values{
+	require.Equal(t, http.StatusBadRequest, clubsRequest(handler, http.MethodPost, fmt.Sprintf("/%d/feeds/request", clubA.ID), url.Values{
 		"csrf": {sess.CSRFToken}, "source_id": {"0"}, "title": {"Bad"}, "url": {"http://insecure.example/rss"}, "language": {"Mixed"},
 	}, cookie).Code)
-	require.Equal(t, http.StatusNotFound, adminRequest(handler, http.MethodPost, fmt.Sprintf("/clubs/%d/feeds/request", clubA.ID), url.Values{
+	require.Equal(t, http.StatusNotFound, clubsRequest(handler, http.MethodPost, fmt.Sprintf("/%d/feeds/request", clubA.ID), url.Values{
 		"csrf": {sess.CSRFToken}, "source_id": {fmt.Sprintf("%d", feedB.Source)}, "title": {"Hijack"}, "url": {"https://evil.example/rss"}, "language": {"Mixed"},
 	}, cookie).Code)
 
 	// Propose update to linked feed without modifying live row.
-	updResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/clubs/%d/feeds/request", clubA.ID), url.Values{
+	updResp := clubsRequest(handler, http.MethodPost, fmt.Sprintf("/%d/feeds/request", clubA.ID), url.Values{
 		"csrf": {sess.CSRFToken}, "source_id": {fmt.Sprintf("%d", feedA.Source)},
 		"title": {"Alpha Feed v2"}, "url": {"https://alpha.example/new.xml"}, "language": {"English"}, "feed_group": {"alpha"}, "enabled": {"on"},
 	}, cookie)
@@ -59,15 +59,15 @@ func TestClubPortalFeedsAndIsolation(t *testing.T) {
 	require.Equal(t, "Alpha Feed", live.Title)
 
 	// Request new feed and withdraw it.
-	createResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/clubs/%d/feeds/request", clubA.ID), url.Values{
+	createResp := clubsRequest(handler, http.MethodPost, fmt.Sprintf("/%d/feeds/request", clubA.ID), url.Values{
 		"csrf": {sess.CSRFToken}, "source_id": {"0"},
 		"title": {"Alpha Events"}, "url": {"https://alpha.example/events.ics"}, "language": {"Mixed"}, "events_only": {"on"}, "enabled": {"on"},
 	}, cookie)
 	require.Equal(t, http.StatusSeeOther, createResp.Code, createResp.Body.String())
 	var req model.ModerationRequest
 	require.NoError(t, db.First(&req, "club_id = ? AND kind = ?", clubA.ID, model.ModerationKindFeedCreate).Error)
-	require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost,
-		fmt.Sprintf("/clubs/%d/feed-submissions/%d/withdraw", clubA.ID, req.ID),
+	require.Equal(t, http.StatusSeeOther, clubsRequest(handler, http.MethodPost,
+		fmt.Sprintf("/%d/feed-submissions/%d/withdraw", clubA.ID, req.ID),
 		url.Values{"csrf": {sess.CSRFToken}}, cookie).Code)
 	var reloaded model.ModerationRequest
 	require.NoError(t, db.First(&reloaded, req.ID).Error)

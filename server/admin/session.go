@@ -34,8 +34,18 @@ var (
 	errSessionRevoked = errors.New("admin session revoked")
 	// errSubjectRejected means the configured sign-in method does not let the subject hold a session.
 	errSubjectRejected = errors.New("subject may not hold an admin session")
+	// errWrongPortal means the subject may sign in, but lacks the role for the requested portal host.
+	errWrongPortal = errors.New("subject does not have access to this portal")
 	// errSessionExpired means the session would already have ended when it started.
 	errSessionExpired = errors.New("admin session already expired")
+)
+
+type portalKind string
+
+const (
+	portalAny   portalKind = ""
+	portalAdmin portalKind = "admin"
+	portalClub  portalKind = "club"
 )
 
 // sessionPolicy decides which admin sessions are valid for the one configured sign-in method.
@@ -137,6 +147,10 @@ func withSubjectLocks(ctx context.Context, db *gorm.DB, subjects []string, fn fu
 }
 
 func (p *sessionPolicy) startWithEmail(w http.ResponseWriter, r *http.Request, subject, displayName, email string, notAfter ...time.Time) (sessionPrincipal, error) {
+	return p.startForPortal(w, r, subject, displayName, email, portalAny, notAfter...)
+}
+
+func (p *sessionPolicy) startForPortal(w http.ResponseWriter, r *http.Request, subject, displayName, email string, portal portalKind, notAfter ...time.Time) (sessionPrincipal, error) {
 	token := secret()
 	var (
 		expires   time.Time
@@ -151,6 +165,9 @@ func (p *sessionPolicy) startWithEmail(w http.ResponseWriter, r *http.Request, s
 		}
 		if !principal.allowed() {
 			return errSubjectRejected
+		}
+		if portal == portalAdmin && !principal.IsAdmin || portal == portalClub && len(principal.ClubIDs) == 0 {
+			return errWrongPortal
 		}
 		// Read the clock after the lookup, which may have waited for that lock.
 		now := time.Now()
@@ -181,6 +198,9 @@ func (p *sessionPolicy) startWithEmail(w http.ResponseWriter, r *http.Request, s
 		return tx.Create(&session).Error
 	})
 	if err != nil {
+		if errors.Is(err, errWrongPortal) {
+			return principal, err
+		}
 		return sessionPrincipal{}, err
 	}
 	setCookie(w, sessionCookie, token, time.Until(expires), http.SameSiteLaxMode)

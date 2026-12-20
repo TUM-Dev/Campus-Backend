@@ -1,12 +1,12 @@
 {{define "event-editor"}}{{template "header" .}}
 <div class="event-heading">
-  <div><a href="/admin/events">← Events</a><h2>{{.Title}}</h2></div>
+  <div><a href="/events">← Events</a><h2>{{.Title}}</h2></div>
   {{if .Input.ID}}<span class="badge {{if .Input.Published}}event-published{{end}}">{{if .Input.Published}}Published{{else}}Draft{{end}}</span>{{end}}
 </div>
 {{if .Saved}}<p class="notice event-message" role="status">{{if .Input.Published}}Changes saved. The event is published.{{else}}Draft saved. Only admins can see this event.{{end}}</p>{{end}}
 {{if .Error}}<p class="notice notice-warning event-message" role="alert">{{.Error}}</p>{{end}}
 <div class="feeds-layout event-editor">
-<form method="post" class="panel source-form" action="/admin/events/{{if .Input.ID}}{{.Input.ID}}{{else}}new{{end}}">
+<form method="post" class="panel source-form" action="/events/{{if .Input.ID}}{{.Input.ID}}{{else}}new{{end}}">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <input type="hidden" name="revision" value="{{.Revision}}">
   {{with .Input}}
@@ -90,5 +90,5 @@
   </div>
 </aside>
 </div>
-<script src="/admin/event-editor.js" defer></script>
+<script src="/event-editor.js" defer></script>
 {{template "footer"}}{{end}}

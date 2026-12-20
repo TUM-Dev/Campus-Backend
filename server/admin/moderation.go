@@ -354,7 +354,7 @@ func (s *server) approveModeration(w http.ResponseWriter, r *http.Request, sessi
 	case err != nil:
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	default:
-		http.Redirect(w, r, "/admin/moderation", http.StatusSeeOther)
+		http.Redirect(w, r, "/moderation", http.StatusSeeOther)
 	}
 }
 
@@ -397,6 +397,6 @@ func (s *server) rejectModeration(w http.ResponseWriter, r *http.Request, sessio
 	case err != nil:
 		s.internalError(w, err)
 	default:
-		http.Redirect(w, r, "/admin/moderation", http.StatusSeeOther)
+		http.Redirect(w, r, "/moderation", http.StatusSeeOther)
 	}
 }

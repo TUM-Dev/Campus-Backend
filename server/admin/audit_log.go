@@ -207,7 +207,7 @@ func (k *auditKind[P]) describe(entry model.AdminAudit) auditEntry {
 		id = *k.Item.Column.of(&entry)
 		view.Target = fmt.Sprintf(k.Item.Label, id.Int64)
 		if id.Valid {
-			view.HistoryURL = fmt.Sprintf("/admin/audit?%s=%d", k.Item.Name, id.Int64)
+			view.HistoryURL = fmt.Sprintf("/audit?%s=%d", k.Item.Name, id.Int64)
 		}
 	}
 	action := k.actions[entry.Action]

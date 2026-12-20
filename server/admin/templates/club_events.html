@@ -1,5 +1,5 @@
 {{define "club-events"}}{{template "club-header" .}}
-<div class="event-heading"><div><h2>Events</h2><span class="muted">New events and edits are reviewed by admins before publishing. Dates use Europe/Berlin.</span></div><a class="button button-primary" href="/clubs/{{.Club.ID}}/events/new">New event</a></div>
+<div class="event-heading"><div><h2>Events</h2><span class="muted">New events and edits are reviewed by admins before publishing. Dates use Europe/Berlin.</span></div><a class="button button-primary" href="/{{.Club.ID}}/events/new">New event</a></div>
 <section class="panel">
 <div class="panel-heading"><h2>Submissions &amp; drafts</h2></div>
 {{if .Submissions}}
@@ -12,8 +12,8 @@
   <td><span class="badge {{.StatusClass}}">{{.StatusLabel}}</span></td>
   <td>{{.UpdatedAt.UTC.Format "02 Jan 2006 15:04 UTC"}}</td>
   <td><div class="form-actions">
-    {{if .CanEdit}}<a class="button button-secondary" href="/clubs/{{$.Club.ID}}/event-submissions/{{.ID}}">Edit</a>{{end}}
-    {{if .CanWithdraw}}<form method="post" action="/clubs/{{$.Club.ID}}/event-submissions/{{.ID}}/withdraw"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="button button-quiet">Withdraw</button></form>{{end}}
+    {{if .CanEdit}}<a class="button button-secondary" href="/{{$.Club.ID}}/event-submissions/{{.ID}}">Edit</a>{{end}}
+    {{if .CanWithdraw}}<form method="post" action="/{{$.Club.ID}}/event-submissions/{{.ID}}/withdraw"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="button button-quiet">Withdraw</button></form>{{end}}
   </div></td>
 </tr>
 {{end}}
@@ -29,8 +29,8 @@
   {{template "event-details" .}}
   <div class="event-meta"><span class="badge {{if .Published}}event-published{{end}}">{{if .Published}}Published{{else}}Unpublished{{end}}</span></div>
   <div class="event-actions">
-    <a class="button button-secondary" href="/clubs/{{$.Club.ID}}/events/{{.ID}}">Edit</a>
-    {{if .Published}}<form method="post" action="/clubs/{{$.Club.ID}}/events/{{.ID}}/unpublish"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="button button-quiet">Unpublish</button></form>{{end}}
+    <a class="button button-secondary" href="/{{$.Club.ID}}/events/{{.ID}}">Edit</a>
+    {{if .Published}}<form method="post" action="/{{$.Club.ID}}/events/{{.ID}}/unpublish"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="button button-quiet">Unpublish</button></form>{{end}}
   </div>
 </article>
 {{end}}

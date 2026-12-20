@@ -28,7 +28,7 @@ func TestAdminEventEditor(t *testing.T) {
 	cookie, session := signIn(t, db, handler, cfg)
 	require.NoError(t, db.Exec("INSERT INTO student_clubs (name) VALUES ('Chess Club')").Error)
 	require.NoError(t, db.Exec("INSERT INTO student_councils (name) VALUES ('Student Council')").Error)
-	const create = "/admin/events/new"
+	const create = "/events/new"
 	get := func(path string) *goquery.Document {
 		t.Helper()
 		resp := adminRequest(handler, http.MethodGet, path, nil, cookie)
@@ -82,7 +82,7 @@ func TestAdminEventEditor(t *testing.T) {
 	require.Equal(t, "Chess Club", event.Organizer.String)
 	require.Equal(t, "2032-07-14T17:00:00Z", event.StartsAt.UTC().Format(time.RFC3339))
 	require.Equal(t, "2032-07-14T19:00:00Z", event.EndsAt.Time.UTC().Format(time.RFC3339))
-	edit := fmt.Sprintf("/admin/events/%d", event.ID)
+	edit := fmt.Sprintf("/events/%d", event.ID)
 	require.Equal(t, edit+"?saved=1", redirect)
 	refresh := func() {
 		doc := get(redirect)
@@ -128,7 +128,7 @@ func TestAdminEventEditor(t *testing.T) {
 		require.Equal(t, event.ID, change.EventID.Int64)
 		require.NotContains(t, change.Details, session.CSRFToken)
 	}
-	require.Contains(t, get("/admin/audit").Text(), "Independent group")
+	require.Contains(t, get("/audit").Text(), "Independent group")
 
 	refresh()
 	form.Set("action", "publish")
@@ -142,7 +142,7 @@ func TestAdminEventEditor(t *testing.T) {
 	require.NoError(t, db.Omit("File").Create(&source).Error)
 	imported := model.Event{Title: "Imported", StartsAt: time.Now(), SourceID: null.IntFrom(source.Source)}
 	require.NoError(t, db.Create(&imported).Error)
-	path := fmt.Sprintf("/admin/events/%d", imported.ID)
+	path := fmt.Sprintf("/events/%d", imported.ID)
 	post(path, http.StatusConflict)
 	require.Equal(t, http.StatusConflict, adminRequest(handler, http.MethodGet, path, nil, cookie).Code)
 }
@@ -177,7 +177,7 @@ func TestBilingualEventEditor(t *testing.T) {
 		"title_en": {"Movie night"}, "description_en": {"  A film & discussion.  "},
 		"location": {"Hörsaal 1"}, "organizer_en": {"Film club"}, "link_en": {"https://example.org/en"},
 	}
-	path := "/admin/events/new"
+	path := "/events/new"
 	request := func(code int) *goquery.Document {
 		t.Helper()
 		resp := adminRequest(handler, http.MethodPost, path, form, cookie)
@@ -209,7 +209,7 @@ func TestBilingualEventEditor(t *testing.T) {
 	require.Equal(t, "Movie night", doc.Find("#title_en").AttrOr("value", ""))
 	require.Equal(t, "A film & discussion.", doc.Find("#description_en").Text())
 	require.Empty(t, doc.Find("#description").Text())
-	require.Contains(t, adminRequest(handler, http.MethodGet, "/admin/events?period=all", nil, cookie).Body.String(), "Movie night")
+	require.Contains(t, adminRequest(handler, http.MethodGet, "/events?period=all", nil, cookie).Body.String(), "Movie night")
 
 	form.Set("revision", doc.Find("input[name=revision]").AttrOr("value", ""))
 	form.Set("title", "Filmabend")
@@ -229,7 +229,7 @@ func TestBilingualEventEditor(t *testing.T) {
 	require.Equal(t, "Filmabend", doc.Find(".event-preview [lang=de] h2").Text())
 	require.Equal(t, "Movie night", doc.Find(".event-preview [lang=en] h2").Text())
 	require.Contains(t, doc.Find(".event-preview [lang=en]").Text(), "Lecture hall 1")
-	require.Contains(t, doc.Find(`script[src="/admin/event-editor.js"]`).AttrOr("src", ""), "event-editor.js")
+	require.Contains(t, doc.Find(`script[src="/event-editor.js"]`).AttrOr("src", ""), "event-editor.js")
 	api := backend.New(db)
 	public := func(language pb.Language) *pb.Event {
 		t.Helper()
@@ -256,7 +256,7 @@ func TestBilingualEventEditor(t *testing.T) {
 	en = public(pb.Language_English)
 	require.Equal(t, "Film und Gespräch", en.Description)
 	require.Empty(t, en.Link)
-	history := adminRequest(handler, http.MethodGet, "/admin/audit", nil, cookie).Body.String()
+	history := adminRequest(handler, http.MethodGet, "/audit", nil, cookie).Body.String()
 	require.Contains(t, history, "Description (EN)")
 	require.Contains(t, history, "Title (DE)")
 	require.NotContains(t, history, "Details unavailable")
@@ -267,13 +267,13 @@ func TestBilingualEventEditor(t *testing.T) {
 		LinkEN: null.StringFrom("https://example.org/legacy"), Published: true,
 	}
 	require.NoError(t, db.Create(&legacy).Error)
-	legacyResp := adminRequest(handler, http.MethodGet, fmt.Sprintf("/admin/events/%d", legacy.ID), nil, cookie)
+	legacyResp := adminRequest(handler, http.MethodGet, fmt.Sprintf("/events/%d", legacy.ID), nil, cookie)
 	require.Equal(t, http.StatusOK, legacyResp.Code)
 	require.Contains(t, legacyResp.Body.String(), `value="https://example.org/legacy"`)
 	require.Contains(t, legacyResp.Header().Get("Content-Security-Policy"), "script-src 'self'")
 	require.NotContains(t, legacyResp.Header().Get("Content-Security-Policy"), "unsafe-inline")
 
-	jsResp := adminRequest(handler, http.MethodGet, "/admin/event-editor.js", nil, cookie)
+	jsResp := adminRequest(handler, http.MethodGet, "/event-editor.js", nil, cookie)
 	require.Equal(t, http.StatusOK, jsResp.Code)
 	require.Contains(t, jsResp.Header().Get("Content-Type"), "javascript")
 	require.Contains(t, jsResp.Body.String(), "data-live-preview")
