@@ -123,22 +123,23 @@ var StorageDir = "/Storage/" // target location of files
 
 // names for cron jobs as specified in database
 const (
-	NewsType            = "news"
-	FileDownloadType    = "fileDownload"
-	DishNameDownload    = "dishNameDownload"
-	DailyDishDigestType = "dailyDishDigest"
-	CanteenHeadcount    = "canteenHeadCount"
-	MovieType           = "movie"
-	FeedbackEmail       = "feedbackEmail"
-	StudentClubType     = "scrapeStudentClubs"
-	StudentCouncilType  = "scrapeStudentCouncils"
-	TUMOnlineStatusType = "tumonlineStatus"
+	NewsType             = "news"
+	FileDownloadType     = "fileDownload"
+	DishNameDownload     = "dishNameDownload"
+	DailyDishDigestType  = "dailyDishDigest"
+	ModerationDigestType = "moderationDigest"
+	CanteenHeadcount     = "canteenHeadCount"
+	MovieType            = "movie"
+	FeedbackEmail        = "feedbackEmail"
+	StudentClubType      = "scrapeStudentClubs"
+	StudentCouncilType   = "scrapeStudentCouncils"
+	TUMOnlineStatusType  = "tumonlineStatus"
 )
 
 // handledTypes are the job types this server runs. Rows of other types stay in the
 // crontab table but are never picked up.
 var handledTypes = []string{
-	NewsType, FileDownloadType, DishNameDownload, DailyDishDigestType, CanteenHeadcount,
+	NewsType, FileDownloadType, DishNameDownload, DailyDishDigestType, ModerationDigestType, CanteenHeadcount,
 	MovieType, FeedbackEmail, StudentClubType, StudentCouncilType, TUMOnlineStatusType,
 }
 
@@ -203,6 +204,9 @@ func (c *CronService) pollOnce(ctx context.Context) {
 
 	for _, cronjob := range res {
 		if cronjob.Type.String == DailyDishDigestType && (!fcm.Configured() || !dailyDishDigestDue(now, cronjob.LastRun)) {
+			continue
+		}
+		if cronjob.Type.String == ModerationDigestType && (!smtpConfigured() || !moderationDigestDue(now, cronjob.LastRun)) {
 			continue
 		}
 		if !c.tryMarkRunning(cronjob.Cron) {
@@ -312,6 +316,8 @@ func (c *CronService) dispatchJob(cronjob model.Crontab) error {
 		return c.dishNameDownloadCron()
 	case DailyDishDigestType:
 		return c.dailyDishDigestCron()
+	case ModerationDigestType:
+		return c.moderationDigestCron()
 	case MovieType:
 		return c.movieCron()
 	case CanteenHeadcount:

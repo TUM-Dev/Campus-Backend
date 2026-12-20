@@ -36,16 +36,17 @@ const overdueGrace = 2 * time.Minute
 const quietFeedAge = 30 * 24 * time.Hour
 
 var jobNames = map[string]string{
-	cron.NewsType:            "News feed",
-	cron.FileDownloadType:    "File downloads",
-	cron.DishNameDownload:    "Canteen menus",
-	cron.DailyDishDigestType: "Daily dish push",
-	cron.CanteenHeadcount:    "Canteen occupancy",
-	cron.MovieType:           "TU Film",
-	cron.FeedbackEmail:       "Feedback emails",
-	cron.StudentClubType:     "Student groups",
-	cron.StudentCouncilType:  "Student councils",
-	cron.TUMOnlineStatusType: "TUM IT status",
+	cron.NewsType:             "News feed",
+	cron.FileDownloadType:     "File downloads",
+	cron.DishNameDownload:     "Canteen menus",
+	cron.DailyDishDigestType:  "Daily dish push",
+	cron.ModerationDigestType: "Moderation digest",
+	cron.CanteenHeadcount:     "Canteen occupancy",
+	cron.MovieType:            "TU Film",
+	cron.FeedbackEmail:        "Feedback emails",
+	cron.StudentClubType:      "Student groups",
+	cron.StudentCouncilType:   "Student councils",
+	cron.TUMOnlineStatusType:  "TUM IT status",
 }
 
 type statusTile struct {
@@ -122,6 +123,9 @@ type freshnessFacts struct {
 
 	EventsErr        error
 	Upcoming, Drafts int64
+
+	ModerationErr     error
+	PendingModeration int64
 
 	MovieErr      error
 	NextScreening sql.NullTime
@@ -220,6 +224,8 @@ func (s *server) gatherFacts(db *gorm.DB, facts *statusFacts) error {
 		f.EventsErr = db.Model(&model.Event{}).Where("published = ? AND source_id IS NULL AND starts_at >= ?", false, facts.Now).Count(&f.Drafts).Error
 	}
 
+	f.ModerationErr = db.Model(&model.ModerationRequest{}).Where("status = ?", model.ModerationStatusPending).Count(&f.PendingModeration).Error
+
 	f.MovieErr = db.Model(&model.Movie{}).Select("MIN(date)").Where("date >= ?", facts.Now).Scan(&f.NextScreening).Error
 
 	f.DirectoryErr = db.Model(&model.StudentClub{}).Count(&f.Clubs).Error
@@ -238,7 +244,8 @@ func (s *server) gatherFacts(db *gorm.DB, facts *statusFacts) error {
 
 	for name, err := range map[string]error{
 		"news": f.NewsErr, "menus": f.MenuErr, "occupancy": f.OccupancyErr, "events": f.EventsErr,
-		"movies": f.MovieErr, "directory": f.DirectoryErr, "feedback": f.FeedbackErr, "services": f.ServicesErr,
+		"moderation": f.ModerationErr, "movies": f.MovieErr, "directory": f.DirectoryErr,
+		"feedback": f.FeedbackErr, "services": f.ServicesErr,
 	} {
 		if err != nil {
 			log.WithError(err).WithField("row", name).Warn("admin status page could not load a freshness row")
@@ -426,7 +433,7 @@ func assessJob(job model.Crontab, running bool, titles map[int64]string, now tim
 		}
 	case jobType == cron.FeedbackEmail && !smtp:
 		set(2, toneWarn, "No SMTP", "SMTP_URL is unset, so feedback stays queued in the database and is never emailed.")
-	case !running && jobType != cron.DailyDishDigestType && !lastRun.IsZero() && now.After(due.Add(overdueGrace)):
+	case !running && jobType != cron.DailyDishDigestType && jobType != cron.ModerationDigestType && !lastRun.IsZero() && now.After(due.Add(overdueGrace)):
 		// Checked before failures: a failed job that is not retried points at the scheduler, not upstream.
 		note := "Was due " + ago(now, due) + " but has not started."
 		if failed && !unfinished {
@@ -471,6 +478,17 @@ func assessJob(job model.Crontab, running bool, titles map[int64]string, now tim
 			set(2, toneWarn, "Not sent", "Last sent "+ago(now, lastRun)+".")
 		default:
 			set(6, toneOK, "On schedule", "Sends once per weekday morning.")
+		}
+	case jobType == cron.ModerationDigestType:
+		// The moderation digest checks once per day at 15:00 Europe/Berlin, so its interval is not a deadline.
+		view.Schedule, view.Next = "Daily at 15:00", "—"
+		switch {
+		case !smtp:
+			set(9, toneMuted, "Skipped", "SMTP_URL is unset, so moderation digest emails are not sent.")
+		case !lastRun.IsZero() && now.Sub(lastRun) > 36*time.Hour:
+			set(2, toneWarn, "Not sent", "Last checked "+ago(now, lastRun)+".")
+		default:
+			set(6, toneOK, "On schedule", "Checks daily at 15:00 Europe/Berlin and emails opted-in admins when new items await review.")
 		}
 	case lastRun.IsZero() && uptime < overdueGrace:
 		set(5, toneInfo, "Waiting", "The scheduler has not picked it up yet.")
@@ -753,6 +771,23 @@ func assessFreshness(f statusFacts, zone *time.Location, jobItems map[string][]a
 			row.Detail = strings.Join(down, " · ")
 			items = append(items, attentionItem{Tone: toneInfo, Title: "TUM reports " + strings.Join(down, ", "),
 				Detail: "External outage; expect user reports."})
+		}
+		rows = append(rows, row)
+	}
+
+	// Club moderation queue: pending student club event and feed submissions.
+	if fr.ModerationErr != nil {
+		unavailable("Club moderation")
+	} else {
+		row := freshnessRow{Label: "Club moderation", Value: "Queue clear", Tone: toneOK, Link: "/admin/moderation"}
+		if fr.PendingModeration > 0 {
+			row.Value = plural(int(fr.PendingModeration), "submission") + " awaiting review"
+			row.Tone = toneInfo
+			items = append(items, attentionItem{
+				Tone: toneInfo, Title: plural(int(fr.PendingModeration), "club submission") + " awaiting moderation",
+				Detail: "Review pending student club events and feed requests.",
+				Link:   "/admin/moderation", LinkText: "Open queue",
+			})
 		}
 		rows = append(rows, row)
 	}
