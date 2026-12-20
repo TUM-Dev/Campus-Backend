@@ -1,0 +1,10 @@
+{{define "club-picker"}}{{template "club-picker-header" .}}
+<section class="panel">
+<div class="panel-heading"><h2>Choose a club workspace</h2></div>
+<div class="feed-list">
+{{range .Clubs}}
+<article class="feed-card"><div class="feed-card-heading"><div class="feed-identity"><strong>{{.Name}}</strong></div><a class="button button-primary" href="/clubs/{{.ID}}/events">Open events</a></div></article>
+{{end}}
+</div>
+{{if .IsAdmin}}<p class="notice"><a href="/admin/">Go to admin workspace →</a></p>{{end}}
+</section>{{template "club-footer"}}{{end}}

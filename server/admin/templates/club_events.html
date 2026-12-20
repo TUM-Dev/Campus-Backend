@@ -1,0 +1,39 @@
+{{define "club-events"}}{{template "club-header" .}}
+<div class="event-heading"><div><h2>Events</h2><span class="muted">New events and edits are reviewed by admins before publishing. Dates use Europe/Berlin.</span></div><a class="button button-primary" href="/clubs/{{.Club.ID}}/events/new">New event</a></div>
+<section class="panel">
+<div class="panel-heading"><h2>Submissions &amp; drafts</h2></div>
+{{if .Submissions}}
+<div class="table"><table>
+<thead><tr><th>Event</th><th>Status</th><th>Updated</th><th></th></tr></thead>
+<tbody>
+{{range .Submissions}}
+<tr>
+  <td><strong>{{.Title}}</strong>{{if .When}}<br><small class="muted">{{.When}}</small>{{end}}{{if eq .Kind "event_update"}}<br><small class="muted">{{.KindLabel}} · live event #{{.TargetEventID.Int64}}</small>{{end}}{{if .ReviewNote}}<p class="notice notice-warning event-message">Admin note: {{.ReviewNote}}</p>{{end}}</td>
+  <td><span class="badge {{.StatusClass}}">{{.StatusLabel}}</span></td>
+  <td>{{.UpdatedAt.UTC.Format "02 Jan 2006 15:04 UTC"}}</td>
+  <td><div class="form-actions">
+    {{if .CanEdit}}<a class="button button-secondary" href="/clubs/{{$.Club.ID}}/event-submissions/{{.ID}}">Edit</a>{{end}}
+    {{if .CanWithdraw}}<form method="post" action="/clubs/{{$.Club.ID}}/event-submissions/{{.ID}}/withdraw"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="button button-quiet">Withdraw</button></form>{{end}}
+  </div></td>
+</tr>
+{{end}}
+</tbody></table></div>
+{{else}}<p class="muted">No drafts or submissions yet.</p>{{end}}
+</section>
+<section class="panel">
+<div class="panel-heading"><h2>Published &amp; past club events</h2></div>
+{{if .Events}}
+<div class="event-list">
+{{range .Events}}
+<article class="event-card" id="event-{{.ID}}">
+  {{template "event-details" .}}
+  <div class="event-meta"><span class="badge {{if .Published}}event-published{{end}}">{{if .Published}}Published{{else}}Unpublished{{end}}</span></div>
+  <div class="event-actions">
+    <a class="button button-secondary" href="/clubs/{{$.Club.ID}}/events/{{.ID}}">Edit</a>
+    {{if .Published}}<form method="post" action="/clubs/{{$.Club.ID}}/events/{{.ID}}/unpublish"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="button button-quiet">Unpublish</button></form>{{end}}
+  </div>
+</article>
+{{end}}
+</div>
+{{else}}<p class="muted">No approved events for your club yet.</p>{{end}}
+</section>{{template "club-footer"}}{{end}}

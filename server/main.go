@@ -110,6 +110,8 @@ func main() {
 	}
 	httpMux.Handle("/admin", adminHandler)
 	httpMux.Handle("/admin/", adminHandler)
+	httpMux.Handle("/clubs", adminHandler)
+	httpMux.Handle("/clubs/", adminHandler)
 
 	// Main GRPC Server
 	grpcServer := grpc.NewServer(

@@ -1,0 +1,49 @@
+{{define "club-event-editor"}}{{template "club-header" .}}
+<div class="event-heading">
+  <div><a href="{{.BackURL}}">← Events</a><h2>{{.Title}}</h2></div>
+  {{if .Status}}<span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>{{end}}
+</div>
+{{if .Saved}}<p class="notice event-message" role="status">Saved. Submit for review when ready so an admin can publish it.</p>{{end}}
+{{if .ReviewNote}}<p class="notice notice-warning event-message">Admin feedback: {{.ReviewNote}}</p>{{end}}
+{{if .IsLiveEdit}}<p class="notice event-message">Changes stay hidden from students until an admin approves them.</p>{{end}}
+{{if .Error}}<p class="notice notice-warning event-message" role="alert">{{.Error}}</p>{{end}}
+<div class="feeds-layout event-editor">
+<form method="post" class="panel source-form" action="{{.ActionURL}}">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  {{with .Input}}
+  <div class="form-row">
+    {{range .Languages}}
+    <fieldset class="event-language">
+      <legend>{{.Label}}</legend>
+      <div class="form-field"><label for="title{{.Suffix}}">Event title</label><input id="title{{.Suffix}}" name="title{{.Suffix}}" lang="{{.Lang}}" value="{{.Title}}" maxlength="255"></div>
+      <div class="form-field"><label for="description{{.Suffix}}">Description</label><textarea id="description{{.Suffix}}" name="description{{.Suffix}}" lang="{{.Lang}}" rows="5" maxlength="10000">{{.Description}}</textarea></div>
+      <div class="form-field"><label for="organizer{{.Suffix}}">Organizer</label><input id="organizer{{.Suffix}}" name="organizer{{.Suffix}}" lang="{{.Lang}}" maxlength="255" value="{{.Organizer}}"></div>
+      <div class="form-field"><label for="location{{.Suffix}}">Location</label><input id="location{{.Suffix}}" name="location{{.Suffix}}" lang="{{.Lang}}" value="{{.Location}}" maxlength="512"></div>
+      <div class="form-field"><label for="link{{.Suffix}}">Event or registration link</label><input type="url" name="link{{.Suffix}}" id="link{{.Suffix}}" value="{{.Link}}" placeholder="https://…" maxlength="512"></div>
+    </fieldset>
+    {{end}}
+  </div>
+  <fieldset class="event-dates">
+    <legend>Schedule · Europe/Berlin</legend>
+    <div class="form-row">
+      <div class="form-field"><label for="start_date">Start date</label><input type="date" id="start_date" name="start_date" value="{{.StartDate}}" required></div>
+      <div class="form-field"><label for="start_time">Start time</label><input type="time" id="start_time" name="start_time" value="{{.StartTime}}"></div>
+      <div class="form-field"><label for="end_date">End date</label><input type="date" id="end_date" name="end_date" value="{{.EndDate}}"></div>
+      <div class="form-field"><label for="end_time">End time</label><input type="time" id="end_time" name="end_time" value="{{.EndTime}}"></div>
+    </div>
+  </fieldset>
+  {{end}}
+  <div class="form-actions">
+    <button class="button button-secondary" name="action" value="preview">Preview</button>
+    {{if .AllowDraft}}<button class="button button-secondary" name="action" value="draft">Save draft</button>{{end}}
+    <button class="button button-primary" name="action" value="submit">Submit for review</button>
+  </div>
+</form>
+<aside class="panel source-create event-preview">
+  <div class="panel-heading"><h2>Preview</h2></div>
+  {{with .Preview}}
+    <p class="event-when">{{.When}}</p>
+    {{range .Languages}}<div class="event-info"><span class="event-language-label">{{.Label}}</span><div lang="{{.Lang}}"><h2>{{.Title}}</h2>{{if .Organizer}}<div>{{.Organizer}}</div>{{end}}{{if .Location}}<div class="muted">{{.Location}}</div>{{end}}{{if .Description}}<p class="event-copy">{{.Description}}</p>{{end}}</div></div>{{end}}
+  {{else}}<p class="muted">Select Preview to review your event before submitting.</p>{{end}}
+</aside>
+</div>{{template "club-footer"}}{{end}}
