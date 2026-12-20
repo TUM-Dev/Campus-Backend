@@ -176,6 +176,9 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("GET /clubs/{clubID}/events/{eventID}", s.protectedClub(s.clubProposeEventEdit))
 	mux.HandleFunc("POST /clubs/{clubID}/events/{eventID}", s.protectedClubWithLimit(s.clubProposeEventEdit, 320<<10))
 	mux.HandleFunc("POST /clubs/{clubID}/events/{eventID}/unpublish", s.protectedClub(s.clubUnpublishEvent))
+	mux.HandleFunc("GET /clubs/{clubID}/feeds", s.protectedClub(s.clubFeeds))
+	mux.HandleFunc("POST /clubs/{clubID}/feeds/request", s.protectedClub(s.clubRequestFeed))
+	mux.HandleFunc("POST /clubs/{clubID}/feed-submissions/{reqID}/withdraw", s.protectedClub(s.clubWithdrawFeedSubmission))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")

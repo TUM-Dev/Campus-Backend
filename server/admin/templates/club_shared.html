@@ -16,6 +16,7 @@
 </div></div></header>
 <div class="app-nav"><nav aria-label="Club navigation">
 <a href="/clubs/{{.Club.ID}}/events" {{if eq .Nav "events"}}aria-current="page"{{end}}>{{template "icon-calendar"}}Events</a>
+<a href="/clubs/{{.Club.ID}}/feeds" {{if eq .Nav "feeds"}}aria-current="page"{{end}}>{{template "icon-feeds"}}Feeds</a>
 {{if gt (len .Clubs) 1}}<a href="/clubs/">Switch club</a>{{end}}
 </nav></div>
 <main aria-label="{{.Title}}"><h1 class="sr-only">{{.Title}}</h1>{{end}}
