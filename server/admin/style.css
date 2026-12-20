@@ -60,6 +60,9 @@ main { padding-top: 1.5rem; padding-bottom: 3rem; }
 .button-wide { width: 100%; }
 .badge { display: inline-flex; align-items: center; gap: .45rem; padding: .15rem .6rem; border: 1px solid var(--border); border-radius: 0; font-size: .75rem; font-weight: 600; line-height: 1.8; white-space: nowrap; color: var(--text); background: var(--surface-soft); }
 .badge-warning { border-color: var(--text); background: var(--surface); }
+.badge-added { color: var(--added); background: var(--added-soft); border-color: var(--added); }
+.badge-removed { color: var(--removed); background: var(--removed-soft); border-color: var(--removed); }
+.badge-pending { color: var(--warning); background: var(--warning-soft); border-color: var(--warning); }
 .panel, section, .feed-card, .rating-card, .metric-card, .directory-card { background: var(--surface); border: 1px solid var(--border); border-radius: 0; }
 section, .panel { padding: 1.5rem; margin-bottom: 1.5rem; }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .7rem; }
@@ -260,6 +263,7 @@ tr:target td { background: var(--surface-soft); }
 .event-description img { margin-top: .8rem; max-width: 100%; max-height: 200px; }
 .event-meta { display: grid; justify-items: start; gap: .4rem; }
 .event-published { color: var(--primary); }
+.event-actions { display: grid; gap: .4rem; }
 .event-actions .button { width: 100%; }
 @media (max-width: 760px) {
   .event-card { grid-template-columns: 48px minmax(0, 1fr) auto; gap: .8rem; padding: 1rem; }
@@ -268,7 +272,7 @@ tr:target td { background: var(--surface-soft); }
   .event-actions { grid-column: 3; }
 }
 .event-editor .source-form { margin-top: 0; }
-.event-editor textarea { width: 100%; padding: .5rem .7rem; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--field-border); resize: vertical; outline-offset: 4px; }
+.event-editor textarea { width: 100%; padding: .5rem .7rem; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--field-border); border-radius: 0; resize: vertical; outline-offset: 4px; }
 .event-language-help { margin: 0; }
 .event-language { display: grid; gap: .75rem; }
 .event-language, .event-dates { border: 0; border-top: 1px solid var(--border); min-width: 0; margin: .25rem 0 0; padding: .75rem 0 0; }

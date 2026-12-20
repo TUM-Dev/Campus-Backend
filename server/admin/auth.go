@@ -163,6 +163,19 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("GET /admin/audit", s.protected(s.audit))
 	mux.HandleFunc("POST /admin/logout", s.protected(s.logout))
 	mux.Handle("GET /admin", http.RedirectHandler("/admin/", http.StatusSeeOther))
+	mux.Handle("GET /clubs", http.RedirectHandler("/clubs/", http.StatusSeeOther))
+	mux.HandleFunc("GET /clubs/login", s.clubLoginPage)
+	mux.HandleFunc("GET /clubs/{$}", s.protectedClub(s.clubHome))
+	mux.HandleFunc("POST /clubs/logout", s.protectedClub(s.logout))
+	mux.HandleFunc("GET /clubs/{clubID}/events", s.protectedClub(s.clubEvents))
+	mux.HandleFunc("GET /clubs/{clubID}/events/new", s.protectedClub(s.clubNewEvent))
+	mux.HandleFunc("POST /clubs/{clubID}/events/new", s.protectedClubWithLimit(s.clubNewEvent, 320<<10))
+	mux.HandleFunc("GET /clubs/{clubID}/event-submissions/{reqID}", s.protectedClub(s.clubEditSubmission))
+	mux.HandleFunc("POST /clubs/{clubID}/event-submissions/{reqID}", s.protectedClubWithLimit(s.clubEditSubmission, 320<<10))
+	mux.HandleFunc("POST /clubs/{clubID}/event-submissions/{reqID}/withdraw", s.protectedClub(s.clubWithdrawSubmission))
+	mux.HandleFunc("GET /clubs/{clubID}/events/{eventID}", s.protectedClub(s.clubProposeEventEdit))
+	mux.HandleFunc("POST /clubs/{clubID}/events/{eventID}", s.protectedClubWithLimit(s.clubProposeEventEdit, 320<<10))
+	mux.HandleFunc("POST /clubs/{clubID}/events/{eventID}/unpublish", s.protectedClub(s.clubUnpublishEvent))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
@@ -220,6 +233,14 @@ func (s *server) protected(next adminHandler) http.HandlerFunc {
 
 func (s *server) protectedWithLimit(next adminHandler, limit int64) http.HandlerFunc {
 	return s.protectedRole(next, limit, false)
+}
+
+func (s *server) protectedClub(next adminHandler) http.HandlerFunc {
+	return s.protectedClubWithLimit(next, 64<<10)
+}
+
+func (s *server) protectedClubWithLimit(next adminHandler, limit int64) http.HandlerFunc {
+	return s.protectedRole(next, limit, true)
 }
 
 func (s *server) protectedRole(next adminHandler, limit int64, clubPortal bool) http.HandlerFunc {
