@@ -31,7 +31,7 @@ import (
 
 // auditKinds lists the kinds of change in the order of the type filter.
 // recordChange refuses to write a kind missing here, which the change history could not read.
-var auditKinds = []auditKindInfo{eventChanges, feedChanges, clubChanges, userChanges, ratingChanges}
+var auditKinds = []auditKindInfo{eventChanges, feedChanges, clubChanges, moderationChanges, userChanges, ratingChanges}
 
 // errUnregisteredAuditKind means an action's kind is not in auditKinds.
 var errUnregisteredAuditKind = errors.New("audit kind is not registered in auditKinds")

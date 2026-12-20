@@ -1,0 +1,54 @@
+{{define "moderation-detail"}}{{template "header" .}}
+<div class="event-heading">
+  <div><a href="/admin/moderation">← Moderation queue</a><h2>{{.Request.Club.Name}} · {{.KindLabel}}</h2></div>
+  <span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>
+</div>
+<div class="feeds-layout"><div class="feed-list">
+{{with .EventPreview}}
+<section class="panel">
+  <div class="panel-heading"><h2>Proposed event</h2></div>
+  <p class="event-when">{{.When}}</p>
+  {{range .Languages}}<div class="event-info"><span class="event-language-label">{{.Label}}</span><div lang="{{.Lang}}"><h2>{{.Title}}</h2>{{if .Organizer}}<div>{{.Organizer}}</div>{{end}}{{if .Location}}<div class="muted">{{.Location}}</div>{{end}}{{if .Description}}<p class="event-copy">{{.Description}}</p>{{end}}{{if .Link}}<a href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{.Link}} ↗</a>{{end}}</div></div>{{end}}
+</section>
+{{end}}
+{{with .FeedProposal}}
+<section class="panel">
+  <div class="panel-heading"><h2>Proposed feed</h2></div>
+  <p><strong>{{.Title}}</strong><br><code>{{.URL}}</code></p>
+  <p class="muted">{{.Language}}{{if .FeedGroup}} · Group <code>{{.FeedGroup}}</code>{{end}} · {{if .EventsOnly}}Events only{{else}}News and mixed{{end}} · {{if .Enabled}}Imports enabled{{else}}Imports paused{{end}}</p>
+  {{if .Note}}<p class="notice">Club note: {{.Note}}</p>{{end}}
+</section>
+{{end}}
+{{if .Diffs}}
+<section class="panel">
+  <div class="panel-heading"><h2>Changes vs current live entry</h2></div>
+  <div class="table"><table><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>
+  {{range .Diffs}}<tr><th>{{.Field}}</th><td>{{.Before}}</td><td>{{.After}}</td></tr>{{end}}
+  </tbody></table></div>
+</section>
+{{end}}
+</div><aside class="source-create">
+<section class="panel">
+  <div class="panel-heading"><h2>Decision</h2></div>
+  <p class="muted">Submitted by <code>{{.Request.SubmittedBy}}</code>{{if .Request.SubmittedAt.Valid}} on {{.Request.SubmittedAt.Time.UTC.Format "02 Jan 2006 15:04 UTC"}}{{end}}</p>
+  {{if .CanModerate}}
+  <form class="source-form" method="post" action="/admin/moderation/{{.Request.ID}}/approve">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    {{if .IsFeed}}
+    <div class="form-field"><label for="approve-icon">Feed icon</label><select id="approve-icon" name="icon" required>{{range .Icons}}<option value="{{.FileID}}" {{if eq .FileID $.DefaultIcon}}selected{{end}}>{{.Title}} (file {{.FileID}})</option>{{end}}</select></div>
+    <div class="form-field"><label for="approve-interval">Import interval (seconds)</label><input id="approve-interval" name="interval" type="number" min="60" max="31536000" required value="{{.DefaultInterval}}"></div>
+    {{end}}
+    <div class="form-field"><label for="approve-note">Approval note (optional)</label><input id="approve-note" name="review_note" maxlength="2000"></div>
+    <button class="button button-primary button-wide">Approve &amp; publish</button>
+  </form>
+  <form class="source-form" method="post" action="/admin/moderation/{{.Request.ID}}/reject">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <div class="form-field"><label for="reject-note">Rejection reason</label><input id="reject-note" name="review_note" maxlength="2000" placeholder="Shown to the club so they can fix and resubmit"></div>
+    <button class="button button-secondary button-wide">Reject submission</button>
+  </form>
+  {{else}}
+  <p class="muted">Reviewed by <code>{{.Request.ReviewedBy}}</code>{{if .Request.ReviewedAt.Valid}} on {{.Request.ReviewedAt.Time.UTC.Format "02 Jan 2006 15:04 UTC"}}{{end}}</p>
+  {{if .Request.ReviewNote}}<p class="notice">{{.Request.ReviewNote}}</p>{{end}}
+  {{end}}
+</section>
+</aside></div>{{template "footer"}}{{end}}

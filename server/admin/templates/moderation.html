@@ -1,0 +1,44 @@
+{{define "moderation"}}{{template "header" .}}
+<form class="filter-bar" action="/admin/moderation" method="get">
+  <div class="form-field"><label for="mod-status">Status</label>
+    <select id="mod-status" name="status">
+      <option value="pending" {{if eq .Status "pending"}}selected{{end}}>Pending</option>
+      <option value="approved" {{if eq .Status "approved"}}selected{{end}}>Approved</option>
+      <option value="rejected" {{if eq .Status "rejected"}}selected{{end}}>Rejected</option>
+      <option value="all" {{if eq .Status "all"}}selected{{end}}>All</option>
+    </select>
+  </div>
+  <div class="form-field"><label for="mod-kind">Type</label>
+    <select id="mod-kind" name="kind">
+      <option value="">All types</option>
+      <option value="events" {{if eq .Kind "events"}}selected{{end}}>Events</option>
+      <option value="feeds" {{if eq .Kind "feeds"}}selected{{end}}>Feeds</option>
+    </select>
+  </div>
+  <div class="form-field"><label for="mod-club">Club</label>
+    <select id="mod-club" name="club">
+      <option value="">All clubs</option>
+      {{range .Clubs}}<option value="{{.ID}}" {{if eq $.ClubID (printf "%d" .ID)}}selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+  </div>
+  <button class="button button-secondary">Apply filters</button>
+</form>
+<section class="panel">
+{{if .Requests}}
+<div class="table"><table>
+<thead><tr><th>Submission</th><th>Club</th><th>Type</th><th>Status</th><th>Submitted</th><th></th></tr></thead>
+<tbody>
+{{range .Requests}}
+<tr>
+  <td><strong>{{.Title}}</strong>{{if .SubmittedBy}}<br><small class="muted">by {{.SubmittedBy}}</small>{{end}}</td>
+  <td>{{.Club.Name}}</td>
+  <td>{{.KindLabel}}</td>
+  <td><span class="badge {{.StatusClass}}">{{.StatusLabel}}</span></td>
+  <td>{{if .SubmittedAt.Valid}}{{.SubmittedAt.Time.UTC.Format "02 Jan 2006 15:04 UTC"}}{{else}}<span class="muted">—</span>{{end}}</td>
+  <td><a class="button button-secondary" href="/admin/moderation/{{.ID}}">Review</a></td>
+</tr>
+{{end}}
+</tbody></table></div>
+{{else}}<p class="muted">No submissions match this filter.</p>{{end}}
+</section>
+{{template "pagination" .}}{{template "footer"}}{{end}}
