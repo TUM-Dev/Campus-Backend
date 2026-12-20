@@ -214,12 +214,22 @@ func TestBilingualEventEditor(t *testing.T) {
 	form.Set("revision", doc.Find("input[name=revision]").AttrOr("value", ""))
 	form.Set("title", "Filmabend")
 	form.Set("description", "Film und Gespräch")
-	form.Set("location_en", "Lecture hall 1")
 	form.Set("description_en", "Film and discussion")
+	form.Set("location", "Lecture hall 1")
+	form.Set("organizer", "Film club")
+	form.Set("link", "https://example.org/en")
+	form.Del("location_en")
+	form.Del("organizer_en")
+	form.Del("link_en")
 	doc = request(http.StatusSeeOther)
+	require.Equal(t, 1, doc.Find("#organizer").Length())
+	require.Equal(t, 1, doc.Find("#location").Length())
+	require.Equal(t, 1, doc.Find("#link").Length())
+	require.Zero(t, doc.Find("#organizer_en, #location_en, #link_en").Length())
 	require.Equal(t, "Filmabend", doc.Find(".event-preview [lang=de] h2").Text())
 	require.Equal(t, "Movie night", doc.Find(".event-preview [lang=en] h2").Text())
 	require.Contains(t, doc.Find(".event-preview [lang=en]").Text(), "Lecture hall 1")
+	require.Contains(t, doc.Find(`script[src="/admin/event-editor.js"]`).AttrOr("src", ""), "event-editor.js")
 	api := backend.New(db)
 	public := func(language pb.Language) *pb.Event {
 		t.Helper()
@@ -235,10 +245,12 @@ func TestBilingualEventEditor(t *testing.T) {
 	require.Equal(t, "Film und Gespräch", de.Description)
 	require.Equal(t, "Film and discussion", en.Description)
 	require.Equal(t, "Film club", de.Organizer)
+	require.Equal(t, "Film club", en.Organizer)
 	require.Equal(t, "https://example.org/en", de.Link)
+	require.Equal(t, "https://example.org/en", en.Link)
 	form.Set("revision", doc.Find("input[name=revision]").AttrOr("value", ""))
 	form.Del("description_en")
-	form.Del("link_en")
+	form.Del("link")
 	request(http.StatusSeeOther)
 	request(http.StatusConflict)
 	en = public(pb.Language_English)
@@ -248,4 +260,21 @@ func TestBilingualEventEditor(t *testing.T) {
 	require.Contains(t, history, "Description (EN)")
 	require.Contains(t, history, "Title (DE)")
 	require.NotContains(t, history, "Details unavailable")
+
+	// Legacy events with only *_en organizer/location/link pre-fill the shared inputs.
+	legacy := model.Event{
+		Title: "Legacy talk", StartsAt: time.Date(2031, 3, 1, 10, 0, 0, 0, time.UTC),
+		LinkEN: null.StringFrom("https://example.org/legacy"), Published: true,
+	}
+	require.NoError(t, db.Create(&legacy).Error)
+	legacyResp := adminRequest(handler, http.MethodGet, fmt.Sprintf("/admin/events/%d", legacy.ID), nil, cookie)
+	require.Equal(t, http.StatusOK, legacyResp.Code)
+	require.Contains(t, legacyResp.Body.String(), `value="https://example.org/legacy"`)
+	require.Contains(t, legacyResp.Header().Get("Content-Security-Policy"), "script-src 'self'")
+	require.NotContains(t, legacyResp.Header().Get("Content-Security-Policy"), "unsafe-inline")
+
+	jsResp := adminRequest(handler, http.MethodGet, "/admin/event-editor.js", nil, cookie)
+	require.Equal(t, http.StatusOK, jsResp.Code)
+	require.Contains(t, jsResp.Header().Get("Content-Type"), "javascript")
+	require.Contains(t, jsResp.Body.String(), "data-live-preview")
 }

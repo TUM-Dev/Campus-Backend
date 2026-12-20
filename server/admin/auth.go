@@ -18,7 +18,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-//go:embed templates/*.html style.css
+//go:embed templates/*.html style.css event_editor.js
 var assets embed.FS
 
 type server struct {
@@ -136,6 +136,15 @@ func (s *server) handler() http.Handler {
 		}
 		_, _ = w.Write(body)
 	})
+	mux.HandleFunc("GET /admin/event-editor.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		body, err := assets.ReadFile("event_editor.js")
+		if err != nil {
+			s.internalError(w, err)
+			return
+		}
+		_, _ = w.Write(body)
+	})
 	mux.HandleFunc("GET /admin/{$}", s.protected(s.dashboard))
 	mux.HandleFunc("GET /admin/feeds", s.protected(s.feeds))
 	mux.HandleFunc("POST /admin/feeds", s.protected(s.saveFeed))
@@ -185,7 +194,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("POST /clubs/{clubID}/feed-submissions/{reqID}/withdraw", s.protectedClub(s.clubWithdrawFeedSubmission))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "same-origin")

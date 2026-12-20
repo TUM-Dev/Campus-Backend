@@ -17,12 +17,22 @@
       <legend>{{.Label}}</legend>
       <div class="form-field"><label for="title{{.Suffix}}">Event title</label><input id="title{{.Suffix}}" name="title{{.Suffix}}" lang="{{.Lang}}" value="{{.Title}}" maxlength="255"></div>
       <div class="form-field"><label for="description{{.Suffix}}">Description</label><textarea id="description{{.Suffix}}" name="description{{.Suffix}}" lang="{{.Lang}}" rows="5" maxlength="10000">{{.Description}}</textarea></div>
-      <div class="form-field"><label for="organizer{{.Suffix}}">Organizer</label><input id="organizer{{.Suffix}}" name="organizer{{.Suffix}}" lang="{{.Lang}}" maxlength="255" value="{{.Organizer}}"></div>
-      <div class="form-field"><label for="location{{.Suffix}}">Location</label><input id="location{{.Suffix}}" name="location{{.Suffix}}" lang="{{.Lang}}" value="{{.Location}}" maxlength="512"></div>
-      <div class="form-field"><label for="link{{.Suffix}}">Event or registration link</label><input type="url" name="link{{.Suffix}}" id="link{{.Suffix}}" value="{{.Link}}" placeholder="https://…" maxlength="512"></div>
     </fieldset>
     {{end}}
   </div>
+  <div class="event-translate" data-translate-bar hidden>
+    <button type="button" class="button button-secondary" data-translate-from="de" data-translate-to="en" hidden>Translate DE → EN</button>
+    <button type="button" class="button button-secondary" data-translate-from="en" data-translate-to="de" hidden>Translate EN → DE</button>
+    <span class="event-translate-status" data-translate-status role="status" aria-live="polite"></span>
+  </div>
+  <fieldset class="event-dates event-details">
+    <legend>Details</legend>
+    <div class="form-row">
+      <div class="form-field"><label for="organizer">Organizer</label><input id="organizer" name="organizer" maxlength="255" value="{{.SharedOrganizer}}"></div>
+      <div class="form-field"><label for="location">Location</label><input id="location" name="location" maxlength="512" value="{{.SharedLocation}}"></div>
+    </div>
+    <div class="form-field"><label for="link">Event or registration link</label><input type="url" name="link" id="link" value="{{.SharedLink}}" placeholder="https://…" maxlength="512"></div>
+  </fieldset>
   <fieldset class="event-dates">
     <legend>Schedule · Europe/Berlin</legend>
     <div class="form-row">
@@ -34,16 +44,20 @@
   </fieldset>
   {{end}}
   <div class="form-actions">
-    <button class="button button-secondary" name="action" value="preview">Preview</button>
+    <button class="button button-secondary" name="action" value="preview" data-fallback-preview>Preview</button>
     {{if .AllowDraft}}<button class="button button-secondary" name="action" value="draft">Save draft</button>{{end}}
     <button class="button button-primary" name="action" value="submit">Submit for review</button>
   </div>
 </form>
 <aside class="panel source-create event-preview">
   <div class="panel-heading"><h2>Preview</h2></div>
+  <div data-live-preview>
   {{with .Preview}}
     <p class="event-when">{{.When}}</p>
-    {{range .Languages}}<div class="event-info"><span class="event-language-label">{{.Label}}</span><div lang="{{.Lang}}"><h2>{{.Title}}</h2>{{if .Organizer}}<div>{{.Organizer}}</div>{{end}}{{if .Location}}<div class="muted">{{.Location}}</div>{{end}}{{if .Description}}<p class="event-copy">{{.Description}}</p>{{end}}</div></div>{{end}}
+    {{range .Languages}}<div class="event-info"><span class="event-language-label">{{.Label}}</span><div lang="{{.Lang}}"><h2>{{.Title}}</h2>{{if .Organizer}}<div>{{.Organizer}}</div>{{end}}{{if .Location}}<div class="muted">{{.Location}}</div>{{end}}{{if .Description}}<p class="event-copy">{{.Description}}</p>{{end}}{{if .Link}}<a href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{.Link}} ↗</a>{{end}}</div></div>{{end}}
   {{else}}<p class="muted">Select Preview to review your event before submitting.</p>{{end}}
+  </div>
 </aside>
-</div>{{template "club-footer"}}{{end}}
+</div>
+<script src="/admin/event-editor.js" defer></script>
+{{template "club-footer"}}{{end}}
