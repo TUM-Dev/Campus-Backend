@@ -53,6 +53,7 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .app-nav a[aria-current="page"] { color: var(--primary); border-bottom-color: var(--primary); }
 main { padding-top: 1.5rem; padding-bottom: 3rem; }
 .button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 39px; padding: .5rem .9rem; border: 1px solid transparent; border-radius: 0; font-weight: 600; white-space: nowrap; line-height: 1.5; }
+.button .icon { width: 16px; height: 16px; }
 .button:hover { text-decoration: none; filter: brightness(.96); }
 .button-primary { color: #fff; background: var(--primary); }
 .button-secondary { color: var(--text); background: var(--surface); border-color: var(--border); }
@@ -265,7 +266,7 @@ tr:target td { background: var(--surface-soft); }
 .event-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
 .event-heading h2 { margin: 0; font-size: 1.6rem; }
 .event-list { display: grid; gap: .75rem; }
-.event-card { display: grid; grid-template-columns: 58px minmax(0, 1fr) minmax(120px, 20%) 88px; align-items: start; gap: 1.25rem; padding: 1.25rem; background: var(--surface); border: 1px solid var(--border); }
+.event-card { display: grid; grid-template-columns: 58px minmax(0, 1fr) minmax(120px, 20%) minmax(9.5rem, max-content); align-items: start; gap: 1.25rem; padding: 1.25rem; background: var(--surface); border: 1px solid var(--border); }
 .event-date { display: grid; text-align: center; border: 1px solid var(--border); }
 .event-date span { text-transform: uppercase; font-weight: 650; font-size: .75rem; letter-spacing: .08em; color: var(--primary); background: var(--surface-soft); padding: .18rem; }
 .event-date strong { font-size: 1.45rem; line-height: 1.7; }
@@ -278,6 +279,7 @@ tr:target td { background: var(--surface-soft); }
 .event-meta { display: grid; justify-items: start; gap: .4rem; }
 .event-published { color: var(--primary); }
 .event-actions { display: grid; gap: .4rem; }
+.event-actions form { margin: 0; }
 .event-actions .button { width: 100%; }
 @media (max-width: 760px) {
   .event-card { grid-template-columns: 48px minmax(0, 1fr) auto; gap: .8rem; padding: 1rem; }
