@@ -79,13 +79,16 @@ func (s *server) events(w http.ResponseWriter, r *http.Request, session model.Ad
 	data := eventsPage{page: basePage("Events", "events", session), pagination: paging,
 		Period: q.Get("period"), Status: q.Get("status"), Origin: q.Get("origin"), Query: q.Encode()}
 	query := s.db.WithContext(r.Context()).Joins("Source").Joins("File")
-	// Match the public list's Berlin calendar day, including multi-day events.
+	// Partition events on the Europe/Berlin calendar day into upcoming, ongoing, and past.
 	y, m, d := time.Now().In(s.eventZone).Date()
 	today := time.Date(y, m, d, 0, 0, 0, 0, s.eventZone)
 	order := "events.starts_at, events.id"
 	switch data.Period {
 	case "", "upcoming":
-		query = query.Where("(events.starts_at >= ? OR events.ends_at > ?)", today, today)
+		query = query.Where("events.starts_at >= ?", today)
+	case "ongoing":
+		query = query.Where("events.starts_at < ? AND events.ends_at > ?", today, today)
+		order = "events.ends_at, events.starts_at, events.id"
 	case "past":
 		query = query.Where("events.starts_at < ? AND (events.ends_at IS NULL OR events.ends_at <= ?)", today, today)
 		order = "events.starts_at DESC, events.id DESC"

@@ -21,6 +21,7 @@
   <div class="form-field"><label for="period">Dates</label>
     <select name="period" id="period">
       <option value="upcoming">Today and upcoming</option>
+      <option value="ongoing" {{if eq .Period "ongoing"}}selected{{end}}>Ongoing</option>
       <option value="past" {{if eq .Period "past"}}selected{{end}}>Past</option>
       <option value="all" {{if eq .Period "all"}}selected{{end}}>All dates</option>
     </select>
