@@ -203,6 +203,9 @@ func (s *server) clubsMux() *http.ServeMux {
 	mux.HandleFunc("GET /{clubID}/feeds", s.protectedClub(s.clubFeeds))
 	mux.HandleFunc("POST /{clubID}/feeds/request", s.protectedClub(s.clubRequestFeed))
 	mux.HandleFunc("POST /{clubID}/feed-submissions/{reqID}/withdraw", s.protectedClub(s.clubWithdrawFeedSubmission))
+	mux.HandleFunc("GET /{clubID}/members", s.protectedClub(s.clubMembers))
+	mux.HandleFunc("POST /{clubID}/members", s.protectedClub(s.clubAddMember))
+	mux.HandleFunc("POST /{clubID}/members/{memberID}/delete", s.protectedClub(s.clubDeleteMember))
 	return mux
 }
 
