@@ -38,6 +38,7 @@ type clubEventSubmission struct {
 	StatusClass string
 	KindLabel   string
 	CanEdit     bool
+	CanClone    bool
 	CanWithdraw bool
 }
 
@@ -106,6 +107,7 @@ type clubEventEditorPage struct {
 	Saved       bool
 	AllowDraft  bool
 	IsLiveEdit  bool
+	ClonedFrom  string
 }
 
 func (s *server) clubLoginPage(w http.ResponseWriter, _ *http.Request) {
@@ -190,6 +192,7 @@ func (s *server) clubEvents(w http.ResponseWriter, r *http.Request, session mode
 		}
 		var input eventInput
 		if err := json.Unmarshal([]byte(req.Payload), &input); err == nil {
+			sub.CanClone = true
 			sub.Title = cmp.Or(input.Title, input.English.Title, "(Untitled event)")
 			if event, err := input.event(s.eventZone); err == nil {
 				sub.When = s.eventView(event).When
@@ -229,6 +232,12 @@ func (s *server) clubNewEvent(w http.ResponseWriter, r *http.Request, session mo
 	}
 	data.Input.Organizer = club.Name
 	data.Input.English.Organizer = club.Name
+
+	if r.Method == http.MethodGet {
+		if !s.loadClonedClubEvent(w, r, club.ID, &data) {
+			return
+		}
+	}
 
 	status := http.StatusOK
 	if r.Method == http.MethodPost {
@@ -274,6 +283,66 @@ func (s *server) clubNewEvent(w http.ResponseWriter, r *http.Request, session mo
 		}
 	}
 	s.renderStatus(w, status, "club-event-editor", data)
+}
+
+func (s *server) loadClonedClubEvent(w http.ResponseWriter, r *http.Request, clubID uint64, data *clubEventEditorPage) bool {
+	fromEvent := r.URL.Query().Get("from_event")
+	fromSub := r.URL.Query().Get("from_submission")
+	if fromEvent == "" && fromSub == "" {
+		return true
+	}
+	if fromEvent != "" && fromSub != "" {
+		http.Error(w, "Choose at most one event or submission to clone.", http.StatusBadRequest)
+		return false
+	}
+
+	db := s.db.WithContext(r.Context())
+	var cloned eventInput
+	if fromEvent != "" {
+		eventID, err := strconv.ParseInt(fromEvent, 10, 64)
+		if err != nil || eventID <= 0 {
+			http.Error(w, "Invalid event ID.", http.StatusBadRequest)
+			return false
+		}
+		var event model.Event
+		if err := db.Where("id = ? AND club_id = ? AND source_id IS NULL", eventID, clubID).First(&event).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				http.Error(w, "Event not found.", http.StatusNotFound)
+				return false
+			}
+			s.internalError(w, err)
+			return false
+		}
+		cloned = s.eventInput(event)
+	} else {
+		reqID, err := strconv.ParseUint(fromSub, 10, 64)
+		if err != nil || reqID == 0 {
+			http.Error(w, "Invalid submission ID.", http.StatusBadRequest)
+			return false
+		}
+		var req model.ModerationRequest
+		if err := db.Where("id = ? AND club_id = ? AND kind IN ?", reqID, clubID,
+			[]string{model.ModerationKindEventCreate, model.ModerationKindEventUpdate}).First(&req).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				http.Error(w, "Submission not found.", http.StatusNotFound)
+				return false
+			}
+			s.internalError(w, err)
+			return false
+		}
+		if err := json.Unmarshal([]byte(req.Payload), &cloned); err != nil {
+			s.internalError(w, err)
+			return false
+		}
+	}
+
+	data.ClonedFrom = cmp.Or(cloned.Title, cloned.English.Title, "(Untitled event)")
+	cloned.ID = 0
+	cloned.Published = false
+	cloned.StartDate = ""
+	cloned.EndDate = ""
+	data.Input = cloned
+	return true
 }
 
 func (s *server) clubEditSubmission(w http.ResponseWriter, r *http.Request, session model.AdminSession) {

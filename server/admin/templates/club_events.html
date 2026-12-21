@@ -13,6 +13,7 @@
   <td>{{.UpdatedAt.UTC.Format "02 Jan 2006 15:04 UTC"}}</td>
   <td><div class="form-actions">
     {{if .CanEdit}}<a class="button button-secondary" href="/{{$.Club.ID}}/event-submissions/{{.ID}}">Edit</a>{{end}}
+    {{if .CanClone}}<a class="button button-secondary" href="/{{$.Club.ID}}/events/new?from_submission={{.ID}}">Clone</a>{{end}}
     {{if .CanWithdraw}}<form method="post" action="/{{$.Club.ID}}/event-submissions/{{.ID}}/withdraw"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="button button-quiet">Withdraw</button></form>{{end}}
   </div></td>
 </tr>
@@ -30,6 +31,7 @@
   <div class="event-meta"><span class="badge {{if .Published}}event-published{{end}}">{{if .Published}}Published{{else}}Unpublished{{end}}</span></div>
   <div class="event-actions">
     <a class="button button-secondary" href="/{{$.Club.ID}}/events/{{.ID}}">Edit</a>
+    <a class="button button-secondary" href="/{{$.Club.ID}}/events/new?from_event={{.ID}}">Clone</a>
     {{if .Published}}<form method="post" action="/{{$.Club.ID}}/events/{{.ID}}/unpublish"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="button button-quiet">Unpublish</button></form>{{end}}
   </div>
 </article>

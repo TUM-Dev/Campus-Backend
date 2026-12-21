@@ -4,6 +4,7 @@
   {{if .Status}}<span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>{{end}}
 </div>
 {{if .Saved}}<p class="notice event-message" role="status">Saved. Submit for review when ready so an admin can publish it.</p>{{end}}
+{{if .ClonedFrom}}<p class="notice event-message">Cloned from "{{.ClonedFrom}}". Pick a new date and review the details before saving or submitting.</p>{{end}}
 {{if .ReviewNote}}<p class="notice notice-warning event-message">Admin feedback: {{.ReviewNote}}</p>{{end}}
 {{if .IsLiveEdit}}<p class="notice event-message">Changes stay hidden from students until an admin approves them.</p>{{end}}
 {{if .Error}}<p class="notice notice-warning event-message" role="alert">{{.Error}}</p>{{end}}
