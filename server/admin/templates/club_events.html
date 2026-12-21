@@ -1,5 +1,5 @@
 {{define "club-events"}}{{template "club-header" .}}
-<div class="event-heading"><div><h2>Events</h2><span class="muted">New events and edits are reviewed by admins before publishing. Dates use Europe/Berlin.</span></div><a class="button button-primary" href="/{{.Club.ID}}/events/new">New event</a></div>
+<div class="event-heading"><div><h2>Events</h2><span class="muted">New events and edits are reviewed by admins before publishing. Dates use Europe/Berlin.</span></div><a class="button button-primary" href="/{{.Club.ID}}/events/new">{{template "icon-plus"}}New event</a></div>
 <section class="panel">
 <div class="panel-heading"><h2>Submissions &amp; drafts</h2></div>
 {{if .Submissions}}
@@ -12,9 +12,9 @@
   <td><span class="badge {{.StatusClass}}">{{.StatusLabel}}</span></td>
   <td>{{.UpdatedAt.UTC.Format "02 Jan 2006 15:04 UTC"}}</td>
   <td><div class="form-actions">
-    {{if .CanEdit}}<a class="button button-secondary" href="/{{$.Club.ID}}/event-submissions/{{.ID}}">Edit</a>{{end}}
-    {{if .CanClone}}<a class="button button-secondary" href="/{{$.Club.ID}}/events/new?from_submission={{.ID}}">Clone</a>{{end}}
-    {{if .CanWithdraw}}<form method="post" action="/{{$.Club.ID}}/event-submissions/{{.ID}}/withdraw"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="button button-quiet">Withdraw</button></form>{{end}}
+    {{if .CanEdit}}<a class="button button-secondary" href="/{{$.Club.ID}}/event-submissions/{{.ID}}">{{template "icon-edit"}}Edit</a>{{end}}
+    {{if .CanClone}}<a class="button button-secondary" href="/{{$.Club.ID}}/events/new?from_submission={{.ID}}">{{template "icon-copy"}}Clone</a>{{end}}
+    {{if .CanWithdraw}}<form method="post" action="/{{$.Club.ID}}/event-submissions/{{.ID}}/withdraw"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="button button-quiet">{{template "icon-undo"}}Withdraw</button></form>{{end}}
   </div></td>
 </tr>
 {{end}}
@@ -30,9 +30,9 @@
   {{template "event-details" .}}
   <div class="event-meta"><span class="badge {{if .Published}}event-published{{end}}">{{if .Published}}Published{{else}}Unpublished{{end}}</span></div>
   <div class="event-actions">
-    <a class="button button-secondary" href="/{{$.Club.ID}}/events/{{.ID}}">Edit</a>
-    <a class="button button-secondary" href="/{{$.Club.ID}}/events/new?from_event={{.ID}}">Clone</a>
-    {{if .Published}}<form method="post" action="/{{$.Club.ID}}/events/{{.ID}}/unpublish"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="button button-quiet">Unpublish</button></form>{{end}}
+    <a class="button button-secondary" href="/{{$.Club.ID}}/events/{{.ID}}">{{template "icon-edit"}}Edit</a>
+    <a class="button button-secondary" href="/{{$.Club.ID}}/events/new?from_event={{.ID}}">{{template "icon-copy"}}Clone</a>
+    {{if .Published}}<form method="post" action="/{{$.Club.ID}}/events/{{.ID}}/unpublish"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="button button-quiet">{{template "icon-eye-off"}}Unpublish</button></form>{{end}}
   </div>
 </article>
 {{end}}

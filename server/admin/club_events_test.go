@@ -120,6 +120,15 @@ func TestClubPortalEventsAndIsolation(t *testing.T) {
 	require.NoError(t, db.First(&live, live.ID).Error)
 	require.Equal(t, "Original Live", live.Title)
 
+	eventsPageResp := clubsRequest(handler, http.MethodGet, fmt.Sprintf("/%d/events", clubA.ID), nil, alphaCookie)
+	require.Equal(t, http.StatusOK, eventsPageResp.Code, eventsPageResp.Body.String())
+	eventsPage := eventsPageResp.Body.String()
+	require.Contains(t, eventsPage, `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New event`)
+	require.Contains(t, eventsPage, `<path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/><path d="m14.5 5.5 3 3"/></svg>Edit`)
+	require.Contains(t, eventsPage, `<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>Clone`)
+	require.Contains(t, eventsPage, `<path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>Withdraw`)
+	require.Contains(t, eventsPage, `<path d="M3 3l18 18"/></svg>Unpublish`)
+
 	require.Equal(t, http.StatusSeeOther, clubsRequest(handler, http.MethodPost,
 		fmt.Sprintf("/%d/events/%d/unpublish", clubA.ID, live.ID),
 		url.Values{"csrf": {alphaSess.CSRFToken}}, alphaCookie).Code)
@@ -256,8 +265,8 @@ func TestClubPortalCloneEvent(t *testing.T) {
 	eventsResp := clubsRequest(handler, http.MethodGet, fmt.Sprintf("/%d/events", clubA.ID), nil, alphaCookie)
 	require.Equal(t, http.StatusOK, eventsResp.Code)
 	eventsHTML := eventsResp.Body.String()
-	require.Contains(t, eventsHTML, fmt.Sprintf(`href="/%d/events/new?from_event=%d">Clone</a>`, clubA.ID, liveA.ID))
-	require.Contains(t, eventsHTML, fmt.Sprintf(`href="/%d/events/new?from_submission=%d">Clone</a>`, clubA.ID, subA.ID))
+	require.Contains(t, eventsHTML, fmt.Sprintf(`href="/%d/events/new?from_event=%d"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>Clone</a>`, clubA.ID, liveA.ID))
+	require.Contains(t, eventsHTML, fmt.Sprintf(`href="/%d/events/new?from_submission=%d"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>Clone</a>`, clubA.ID, subA.ID))
 
 	// 2. Cloning a live club event pre-fills fields and times, clears dates, and posts to /events/new.
 	cloneEventResp := clubsRequest(handler, http.MethodGet, fmt.Sprintf("/%d/events/new?from_event=%d", clubA.ID, liveA.ID), nil, alphaCookie)

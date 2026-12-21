@@ -16,7 +16,7 @@
 {{end}}
 
 {{define "events"}}{{template "header" .}}
-<div class="event-heading"><div><h2>Events</h2><span class="muted">All dates and times use Europe/Berlin.</span></div><a class="button button-primary" href="/events/new">New event</a></div>
+<div class="event-heading"><div><h2>Events</h2><span class="muted">All dates and times use Europe/Berlin.</span></div><a class="button button-primary" href="/events/new">{{template "icon-plus"}}New event</a></div>
 <form class="filter-bar" action="/events" method="get">
   <div class="form-field"><label for="period">Dates</label>
     <select name="period" id="period">
@@ -56,11 +56,11 @@
   {{if .Imported}}
     <form method="post" action="{{printf "/events/%d/visibility?%s" .ID $.Query}}">
       <input type="hidden" name="csrf" value="{{$.CSRF}}">
-      {{if .Published}}<button class="button button-secondary" name="action" value="hide">Hide</button>
-      {{else}}<button class="button button-secondary" name="action" value="restore">Restore</button>{{end}}
+      {{if .Published}}<button class="button button-secondary" name="action" value="hide">{{template "icon-eye-off"}}Hide</button>
+      {{else}}<button class="button button-secondary" name="action" value="restore">{{template "icon-eye"}}Restore</button>{{end}}
     </form>
   {{else}}
-    <a class="button button-secondary" href="/events/{{.ID}}">Edit</a>
+    <a class="button button-secondary" href="/events/{{.ID}}">{{template "icon-edit"}}Edit</a>
   {{end}}
   </div>
 </article>
