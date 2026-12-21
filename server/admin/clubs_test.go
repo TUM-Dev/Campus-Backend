@@ -344,3 +344,136 @@ func TestDeleteClubWorkspace(t *testing.T) {
 		require.Zero(t, sessCount, "iteration %d left unrevoked session", i)
 	}
 }
+
+func TestAdminClubDirectoryLinking(t *testing.T) {
+	db := utils.SetupTestContainer(context.Background(), t)
+	handler, sessions := samlModeHandler(t, db, "admin@tum.de")
+	adminCookie, adminSession := startSession(t, db, sessions, "admin@tum.de", "Admin")
+	csrf := adminSession.CSRFToken
+
+	clubA := model.ClubAccount{Name: "TUM Dev", AddedBy: "admin@tum.de"}
+	clubB := model.ClubAccount{Name: "Other Workspace", AddedBy: "admin@tum.de"}
+	require.NoError(t, db.Create(&[]*model.ClubAccount{&clubA, &clubB}).Error)
+
+	clubColDE := model.StudentClubCollection{Name: "Tech", Language: model.FeedGerman}
+	clubColEN := model.StudentClubCollection{Name: "Tech", Language: model.FeedEnglish}
+	councilCol := model.StudentCouncilCollection{Name: "CIT", Language: model.FeedGerman}
+	require.NoError(t, db.Create(&[]*model.StudentClubCollection{&clubColDE, &clubColEN}).Error)
+	require.NoError(t, db.Create(&councilCol).Error)
+
+	scDE := model.StudentClub{Name: "TUM Dev", Language: model.FeedGerman, LinkUrl: null.StringFrom("https://TUM.Dev/"), StudentClubCollectionID: clubColDE.ID}
+	scEN := model.StudentClub{Name: "TUM Dev", Language: model.FeedEnglish, LinkUrl: null.StringFrom("https://tum.dev"), StudentClubCollectionID: clubColEN.ID}
+	scNoURL := model.StudentClub{Name: "Chess Club", Language: model.FeedGerman, StudentClubCollectionID: clubColDE.ID}
+	council := model.StudentCouncil{Name: "MPIC", Language: model.FeedGerman, StudentCouncilCollectionID: councilCol.ID}
+	require.NoError(t, db.Create(&[]*model.StudentClub{&scDE, &scEN, &scNoURL}).Error)
+	require.NoError(t, db.Create(&council).Error)
+
+	// Invalid targets and missing entries.
+	require.Equal(t, http.StatusBadRequest, adminRequest(handler, http.MethodPost, fmt.Sprintf("/clubs/%d/directory", clubA.ID),
+		url.Values{"csrf": {csrf}, "target": {"bad"}}, adminCookie).Code)
+	require.Equal(t, http.StatusNotFound, adminRequest(handler, http.MethodPost, fmt.Sprintf("/clubs/%d/directory", clubA.ID),
+		url.Values{"csrf": {csrf}, "target": {"club:url:https://missing.example"}}, adminCookie).Code)
+
+	// Link club entry by URL and verify duplicate/cross-club/name-collision rejection.
+	resp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/clubs/%d/directory", clubA.ID),
+		url.Values{"csrf": {csrf}, "target": {"club:url:https://tum.dev"}}, adminCookie)
+	require.Equal(t, http.StatusSeeOther, resp.Code, resp.Body.String())
+
+	require.Equal(t, http.StatusConflict, adminRequest(handler, http.MethodPost, fmt.Sprintf("/clubs/%d/directory", clubB.ID),
+		url.Values{"csrf": {csrf}, "target": {"club:url:https://tum.dev/"}}, adminCookie).Code)
+	require.Equal(t, http.StatusConflict, adminRequest(handler, http.MethodPost, fmt.Sprintf("/clubs/%d/directory", clubB.ID),
+		url.Values{"csrf": {csrf}, "target": {"club:name:tum dev"}}, adminCookie).Code)
+
+	// Link council entry by name.
+	resp = adminRequest(handler, http.MethodPost, fmt.Sprintf("/clubs/%d/directory", clubA.ID),
+		url.Values{"csrf": {csrf}, "target": {"council:name:MPIC"}}, adminCookie)
+	require.Equal(t, http.StatusSeeOther, resp.Code, resp.Body.String())
+
+	// Concurrent link attempts on the same unlinked entry yield one 303 and one 409.
+	start := make(chan struct{})
+	codes := make([]int, 2)
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		<-start
+		codes[0] = adminRequest(handler, http.MethodPost, fmt.Sprintf("/clubs/%d/directory", clubA.ID),
+			url.Values{"csrf": {csrf}, "target": {"club:name:chess club"}}, adminCookie).Code
+	}()
+	go func() {
+		defer wg.Done()
+		<-start
+		codes[1] = adminRequest(handler, http.MethodPost, fmt.Sprintf("/clubs/%d/directory", clubB.ID),
+			url.Values{"csrf": {csrf}, "target": {"club:name:chess club"}}, adminCookie).Code
+	}()
+	close(start)
+	wg.Wait()
+	slices.Sort(codes)
+	require.Equal(t, []int{http.StatusSeeOther, http.StatusConflict}, codes)
+
+	// Verify /clubs, /clubs/{id}, /groups, and /councils display linked status.
+	clubsBody := adminRequest(handler, http.MethodGet, "/clubs", nil, adminCookie).Body.String()
+	require.Contains(t, clubsBody, "Linked")
+
+	detailBody := adminRequest(handler, http.MethodGet, fmt.Sprintf("/clubs/%d", clubA.ID), nil, adminCookie).Body.String()
+	require.Contains(t, detailBody, "Matched (DE, EN)")
+	require.Contains(t, detailBody, "Matched (DE)")
+	require.NotContains(t, detailBody, `value="club:url:https://tum.dev"`)
+
+	groupsBody := adminRequest(handler, http.MethodGet, "/groups", nil, adminCookie).Body.String()
+	require.Contains(t, groupsBody, fmt.Sprintf(`href="/clubs/%d"`, clubA.ID))
+	councilsBody := adminRequest(handler, http.MethodGet, "/councils", nil, adminCookie).Body.String()
+	require.Contains(t, councilsBody, fmt.Sprintf(`href="/clubs/%d"`, clubA.ID))
+
+	// Removing scraped council rows marks the link as "Not in directory" without deleting it.
+	require.NoError(t, db.Unscoped().Delete(&council).Error)
+	detailBody = adminRequest(handler, http.MethodGet, fmt.Sprintf("/clubs/%d", clubA.ID), nil, adminCookie).Body.String()
+	require.Contains(t, detailBody, "Not in directory")
+
+	// Unlink council link and check 404 on repeat.
+	var councilLink model.ClubDirectoryLink
+	require.NoError(t, db.First(&councilLink, "club_id = ? AND directory_kind = ?", clubA.ID, model.DirectoryKindCouncil).Error)
+	require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost,
+		fmt.Sprintf("/clubs/%d/directory/%d/unlink", clubA.ID, councilLink.ID),
+		url.Values{"csrf": {csrf}}, adminCookie).Code)
+	require.Equal(t, http.StatusNotFound, adminRequest(handler, http.MethodPost,
+		fmt.Sprintf("/clubs/%d/directory/%d/unlink", clubA.ID, councilLink.ID),
+		url.Values{"csrf": {csrf}}, adminCookie).Code)
+
+	// Audit history contains link and unlink events.
+	auditBody := adminRequest(handler, http.MethodGet, "/audit?kind=club", nil, adminCookie).Body.String()
+	require.Contains(t, auditBody, "Club directory entry linked")
+	require.Contains(t, auditBody, "Club directory entry unlinked")
+
+	// Linking, unlinking a feed, and deleting a club workspace bump news_cache_versions.
+	readVersion := func() uint64 {
+		var v model.NewsCacheVersion
+		require.NoError(t, db.First(&v, 1).Error)
+		return v.Version
+	}
+	icon := model.File{Name: "icon.png", Path: "news/sources/", Downloaded: null.BoolFrom(true)}
+	require.NoError(t, db.Create(&icon).Error)
+	feed := model.NewsSource{Title: "Club News", FileID: icon.File, Language: model.FeedMixed}
+	require.NoError(t, db.Create(&feed).Error)
+
+	v0 := readVersion()
+	require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost,
+		fmt.Sprintf("/clubs/%d/sources", clubA.ID),
+		url.Values{"csrf": {csrf}, "source_id": {fmt.Sprintf("%d", feed.Source)}}, adminCookie).Code)
+	v1 := readVersion()
+	require.Greater(t, v1, v0)
+
+	require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost,
+		fmt.Sprintf("/clubs/%d/sources/%d/unlink", clubA.ID, feed.Source),
+		url.Values{"csrf": {csrf}}, adminCookie).Code)
+	v2 := readVersion()
+	require.Greater(t, v2, v1)
+
+	require.Equal(t, http.StatusSeeOther, adminRequest(handler, http.MethodPost,
+		fmt.Sprintf("/clubs/%d/delete", clubA.ID),
+		url.Values{"csrf": {csrf}, "confirm": {"on"}}, adminCookie).Code)
+	require.Greater(t, readVersion(), v2)
+	var remainingLinks int64
+	require.NoError(t, db.Model(&model.ClubDirectoryLink{}).Where("club_id = ?", clubA.ID).Count(&remainingLinks).Error)
+	require.Zero(t, remainingLinks)
+}

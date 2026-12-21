@@ -5,20 +5,39 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/TUM-Dev/Campus-Backend/server/model"
 	"github.com/go-sql-driver/mysql"
+	"github.com/guregu/null"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
 type clubListRow struct {
 	model.ClubAccount
-	MemberCount  int64
-	SourceCount  int64
-	PendingCount int64
+	MemberCount    int64
+	SourceCount    int64
+	DirectoryCount int64
+	PendingCount   int64
+}
+
+type clubDirectoryRow struct {
+	ID          uint64
+	KindLabel   string
+	DisplayName string
+	MatchLabel  string
+	Matched     bool
+	Languages   string
+}
+
+type directoryOption struct {
+	Value string
+	Label string
 }
 
 type clubsPage struct {
@@ -30,17 +49,21 @@ type clubsPage struct {
 
 type clubDetailPage struct {
 	page
-	Club             model.ClubAccount
-	Members          []model.ClubMember
-	LinkedSources    []model.NewsSource
-	AvailableSources []model.NewsSource
+	Club              model.ClubAccount
+	Members           []model.ClubMember
+	LinkedSources     []model.NewsSource
+	AvailableSources  []model.NewsSource
+	LinkedDirectory   []clubDirectoryRow
+	AvailableClubs    []directoryOption
+	AvailableCouncils []directoryOption
 }
 
 var (
-	errDuplicateClubName   = errors.New("a club workspace with this name already exists")
-	errDuplicateClubMember = errors.New("this subject is already allowlisted for this club")
-	errSourceAlreadyLinked = errors.New("this feed is already linked to a club")
-	errRetrySubjectLocks   = errors.New("club membership changed before lock")
+	errDuplicateClubName      = errors.New("a club workspace with this name already exists")
+	errDuplicateClubMember    = errors.New("this subject is already allowlisted for this club")
+	errSourceAlreadyLinked    = errors.New("this feed is already linked to a club")
+	errDirectoryAlreadyLinked = errors.New("this directory entry is already linked to a club")
+	errRetrySubjectLocks      = errors.New("club membership changed before lock")
 )
 
 func isDuplicateKey(err error) bool {
@@ -63,6 +86,7 @@ func (s *server) clubs(w http.ResponseWriter, r *http.Request, session model.Adm
 		Select(`club_accounts.*,
 			(SELECT COUNT(*) FROM club_members WHERE club_members.club_id = club_accounts.id) AS member_count,
 			(SELECT COUNT(*) FROM club_news_sources WHERE club_news_sources.club_id = club_accounts.id) AS source_count,
+			(SELECT COUNT(*) FROM club_directory_links WHERE club_directory_links.club_id = club_accounts.id) AS directory_count,
 			(SELECT COUNT(*) FROM moderation_requests WHERE moderation_requests.club_id = club_accounts.id AND moderation_requests.status = ?) AS pending_count`,
 			model.ModerationStatusPending).
 		Order("club_accounts.name ASC, club_accounts.id ASC").
@@ -164,6 +188,9 @@ func (s *server) deleteClub(w http.ResponseWriter, r *http.Request, session mode
 				}
 				actualSubjects = append(actualSubjects, member.Subject)
 			}
+			if err := bumpNewsCacheVersion(tx); err != nil {
+				return err
+			}
 			if err := tx.Delete(&club).Error; err != nil {
 				return err
 			}
@@ -234,12 +261,46 @@ func (s *server) clubDetail(w http.ResponseWriter, r *http.Request, session mode
 		s.internalError(w, err)
 		return
 	}
+	var allLinks []model.ClubDirectoryLink
+	if err := db.Order("directory_kind ASC, display_name ASC, id ASC").Find(&allLinks).Error; err != nil {
+		s.internalError(w, err)
+		return
+	}
+	dirEntries, err := loadScrapedDirectoryEntries(db)
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	linkIndex := model.NewDirectoryLinkIndex(allLinks)
+	var linkedDir []clubDirectoryRow
+	for _, link := range allLinks {
+		if link.ClubID != club.ID {
+			continue
+		}
+		langs := matchedLanguages(link, dirEntries)
+		matchLabel := "Name: " + link.MatchKey
+		if link.MatchType == model.DirectoryMatchURL {
+			matchLabel = "URL: " + link.MatchKey
+		}
+		linkedDir = append(linkedDir, clubDirectoryRow{
+			ID:          link.ID,
+			KindLabel:   directoryKindLabel(link.DirectoryKind),
+			DisplayName: link.DisplayName,
+			MatchLabel:  matchLabel,
+			Matched:     len(langs) > 0,
+			Languages:   strings.Join(langs, ", "),
+		})
+	}
+	availableClubs, availableCouncils := buildDirectoryOptions(dirEntries, linkIndex)
 	s.render(w, "club-detail", clubDetailPage{
-		page:             basePage(club.Name, "clubs", session),
-		Club:             club,
-		Members:          members,
-		LinkedSources:    linked,
-		AvailableSources: available,
+		page:              basePage(club.Name, "clubs", session),
+		Club:              club,
+		Members:           members,
+		LinkedSources:     linked,
+		AvailableSources:  available,
+		LinkedDirectory:   linkedDir,
+		AvailableClubs:    availableClubs,
+		AvailableCouncils: availableCouncils,
 	})
 }
 
@@ -362,6 +423,9 @@ func (s *server) linkClubSource(w http.ResponseWriter, r *http.Request, session 
 		return
 	}
 	err = s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
+		if err := bumpNewsCacheVersion(tx); err != nil {
+			return err
+		}
 		var source model.NewsSource
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&source, sourceID).Error; err != nil {
 			return err
@@ -413,6 +477,9 @@ func (s *server) unlinkClubSource(w http.ResponseWriter, r *http.Request, sessio
 		return
 	}
 	err = s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
+		if err := bumpNewsCacheVersion(tx); err != nil {
+			return err
+		}
 		var club model.ClubAccount
 		if err := tx.First(&club, clubID).Error; err != nil {
 			return err
@@ -434,6 +501,296 @@ func (s *server) unlinkClubSource(w http.ResponseWriter, r *http.Request, sessio
 	})
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		http.Error(w, "Linked feed not found.", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/clubs/%d", clubID), http.StatusSeeOther)
+}
+
+type scrapedDirectoryRow struct {
+	kind     string
+	name     string
+	language string
+	linkURL  null.String
+}
+
+func loadScrapedDirectoryEntries(db *gorm.DB) ([]scrapedDirectoryRow, error) {
+	clubs, err := loadScrapedDirectoryKind(db, model.DirectoryKindClub)
+	if err != nil {
+		return nil, err
+	}
+	councils, err := loadScrapedDirectoryKind(db, model.DirectoryKindCouncil)
+	if err != nil {
+		return nil, err
+	}
+	return append(clubs, councils...), nil
+}
+
+func loadScrapedDirectoryKind(db *gorm.DB, kind string) ([]scrapedDirectoryRow, error) {
+	rows := make([]scrapedDirectoryRow, 0)
+	if kind == model.DirectoryKindCouncil {
+		var councils []model.StudentCouncil
+		if err := db.Select("name", "language", "link_url").Order("name ASC, id ASC").Find(&councils).Error; err != nil {
+			return nil, err
+		}
+		for _, c := range councils {
+			rows = append(rows, scrapedDirectoryRow{kind: kind, name: c.Name, language: c.Language, linkURL: c.LinkUrl})
+		}
+		return rows, nil
+	}
+	var clubs []model.StudentClub
+	if err := db.Select("name", "language", "link_url").Order("name ASC, id ASC").Find(&clubs).Error; err != nil {
+		return nil, err
+	}
+	for _, c := range clubs {
+		rows = append(rows, scrapedDirectoryRow{kind: kind, name: c.Name, language: c.Language, linkURL: c.LinkUrl})
+	}
+	return rows, nil
+}
+
+func shortLang(lang string) string {
+	switch lang {
+	case "German":
+		return "DE"
+	case "English":
+		return "EN"
+	default:
+		return lang
+	}
+}
+
+func linkMatchesRow(link model.ClubDirectoryLink, row scrapedDirectoryRow) bool {
+	if link.DirectoryKind != row.kind {
+		return false
+	}
+	if link.MatchType == model.DirectoryMatchURL {
+		return row.linkURL.Valid && model.NormalizeDirectoryURL(row.linkURL.String) == link.MatchKey
+	}
+	return model.NormalizeDirectoryName(row.name) == link.MatchKey
+}
+
+func matchedLanguages(link model.ClubDirectoryLink, entries []scrapedDirectoryRow) []string {
+	var langs []string
+	for _, row := range entries {
+		if !linkMatchesRow(link, row) {
+			continue
+		}
+		code := shortLang(row.language)
+		if !slices.Contains(langs, code) {
+			langs = append(langs, code)
+		}
+	}
+	sort.Strings(langs)
+	return langs
+}
+
+func buildDirectoryOptions(entries []scrapedDirectoryRow, linkIndex *model.DirectoryLinkIndex) (clubs, councils []directoryOption) {
+	type optKey struct {
+		kind      string
+		matchType string
+		matchKey  string
+	}
+	type agg struct {
+		key    optKey
+		name   string
+		langs  []string
+		rawURL string
+	}
+	byKey := make(map[optKey]*agg)
+	for _, row := range entries {
+		if _, claimed := linkIndex.ClubID(row.kind, row.name, row.linkURL); claimed {
+			continue
+		}
+		mt, mk := model.DirectoryTargetForEntry(row.name, row.linkURL)
+		if mk == "" {
+			continue
+		}
+		k := optKey{kind: row.kind, matchType: mt, matchKey: mk}
+		item, ok := byKey[k]
+		if !ok {
+			item = &agg{key: k, name: row.name, rawURL: row.linkURL.String}
+			byKey[k] = item
+		}
+		code := shortLang(row.language)
+		if !slices.Contains(item.langs, code) {
+			item.langs = append(item.langs, code)
+		}
+	}
+	nameCounts := make(map[string]int)
+	for _, item := range byKey {
+		nameCounts[item.key.kind+":"+strings.ToLower(item.name)]++
+	}
+	for _, item := range byKey {
+		sort.Strings(item.langs)
+		label := item.name
+		if len(item.langs) > 0 {
+			label += " (" + strings.Join(item.langs, ", ") + ")"
+		}
+		if nameCounts[item.key.kind+":"+strings.ToLower(item.name)] > 1 && item.key.matchType == model.DirectoryMatchURL {
+			label += " — " + item.key.matchKey
+		}
+		opt := directoryOption{
+			Value: item.key.kind + ":" + item.key.matchType + ":" + item.key.matchKey,
+			Label: label,
+		}
+		if item.key.kind == model.DirectoryKindCouncil {
+			councils = append(councils, opt)
+		} else {
+			clubs = append(clubs, opt)
+		}
+	}
+	byLabel := func(a, b directoryOption) int {
+		if cmp := strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)); cmp != 0 {
+			return cmp
+		}
+		return strings.Compare(a.Value, b.Value)
+	}
+	slices.SortFunc(clubs, byLabel)
+	slices.SortFunc(councils, byLabel)
+	return clubs, councils
+}
+
+func parseDirectoryTarget(raw string) (kind, matchType, matchKey string, err error) {
+	parts := strings.SplitN(raw, ":", 3)
+	if len(parts) != 3 {
+		return "", "", "", errors.New("choose a valid directory entry")
+	}
+	kind, matchType, rawKey := parts[0], parts[1], parts[2]
+	if kind != model.DirectoryKindClub && kind != model.DirectoryKindCouncil {
+		return "", "", "", errors.New("invalid directory entry type")
+	}
+	switch matchType {
+	case model.DirectoryMatchURL:
+		matchKey = model.NormalizeDirectoryURL(rawKey)
+		u, parseErr := url.Parse(matchKey)
+		if parseErr != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return "", "", "", errors.New("invalid directory entry URL")
+		}
+	case model.DirectoryMatchName:
+		matchKey = model.NormalizeDirectoryName(rawKey)
+	default:
+		return "", "", "", errors.New("invalid directory match type")
+	}
+	if matchKey == "" || len(matchKey) > 255 {
+		return "", "", "", errors.New("invalid directory match key")
+	}
+	return kind, matchType, matchKey, nil
+}
+
+func (s *server) linkClubDirectory(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
+	clubID, err := parseClubID(r)
+	if err != nil {
+		http.Error(w, "Invalid club ID.", http.StatusBadRequest)
+		return
+	}
+	kind, matchType, matchKey, err := parseDirectoryTarget(r.PostForm.Get("target"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	err = s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
+		var club model.ClubAccount
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&club, clubID).Error; err != nil {
+			return err
+		}
+		entries, err := loadScrapedDirectoryKind(tx, kind)
+		if err != nil {
+			return err
+		}
+		candidate := model.ClubDirectoryLink{DirectoryKind: kind, MatchType: matchType, MatchKey: matchKey}
+		var matched []scrapedDirectoryRow
+		for _, row := range entries {
+			if linkMatchesRow(candidate, row) {
+				matched = append(matched, row)
+			}
+		}
+		if len(matched) == 0 {
+			return gorm.ErrRecordNotFound
+		}
+		var existingLinks []model.ClubDirectoryLink
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("directory_kind = ?", kind).Find(&existingLinks).Error; err != nil {
+			return err
+		}
+		existingIndex := model.NewDirectoryLinkIndex(existingLinks)
+		for _, row := range matched {
+			if _, claimed := existingIndex.ClubID(kind, row.name, row.linkURL); claimed {
+				return errDirectoryAlreadyLinked
+			}
+		}
+		displayName := matched[0].name
+		if len(displayName) > 255 {
+			displayName = displayName[:255]
+		}
+		link := model.ClubDirectoryLink{
+			ClubID:        club.ID,
+			DirectoryKind: kind,
+			MatchType:     matchType,
+			MatchKey:      matchKey,
+			DisplayName:   displayName,
+		}
+		if err := tx.Create(&link).Error; err != nil {
+			if isDuplicateKey(err) {
+				return errDirectoryAlreadyLinked
+			}
+			return err
+		}
+		return recordChange(tx, session.Subject, clubDirectoryLinked, clubChange{
+			ClubID:        club.ID,
+			ClubName:      club.Name,
+			DirectoryKind: kind,
+			DirectoryName: displayName,
+			DirectoryKey:  matchKey,
+		})
+	})
+	switch {
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		http.Error(w, "Club or directory entry not found.", http.StatusNotFound)
+	case errors.Is(err, errDirectoryAlreadyLinked):
+		http.Error(w, err.Error(), http.StatusConflict)
+	case err != nil:
+		s.internalError(w, err)
+	default:
+		http.Redirect(w, r, fmt.Sprintf("/clubs/%d", clubID), http.StatusSeeOther)
+	}
+}
+
+func (s *server) unlinkClubDirectory(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
+	clubID, err := parseClubID(r)
+	if err != nil {
+		http.Error(w, "Invalid club ID.", http.StatusBadRequest)
+		return
+	}
+	linkID, err := strconv.ParseUint(r.PathValue("linkID"), 10, 64)
+	if err != nil || linkID == 0 {
+		http.Error(w, "Invalid directory link ID.", http.StatusBadRequest)
+		return
+	}
+	err = s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
+		var club model.ClubAccount
+		if err := tx.First(&club, clubID).Error; err != nil {
+			return err
+		}
+		var link model.ClubDirectoryLink
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND club_id = ?", linkID, club.ID).First(&link).Error; err != nil {
+			return err
+		}
+		if err := tx.Delete(&link).Error; err != nil {
+			return err
+		}
+		return recordChange(tx, session.Subject, clubDirectoryUnlinked, clubChange{
+			ClubID:        club.ID,
+			ClubName:      club.Name,
+			DirectoryKind: link.DirectoryKind,
+			DirectoryName: link.DisplayName,
+			DirectoryKey:  link.MatchKey,
+		})
+	})
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		http.Error(w, "Linked directory entry not found.", http.StatusNotFound)
 		return
 	}
 	if err != nil {

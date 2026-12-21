@@ -2,27 +2,94 @@ package backend
 
 import (
 	"context"
+	"slices"
+	"strconv"
 
 	pb "github.com/TUM-Dev/Campus-Backend/server/api/tumdev"
 	"github.com/TUM-Dev/Campus-Backend/server/model"
+	"github.com/guregu/null"
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
 
+type studentGroupLinks struct {
+	index   *model.DirectoryLinkIndex
+	sources map[uint64][]string
+}
+
+func (l *studentGroupLinks) clubID(kind, name string, linkURL null.String) (uint64, bool) {
+	if l == nil {
+		return 0, false
+	}
+	return l.index.ClubID(kind, name, linkURL)
+}
+
+func (l *studentGroupLinks) sourceIDs(clubID uint64) []string {
+	if l == nil {
+		return nil
+	}
+	ids := l.sources[clubID]
+	if len(ids) == 0 {
+		return nil
+	}
+	return slices.Clone(ids)
+}
+
+func (s *CampusServer) loadStudentGroupLinks(ctx context.Context, lang pb.Language) (*studentGroupLinks, error) {
+	var links []model.ClubDirectoryLink
+	if err := s.db.WithContext(ctx).Find(&links).Error; err != nil {
+		log.WithError(err).Error("Error while querying club directory links")
+		return nil, status.Error(codes.Internal, "could not query the student groups. Please retry later")
+	}
+	result := &studentGroupLinks{
+		index:   model.NewDirectoryLinkIndex(links),
+		sources: make(map[uint64][]string),
+	}
+	if len(links) == 0 {
+		return result, nil
+	}
+	seen := make(map[uint64]struct{}, len(links))
+	clubIDs := make([]uint64, 0, len(links))
+	for _, link := range links {
+		if _, ok := seen[link.ClubID]; !ok {
+			seen[link.ClubID] = struct{}{}
+			clubIDs = append(clubIDs, link.ClubID)
+		}
+	}
+	var clubSources []model.ClubNewsSource
+	if err := s.db.WithContext(ctx).
+		Where("club_id IN ?", clubIDs).
+		Where("source_id IN (?)", preferredFeedIDs(s.db, lang.String(), 0)).
+		Order("source_id ASC").
+		Find(&clubSources).Error; err != nil {
+		log.WithError(err).Error("Error while querying club news sources")
+		return nil, status.Error(codes.Internal, "could not query the student groups. Please retry later")
+	}
+	for _, cs := range clubSources {
+		result.sources[cs.ClubID] = append(result.sources[cs.ClubID], strconv.FormatInt(cs.SourceID, 10))
+	}
+	return result, nil
+}
+
 func (s *CampusServer) ListStudentGroup(ctx context.Context, req *pb.ListStudentGroupRequest) (*pb.ListStudentGroupReply, error) {
-	clubs, err := s.getStudentClubCollections(ctx, req.GetLanguage())
+	lang := req.GetLanguage()
+	links, err := s.loadStudentGroupLinks(ctx, lang)
 	if err != nil {
 		return nil, err
 	}
-	councils, err := s.getStudentCouncilCollections(ctx, req.GetLanguage())
+	clubs, err := s.getStudentClubCollections(ctx, lang, links)
+	if err != nil {
+		return nil, err
+	}
+	councils, err := s.getStudentCouncilCollections(ctx, lang, links)
 	if err != nil {
 		return nil, err
 	}
 	return &pb.ListStudentGroupReply{StudentClubs: clubs, StudentCouncils: councils}, nil
 }
 
-func (s *CampusServer) getStudentCouncilCollections(ctx context.Context, lang pb.Language) ([]*pb.StudentCouncilCollection, error) {
+func (s *CampusServer) getStudentCouncilCollections(ctx context.Context, lang pb.Language, links *studentGroupLinks) ([]*pb.StudentCouncilCollection, error) {
 	var dbCouncils []model.StudentCouncil
 	if err := s.db.WithContext(ctx).
 		Where(&model.StudentCouncil{Language: lang.String()}).
@@ -70,6 +137,12 @@ func (s *CampusServer) getStudentCouncilCollections(ctx context.Context, lang pb
 		if dbCouncil.Image != nil {
 			cov := dbCouncil.Image.FullExternalUrl()
 			resCouncil.CoverUrl = &cov
+		}
+		if clubID, ok := links.clubID(model.DirectoryKindCouncil, dbCouncil.Name, dbCouncil.LinkUrl); ok {
+			resCouncil.ClubId = &clubID
+			if sourceIDs := links.sourceIDs(clubID); len(sourceIDs) > 0 {
+				resCouncil.LinkedSourceIds = sourceIDs
+			}
 		}
 		collection.Councils = append(collection.Councils, resCouncil)
 	}

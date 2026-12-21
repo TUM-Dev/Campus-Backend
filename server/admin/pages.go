@@ -263,15 +263,22 @@ func checkFeedGroup(tx *gorm.DB, input feedInput) error {
 	return nil
 }
 
+func bumpNewsCacheVersion(tx *gorm.DB) error {
+	version := tx.Model(&model.NewsCacheVersion{}).Where("id = ?", 1).UpdateColumn("version", gorm.Expr("version + 1"))
+	if version.Error != nil {
+		return version.Error
+	}
+	if version.RowsAffected != 1 {
+		return errors.New("news cache version is missing")
+	}
+	return nil
+}
+
 func applyFeedSave(tx *gorm.DB, subject string, input feedInput) (model.NewsSource, error) {
 	// Lock the version row first so concurrent feed saves cannot both
 	// validate against an empty group. Failed saves roll back this bump.
-	version := tx.Model(&model.NewsCacheVersion{}).Where("id = ?", 1).UpdateColumn("version", gorm.Expr("version + 1"))
-	if version.Error != nil {
-		return model.NewsSource{}, version.Error
-	}
-	if version.RowsAffected != 1 {
-		return model.NewsSource{}, errors.New("news cache version is missing")
+	if err := bumpNewsCacheVersion(tx); err != nil {
+		return model.NewsSource{}, err
 	}
 	var source model.NewsSource
 	if input.ID != 0 {
@@ -369,6 +376,8 @@ func (s *server) saveFeed(w http.ResponseWriter, r *http.Request, session model.
 type directoryEntry struct {
 	Name, Language, Collection, ImageURL string
 	Description, LinkURL, ImageCaption   null.String
+	ClubID                               uint64
+	ClubName                             string
 }
 
 type directoryPage struct {
@@ -385,15 +394,29 @@ func localImageURL(file *model.File) string {
 	return (&url.URL{Path: "/files/" + file.Path + file.Name}).String()
 }
 
+func (s *server) loadDirectoryLinkIndex(db *gorm.DB, kind string) (*model.DirectoryLinkIndex, error) {
+	var links []model.ClubDirectoryLink
+	if err := db.Preload("Club").Where("directory_kind = ?", kind).Find(&links).Error; err != nil {
+		return nil, err
+	}
+	return model.NewDirectoryLinkIndex(links), nil
+}
+
 func (s *server) groups(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
 	paging, err := requestedPage(r)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	db := s.db.WithContext(r.Context())
 	var groups []model.StudentClub
-	if err := s.db.WithContext(r.Context()).Preload("StudentClubCollection").Preload("Image").
+	if err := db.Preload("StudentClubCollection").Preload("Image").
 		Order("name").Order("id").Offset((paging.Number - 1) * pageSize).Limit(pageSize + 1).Find(&groups).Error; err != nil {
+		s.internalError(w, err)
+		return
+	}
+	linkIndex, err := s.loadDirectoryLinkIndex(db, model.DirectoryKindClub)
+	if err != nil {
 		s.internalError(w, err)
 		return
 	}
@@ -403,11 +426,16 @@ func (s *server) groups(w http.ResponseWriter, r *http.Request, session model.Ad
 	}
 	data := directoryPage{page: basePage("Student groups", "groups", session), pagination: paging}
 	for _, group := range groups {
-		data.Entries = append(data.Entries, directoryEntry{
+		entry := directoryEntry{
 			Name: group.Name, Language: group.Language, Collection: group.StudentClubCollection.Name,
 			Description: group.Description, LinkURL: group.LinkUrl, ImageCaption: group.ImageCaption,
 			ImageURL: localImageURL(group.Image),
-		})
+		}
+		if link, ok := linkIndex.Match(model.DirectoryKindClub, group.Name, group.LinkUrl); ok {
+			entry.ClubID = link.ClubID
+			entry.ClubName = link.Club.Name
+		}
+		data.Entries = append(data.Entries, entry)
 	}
 	s.render(w, "groups", data)
 }
@@ -418,9 +446,15 @@ func (s *server) councils(w http.ResponseWriter, r *http.Request, session model.
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	db := s.db.WithContext(r.Context())
 	var councils []model.StudentCouncil
-	if err := s.db.WithContext(r.Context()).Preload("StudentCouncilCollection").Preload("Image").
+	if err := db.Preload("StudentCouncilCollection").Preload("Image").
 		Order("name").Order("id").Offset((paging.Number - 1) * pageSize).Limit(pageSize + 1).Find(&councils).Error; err != nil {
+		s.internalError(w, err)
+		return
+	}
+	linkIndex, err := s.loadDirectoryLinkIndex(db, model.DirectoryKindCouncil)
+	if err != nil {
 		s.internalError(w, err)
 		return
 	}
@@ -430,11 +464,16 @@ func (s *server) councils(w http.ResponseWriter, r *http.Request, session model.
 	}
 	data := directoryPage{page: basePage("Student councils", "groups", session), pagination: paging, Councils: true}
 	for _, council := range councils {
-		data.Entries = append(data.Entries, directoryEntry{
+		entry := directoryEntry{
 			Name: council.Name, Language: council.Language, Collection: council.StudentCouncilCollection.Name,
 			Description: council.Description, LinkURL: council.LinkUrl, ImageCaption: council.ImageCaption,
 			ImageURL: localImageURL(council.Image),
-		})
+		}
+		if link, ok := linkIndex.Match(model.DirectoryKindCouncil, council.Name, council.LinkUrl); ok {
+			entry.ClubID = link.ClubID
+			entry.ClubName = link.Club.Name
+		}
+		data.Entries = append(data.Entries, entry)
 	}
 	s.render(w, "groups", data)
 }

@@ -992,6 +992,14 @@
             "in": "query",
             "required": false,
             "type": "string"
+          },
+          {
+            "name": "clubId",
+            "description": "Limit results to events owned directly by this club workspace or imported\nfrom one of its linked feeds.",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "format": "uint64"
           }
         ],
         "tags": [
@@ -1955,6 +1963,11 @@
         },
         "sourceTitle": {
           "type": "string"
+        },
+        "clubId": {
+          "type": "string",
+          "format": "uint64",
+          "description": "Linked club workspace ID, either directly on the event or via its linked feed."
         }
       }
     },
@@ -2751,6 +2764,11 @@
         "iconUrl": {
           "type": "string",
           "title": "where the icon can be found"
+        },
+        "clubId": {
+          "type": "string",
+          "format": "uint64",
+          "description": "Linked club workspace ID when this feed belongs to a managed club."
         }
       }
     },
@@ -2996,6 +3014,18 @@
         "coverUrl": {
           "type": "string",
           "title": "Where to find a image for this club"
+        },
+        "clubId": {
+          "type": "string",
+          "format": "uint64",
+          "description": "Linked club workspace ID when this directory entry is connected to a managed club."
+        },
+        "linkedSourceIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Feed source IDs linked to the club workspace, filtered by the requested language."
         }
       }
     },
@@ -3040,6 +3070,18 @@
         "coverUrl": {
           "type": "string",
           "title": "Where to find an image for this council"
+        },
+        "clubId": {
+          "type": "string",
+          "format": "uint64",
+          "description": "Linked club workspace ID when this directory entry is connected to a managed club."
+        },
+        "linkedSourceIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Feed source IDs linked to the club workspace, filtered by the requested language."
         }
       }
     },

@@ -2,6 +2,7 @@ package backend
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -157,4 +158,74 @@ func TestEventsMigrationAndGateway(t *testing.T) {
 	calendars = get("/events/sources", http.StatusOK)
 	require.Len(t, calendars, 3)
 	require.Equal(t, "Newsroom", calendars[1]["title"])
+}
+
+func TestEventsClubLinking(t *testing.T) {
+	db := utils.SetupTestContainer(t.Context(), t)
+	clubA := model.ClubAccount{Name: "Club A"}
+	clubB := model.ClubAccount{Name: "Club B"}
+	require.NoError(t, db.Create(&[]*model.ClubAccount{&clubA, &clubB}).Error)
+
+	icon := model.File{Name: "icon.png", Path: "news/sources/", Downloaded: null.BoolFrom(true)}
+	require.NoError(t, db.Create(&icon).Error)
+	feedADE := model.NewsSource{Title: "Club A DE", FileID: icon.File, EventsOnly: true, Language: model.FeedGerman, FeedGroup: null.StringFrom("club-a")}
+	feedAEN := model.NewsSource{Title: "Club A EN", FileID: icon.File, EventsOnly: true, Language: model.FeedEnglish, FeedGroup: null.StringFrom("club-a")}
+	feedUnlinked := model.NewsSource{Title: "General Events", FileID: icon.File, EventsOnly: true, Language: model.FeedMixed}
+	require.NoError(t, db.Omit("File").Create(&[]*model.NewsSource{&feedADE, &feedAEN, &feedUnlinked}).Error)
+	require.NoError(t, db.Create(&model.ClubNewsSource{ClubID: clubA.ID, SourceID: feedADE.Source}).Error)
+	require.NoError(t, db.Create(&model.ClubNewsSource{ClubID: clubA.ID, SourceID: feedAEN.Source}).Error)
+
+	start := time.Date(2027, 2, 1, 18, 0, 0, 0, time.UTC)
+	events := []model.Event{
+		{Title: "Direct A", StartsAt: start, Published: true, ClubID: null.IntFrom(int64(clubA.ID))},
+		{Title: "Feed A DE", StartsAt: start.Add(time.Hour), Published: true, SourceID: null.IntFrom(feedADE.Source)},
+		{Title: "Feed A EN", StartsAt: start.Add(2 * time.Hour), Published: true, SourceID: null.IntFrom(feedAEN.Source)},
+		{Title: "Direct B", StartsAt: start.Add(3 * time.Hour), Published: true, ClubID: null.IntFrom(int64(clubB.ID))},
+		{Title: "Unlinked Event", StartsAt: start.Add(4 * time.Hour), Published: true, SourceID: null.IntFrom(feedUnlinked.Source)},
+	}
+	require.NoError(t, db.Omit("Source", "Club", "File").Create(&events).Error)
+
+	mux := runtime.NewServeMux()
+	require.NoError(t, pb.RegisterCampusHandlerServer(t.Context(), mux, New(db)))
+	get := func(path string, code int) []map[string]any {
+		t.Helper()
+		resp := httptest.NewRecorder()
+		mux.ServeHTTP(resp, httptest.NewRequest(http.MethodGet, path, nil))
+		require.Equal(t, code, resp.Code, resp.Body.String())
+		var items []map[string]any
+		if code == http.StatusOK {
+			require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &items))
+		}
+		return items
+	}
+
+	sources := get("/events/sources", http.StatusOK)
+	require.Len(t, sources, 3)
+	require.Equal(t, fmt.Sprintf("%d", clubA.ID), sources[0]["clubId"])
+	require.Equal(t, fmt.Sprintf("%d", clubA.ID), sources[1]["clubId"])
+	_, hasClub := sources[2]["clubId"]
+	require.False(t, hasClub)
+
+	all := get("/events?from=2027-02-01T00:00:00Z", http.StatusOK)
+	require.Len(t, all, 5)
+	require.Equal(t, fmt.Sprintf("%d", clubA.ID), all[0]["clubId"])
+	require.Equal(t, fmt.Sprintf("%d", clubA.ID), all[1]["clubId"])
+	require.Equal(t, fmt.Sprintf("%d", clubA.ID), all[2]["clubId"])
+	require.Equal(t, fmt.Sprintf("%d", clubB.ID), all[3]["clubId"])
+	_, hasClub = all[4]["clubId"]
+	require.False(t, hasClub)
+
+	filteredA := get(fmt.Sprintf("/events?from=2027-02-01T00:00:00Z&club_id=%d", clubA.ID), http.StatusOK)
+	require.Len(t, filteredA, 3)
+	require.Equal(t, "Direct A", filteredA[0]["title"])
+	require.Equal(t, "Feed A DE", filteredA[1]["title"])
+	require.Equal(t, "Feed A EN", filteredA[2]["title"])
+
+	filteredAEN := get(fmt.Sprintf("/events?from=2027-02-01T00:00:00Z&club_id=%d&language=English", clubA.ID), http.StatusOK)
+	require.Len(t, filteredAEN, 2)
+	require.Equal(t, "Direct A", filteredAEN[0]["title"])
+	require.Equal(t, "Feed A EN", filteredAEN[1]["title"])
+
+	get("/events?club_id=0", http.StatusBadRequest)
+	get("/events?club_id=bad", http.StatusBadRequest)
 }

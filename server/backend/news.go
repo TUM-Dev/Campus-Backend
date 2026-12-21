@@ -15,6 +15,29 @@ import (
 	"gorm.io/gorm"
 )
 
+type cachedNewsSource struct {
+	model.NewsSource
+	ClubID uint64
+}
+
+func (s *CampusServer) clubIDsBySource(ctx context.Context, ids []int64) (map[int64]uint64, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	var links []model.ClubNewsSource
+	if err := s.db.WithContext(ctx).
+		Select("club_id", "source_id").
+		Where("source_id IN ?", ids).
+		Find(&links).Error; err != nil {
+		return nil, err
+	}
+	result := make(map[int64]uint64, len(links))
+	for _, link := range links {
+		result[link.SourceID] = link.ClubID
+	}
+	return result, nil
+}
+
 func (s *CampusServer) ListNewsSources(ctx context.Context, req *pb.ListNewsSourcesRequest) (*pb.ListNewsSourcesReply, error) {
 	if err := s.checkDevice(ctx); err != nil {
 		return nil, err
@@ -34,18 +57,23 @@ func (s *CampusServer) ListNewsSources(ctx context.Context, req *pb.ListNewsSour
 
 	var resp []*pb.NewsSource
 	for _, source := range sources {
-		resp = append(resp, &pb.NewsSource{
+		item := &pb.NewsSource{
 			Source:  fmt.Sprintf("%d", source.Source),
 			Title:   source.Title,
 			IconUrl: source.File.FullExternalUrl(),
-		})
+		}
+		if source.ClubID > 0 {
+			clubID := source.ClubID
+			item.ClubId = &clubID
+		}
+		resp = append(resp, item)
 	}
 	return &pb.ListNewsSourcesReply{Sources: resp}, nil
 }
 
 const CacheKeyAllNewsSources = "all_news_sources"
 
-func (s *CampusServer) getNewsSources(ctx context.Context, language string) ([]model.NewsSource, error) {
+func (s *CampusServer) getNewsSources(ctx context.Context, language string) ([]cachedNewsSource, error) {
 	version, err := s.newsCacheVersion(ctx)
 	if err != nil {
 		return nil, err
@@ -62,8 +90,23 @@ func (s *CampusServer) getNewsSources(ctx context.Context, language string) ([]m
 	if err := query.Find(&sources).Error; err != nil {
 		return nil, err
 	}
-	s.newsSourceCache.Add(cacheKey, sources)
-	return sources, nil
+	ids := make([]int64, 0, len(sources))
+	for _, source := range sources {
+		ids = append(ids, source.Source)
+	}
+	clubBySource, err := s.clubIDsBySource(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	cached := make([]cachedNewsSource, 0, len(sources))
+	for _, source := range sources {
+		cached = append(cached, cachedNewsSource{
+			NewsSource: source,
+			ClubID:     clubBySource[source.Source],
+		})
+	}
+	s.newsSourceCache.Add(cacheKey, cached)
+	return cached, nil
 }
 
 func (s *CampusServer) newsCacheVersion(ctx context.Context) (uint64, error) {

@@ -37,11 +37,24 @@ func (s *CampusServer) ListEventSources(ctx context.Context, req *pb.ListEventSo
 		log.WithError(err).Error("listing event sources")
 		return nil, status.Error(codes.Internal, "could not list event sources")
 	}
+	sourceIDs := make([]int64, 0, len(sources))
+	for _, source := range sources {
+		sourceIDs = append(sourceIDs, source.Source)
+	}
+	clubBySource, err := s.clubIDsBySource(ctx, sourceIDs)
+	if err != nil {
+		log.WithError(err).Error("loading club links for event sources")
+		return nil, status.Error(codes.Internal, "could not list event sources")
+	}
 	reply := &pb.ListEventSourcesReply{Sources: make([]*pb.NewsSource, 0, len(sources))}
 	for _, source := range sources {
-		reply.Sources = append(reply.Sources, &pb.NewsSource{
+		item := &pb.NewsSource{
 			Source: strconv.FormatInt(source.Source, 10), Title: source.Title, IconUrl: source.File.FullExternalUrl(),
-		})
+		}
+		if clubID := clubBySource[source.Source]; clubID > 0 {
+			item.ClubId = &clubID
+		}
+		reply.Sources = append(reply.Sources, item)
 	}
 	return reply, nil
 }
@@ -95,10 +108,34 @@ func (s *CampusServer) ListEvents(ctx context.Context, req *pb.ListEventsRequest
 		}
 		query = query.Where("events.source_id = ?", id)
 	}
+	if req.ClubId != nil {
+		clubID := req.GetClubId()
+		if clubID == 0 {
+			return nil, status.Error(codes.InvalidArgument, "invalid club ID")
+		}
+		clubSources := s.db.Table("club_news_sources").Select("source_id").Where("club_id = ?", clubID)
+		query = query.Where("(events.club_id = ? OR events.source_id IN (?))", clubID, clubSources)
+	}
 
 	var events []model.Event
 	if err := query.Order("events.starts_at, events.id").Find(&events).Error; err != nil {
 		log.WithError(err).Error("listing events")
+		return nil, status.Error(codes.Internal, "could not list events")
+	}
+
+	seenSources := make(map[int64]struct{})
+	sourceIDs := make([]int64, 0)
+	for _, event := range events {
+		if !event.ClubID.Valid && event.SourceID.Valid {
+			if _, seen := seenSources[event.SourceID.Int64]; !seen {
+				seenSources[event.SourceID.Int64] = struct{}{}
+				sourceIDs = append(sourceIDs, event.SourceID.Int64)
+			}
+		}
+	}
+	clubBySource, err := s.clubIDsBySource(ctx, sourceIDs)
+	if err != nil {
+		log.WithError(err).Error("loading club links for events")
 		return nil, status.Error(codes.Internal, "could not list events")
 	}
 
@@ -128,6 +165,14 @@ func (s *CampusServer) ListEvents(ctx context.Context, req *pb.ListEventsRequest
 		}
 		if event.File != nil {
 			item.ImageUrl = event.File.FullExternalUrl()
+		}
+		if event.ClubID.Valid && event.ClubID.Int64 > 0 {
+			clubID := uint64(event.ClubID.Int64)
+			item.ClubId = &clubID
+		} else if event.SourceID.Valid {
+			if clubID := clubBySource[event.SourceID.Int64]; clubID > 0 {
+				item.ClubId = &clubID
+			}
 		}
 		reply.Events = append(reply.Events, item)
 	}

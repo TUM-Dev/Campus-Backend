@@ -361,6 +361,8 @@ message NewsSource {
   string title = 2;
   // where the icon can be found
   string icon_url = 3;
+  // Linked club workspace ID when this feed belongs to a managed club.
+  optional uint64 club_id = 4;
 }
 
 message ListNewsAlertsRequest {
@@ -977,6 +979,10 @@ message StudentClub {
   optional string link_url = 3;
   // Where to find a image for this club
   optional string cover_url = 4;
+  // Linked club workspace ID when this directory entry is connected to a managed club.
+  optional uint64 club_id = 5;
+  // Feed source IDs linked to the club workspace, filtered by the requested language.
+  repeated string linked_source_ids = 6;
 }
 message StudentClubCollection {
   string title = 1;
@@ -1005,6 +1011,10 @@ message StudentCouncil {
   optional string link_url = 3;
   // Where to find an image for this council
   optional string cover_url = 4;
+  // Linked club workspace ID when this directory entry is connected to a managed club.
+  optional uint64 club_id = 5;
+  // Feed source IDs linked to the club workspace, filtered by the requested language.
+  repeated string linked_source_ids = 6;
 }
 message StudentCouncilCollection {
   string title = 1;
@@ -1073,6 +1083,9 @@ message ListEventsRequest {
   // Limit results to this exact feed from ListEventSources. Explicit source
   // selection takes precedence over the feed language preference.
   optional string source_id = 4;
+  // Limit results to events owned directly by this club workspace or imported
+  // from one of its linked feeds.
+  optional uint64 club_id = 5;
 }
 
 message ListEventsReply {
@@ -1094,4 +1107,6 @@ message Event {
   // Empty for events created without a feed.
   string source_id = 11;
   string source_title = 12;
+  // Linked club workspace ID, either directly on the event or via its linked feed.
+  optional uint64 club_id = 13;
 }
