@@ -1,0 +1,41 @@
+{{define "club-members"}}{{template "club-header" .}}
+<div class="event-heading"><div><h2>Members</h2><span class="muted">People listed here can sign in to {{.Club.Name}} with TUM Login to manage events, feeds, and members.</span></div></div>
+{{if .Notice}}<p class="notice event-message" role="status">{{.Notice}}</p>{{end}}
+<div class="feeds-layout"><div class="feed-list">
+<section class="panel">
+<div class="panel-heading"><h2>Club members</h2></div>
+{{if .Members}}
+<div class="table"><table>
+<thead><tr><th>Name</th><th>Subject</th><th>Added</th><th>Last sign-in</th><th></th></tr></thead>
+<tbody>
+{{range .Members}}
+<tr>
+  <td>{{if .DisplayName}}{{.DisplayName}}{{else if .LastLoginAt.Valid}}<span class="muted">Not provided</span>{{else}}<span class="muted">Not signed in yet</span>{{end}}</td>
+  <td><code>{{.Subject}}</code></td>
+  <td>{{.CreatedAt.UTC.Format "02 Jan 2006"}}{{if .AddedBy}}<br><small class="muted">by {{.AddedBy}}</small>{{end}}</td>
+  <td>{{if .LastLoginAt.Valid}}{{.LastLoginAt.Time.UTC.Format "02 Jan 2006 15:04 UTC"}}{{else}}<span class="muted">Never</span>{{end}}</td>
+  <td>{{if eq .Subject $.Subject}}<span class="badge">Current session</span>{{else}}
+    <form method="post" action="/{{$.Club.ID}}/members/{{.ID}}/delete">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <button class="button button-secondary">Remove</button>
+    </form>
+  {{end}}</td>
+</tr>
+{{end}}
+</tbody>
+</table></div>
+{{else}}
+<p class="muted">No members listed yet.</p>
+{{end}}
+</section>
+</div><aside class="source-create">
+<section class="panel"><div class="panel-heading"><h2>Invite member</h2></div>
+<form class="source-form" method="post" action="/{{.Club.ID}}/members">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="form-field"><label for="member-subject">TUM ID</label><input id="member-subject" name="subject" required maxlength="255" placeholder="e.g. ab12cde"><small class="muted">SAML uid used with TUM Login.</small></div>
+<div class="form-field"><label for="member-name">Name (optional)</label><input id="member-name" name="display_name" maxlength="255" placeholder="e.g. Erika Musterfrau"><small class="muted">Updated automatically from SAML on sign-in.</small></div>
+<button class="button button-primary button-wide">Add member</button>
+</form>
+<p class="notice">Added members can sign in immediately with TUM Login. Removing a member immediately revokes their active session unless they hold another club role or admin access. All changes are recorded in the admin change history.</p>
+</section>
+</aside></div>{{template "club-footer"}}{{end}}

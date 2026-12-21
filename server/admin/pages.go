@@ -539,6 +539,17 @@ func (s *server) audit(w http.ResponseWriter, r *http.Request, session model.Adm
 				names[user.Subject] = user.DisplayName
 			}
 		}
+		var members []model.ClubMember
+		if err := db.Select("subject", "display_name").Where("subject IN ? AND display_name <> ''", subjects).
+			Order("last_login_at DESC, id DESC").Find(&members).Error; err != nil {
+			s.internalError(w, err)
+			return
+		}
+		for _, member := range members {
+			if names[member.Subject] == "" {
+				names[member.Subject] = member.DisplayName
+			}
+		}
 	}
 	data := auditPage{page: basePage("Change history", "audit", session), pagination: paging, Filter: filter, Kinds: auditKindOptions(), Total: total}
 	if len(entries) > 0 {

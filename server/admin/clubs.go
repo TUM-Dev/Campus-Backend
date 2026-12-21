@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"crypto/subtle"
 	"errors"
 	"fmt"
@@ -64,6 +65,7 @@ var (
 	errSourceAlreadyLinked    = errors.New("this feed is already linked to a club")
 	errDirectoryAlreadyLinked = errors.New("this directory entry is already linked to a club")
 	errRetrySubjectLocks      = errors.New("club membership changed before lock")
+	errClubAccessDenied       = errors.New("club access denied")
 )
 
 func isDuplicateKey(err error) bool {
@@ -304,47 +306,126 @@ func (s *server) clubDetail(w http.ResponseWriter, r *http.Request, session mode
 	})
 }
 
-func (s *server) addClubMember(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
-	clubID, err := parseClubID(r)
-	if err != nil {
-		http.Error(w, "Invalid club ID.", http.StatusBadRequest)
-		return
-	}
+func parseClubMemberForm(r *http.Request) (string, string, error) {
 	subject := strings.TrimSpace(r.PostForm.Get("subject"))
 	if subject == "" || len(subject) > 255 || strings.ContainsAny(subject, " \t\r\n") {
-		http.Error(w, "Subject must be 1 to 255 characters without whitespace.", http.StatusBadRequest)
-		return
+		return "", "", errors.New("subject must be 1 to 255 characters without whitespace")
 	}
 	displayName := strings.TrimSpace(r.PostForm.Get("display_name"))
 	if len(displayName) > 255 {
-		http.Error(w, "Name must be at most 255 bytes.", http.StatusBadRequest)
-		return
+		return "", "", errors.New("name must be at most 255 bytes")
 	}
-	err = s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
+	return subject, displayName, nil
+}
+
+func hasExactClubMember(tx *gorm.DB, clubID uint64, subject string) (bool, error) {
+	var members []model.ClubMember
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("club_id = ? AND subject = ?", clubID, subject).Find(&members).Error; err != nil {
+		return false, err
+	}
+	for _, member := range members {
+		if subtle.ConstantTimeCompare([]byte(member.Subject), []byte(subject)) == 1 {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (s *server) insertClubMember(ctx context.Context, clubID uint64, actorSubject, subject, displayName string, requireActorMembership bool) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var club model.ClubAccount
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&club, clubID).Error; err != nil {
 			return err
 		}
-		var existing model.ClubMember
-		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("club_id = ? AND subject = ?", club.ID, subject).First(&existing).Error
-		if err == nil {
-			return errDuplicateClubMember
+		if requireActorMembership {
+			ok, err := hasExactClubMember(tx, club.ID, actorSubject)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return errClubAccessDenied
+			}
 		}
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
+		exists, err := hasExactClubMember(tx, club.ID, subject)
+		if err != nil {
 			return err
 		}
-		member := model.ClubMember{ClubID: club.ID, Subject: subject, DisplayName: displayName, AddedBy: session.Subject}
+		if exists {
+			return errDuplicateClubMember
+		}
+		member := model.ClubMember{ClubID: club.ID, Subject: subject, DisplayName: displayName, AddedBy: actorSubject}
 		if err := tx.Create(&member).Error; err != nil {
 			if isDuplicateKey(err) {
 				return errDuplicateClubMember
 			}
 			return err
 		}
-		return recordChange(tx, session.Subject, clubMemberAdded, clubChange{
+		return recordChange(tx, actorSubject, clubMemberAdded, clubChange{
 			ClubID: club.ID, ClubName: club.Name, Subject: subject, DisplayName: displayName,
 		})
 	})
+}
+
+func (s *server) removeClubMember(ctx context.Context, clubID, memberID uint64, actorSubject string, requireActorMembership, forbidSelf bool) error {
+	var target model.ClubMember
+	if err := s.db.WithContext(ctx).Where("id = ? AND club_id = ?", memberID, clubID).First(&target).Error; err != nil {
+		return err
+	}
+	if forbidSelf && subtle.ConstantTimeCompare([]byte(target.Subject), []byte(actorSubject)) == 1 {
+		return errCannotRemoveSelf
+	}
+	return withSubjectLock(ctx, s.db, target.Subject, func(tx *gorm.DB) error {
+		// Lock club before members so concurrent mutual removals serialize cleanly
+		// under GET_LOCK(targetSubject) -> ClubAccount -> ClubMember -> AdminSession.
+		var club model.ClubAccount
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&club, clubID).Error; err != nil {
+			return err
+		}
+		if requireActorMembership {
+			ok, err := hasExactClubMember(tx, club.ID, actorSubject)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return errClubAccessDenied
+			}
+		}
+		var member model.ClubMember
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND club_id = ?", memberID, club.ID).First(&member).Error; err != nil {
+			return err
+		}
+		if subtle.ConstantTimeCompare([]byte(member.Subject), []byte(target.Subject)) != 1 {
+			return gorm.ErrRecordNotFound
+		}
+		if forbidSelf && subtle.ConstantTimeCompare([]byte(member.Subject), []byte(actorSubject)) == 1 {
+			return errCannotRemoveSelf
+		}
+		if err := tx.Delete(&member).Error; err != nil {
+			return err
+		}
+		if err := s.sessions.revokeRejected(tx, member.Subject); err != nil {
+			return err
+		}
+		return recordChange(tx, actorSubject, clubMemberRemoved, clubChange{
+			ClubID: club.ID, ClubName: club.Name, Subject: member.Subject, DisplayName: member.DisplayName,
+		})
+	})
+}
+
+func (s *server) addClubMember(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
+	clubID, err := parseClubID(r)
+	if err != nil {
+		http.Error(w, "Invalid club ID.", http.StatusBadRequest)
+		return
+	}
+	subject, displayName, err := parseClubMemberForm(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	err = s.insertClubMember(r.Context(), clubID, session.Subject, subject, displayName, false)
 	switch {
 	case errors.Is(err, gorm.ErrRecordNotFound):
 		http.Error(w, "Club not found.", http.StatusNotFound)
@@ -368,38 +449,7 @@ func (s *server) deleteClubMember(w http.ResponseWriter, r *http.Request, sessio
 		http.Error(w, "Invalid member ID.", http.StatusBadRequest)
 		return
 	}
-	var target model.ClubMember
-	if err := s.db.WithContext(r.Context()).Where("id = ? AND club_id = ?", memberID, clubID).First(&target).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			http.Error(w, "Member not found.", http.StatusNotFound)
-			return
-		}
-		s.internalError(w, err)
-		return
-	}
-	err = withSubjectLock(r.Context(), s.db, target.Subject, func(tx *gorm.DB) error {
-		var club model.ClubAccount
-		if err := tx.First(&club, clubID).Error; err != nil {
-			return err
-		}
-		var member model.ClubMember
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ? AND club_id = ?", memberID, club.ID).First(&member).Error; err != nil {
-			return err
-		}
-		if subtle.ConstantTimeCompare([]byte(member.Subject), []byte(target.Subject)) != 1 {
-			return gorm.ErrRecordNotFound
-		}
-		if err := tx.Delete(&member).Error; err != nil {
-			return err
-		}
-		if err := s.sessions.revokeRejected(tx, member.Subject); err != nil {
-			return err
-		}
-		return recordChange(tx, session.Subject, clubMemberRemoved, clubChange{
-			ClubID: club.ID, ClubName: club.Name, Subject: member.Subject, DisplayName: member.DisplayName,
-		})
-	})
+	err = s.removeClubMember(r.Context(), clubID, memberID, session.Subject, false, false)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		http.Error(w, "Member not found.", http.StatusNotFound)
 		return
