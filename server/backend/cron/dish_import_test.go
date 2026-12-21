@@ -141,7 +141,116 @@ func TestCanteenDirectoryNetworkFailure(t *testing.T) {
 	old := webfetch.Client
 	t.Cleanup(func() { webfetch.Client = old })
 	webfetch.Client = &http.Client{Transport: dishImportTestTransport(func(*http.Request) (*http.Response, error) { return nil, errors.New("offline") })}
-	require.ErrorContains(t, downloadCanteenNames(&CronService{}), "offline")
+	canteens, err := downloadCanteenNames(&CronService{})
+	require.Nil(t, canteens)
+	require.ErrorContains(t, err, "offline")
+}
+
+func TestCanteenDirectoryEmptyReturnsError(t *testing.T) {
+	old := webfetch.Client
+	t.Cleanup(func() { webfetch.Client = old })
+	webfetch.Client = &http.Client{Transport: dishImportTestTransport(func(*http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Status:     "200 OK",
+			Body:       io.NopCloser(strings.NewReader(`[]`)),
+		}, nil
+	})}
+	canteens, err := downloadCanteenNames(&CronService{})
+	require.Nil(t, canteens)
+	require.ErrorContains(t, err, "empty")
+}
+
+func TestDownloadCanteenNamesReturnsActiveCanteensAndSkipsRemoved(t *testing.T) {
+	old := webfetch.Client
+	t.Cleanup(func() { webfetch.Client = old })
+
+	var requestedURLs []string
+	webfetch.Client = &http.Client{Transport: dishImportTestTransport(func(r *http.Request) (*http.Response, error) {
+		requestedURLs = append(requestedURLs, r.URL.String())
+		if r.URL.Path == "/eat-api/enums/canteens.json" {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Status:     "200 OK",
+				Body: io.NopCloser(strings.NewReader(`[
+					{"enum_name":"MENSA_GARCHING","canteen_id":"mensa-garching","location":{"address":"Boltzmannstr. 19","latitude":48.26,"longitude":11.67}},
+					{"enum_name":"MENSA_ARCISSTR","canteen_id":"mensa-arcisstr","location":{"address":"Arcisstr. 17","latitude":48.14,"longitude":11.56}},
+					{"enum_name":"MENSA_GARCHING","canteen_id":"mensa-garching","location":{"address":"Boltzmannstr. 19","latitude":48.26,"longitude":11.67}}
+				]`)),
+			}, nil
+		}
+		if strings.HasSuffix(r.URL.Path, "/2026/45.json") {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Status:     "200 OK",
+				Body:       io.NopCloser(strings.NewReader(`{"days":[{"date":"2026-11-04","dishes":[{"name":"Pasta","dish_type":"Pasta"}]}]}`)),
+			}, nil
+		}
+		return &http.Response{
+			StatusCode: http.StatusNotFound,
+			Status:     "404 Not Found",
+			Body:       io.NopCloser(strings.NewReader("not found")),
+		}, nil
+	})}
+
+	db, mock := dishImportTestDB(t)
+	// First entry: MENSA_GARCHING already exists (ID 7).
+	mock.ExpectQuery("SELECT .* FROM `canteens`").WithArgs("MENSA_GARCHING", 1).
+		WillReturnRows(sqlmock.NewRows([]string{"cafeteria", "name", "address", "latitude", "longitude"}).
+			AddRow(7, "MENSA_GARCHING", "Old addr", 48.26, 11.67))
+	mock.ExpectBegin()
+	mock.ExpectExec("UPDATE `canteens`").
+		WithArgs("MENSA_GARCHING", "Boltzmannstr. 19", 48.26, 11.67, int64(7)).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+
+	// Second entry: MENSA_ARCISSTR is newly created (ID 8).
+	mock.ExpectQuery("SELECT .* FROM `canteens`").WithArgs("MENSA_ARCISSTR", 1).
+		WillReturnError(gorm.ErrRecordNotFound)
+	mock.ExpectBegin()
+	mock.ExpectExec("INSERT INTO `canteens`").
+		WithArgs("MENSA_ARCISSTR", "Arcisstr. 17", 48.14, 11.56).
+		WillReturnResult(sqlmock.NewResult(8, 1))
+	mock.ExpectCommit()
+
+	// Third entry: duplicate MENSA_GARCHING is still upserted, but deduplicated in returned slice.
+	mock.ExpectQuery("SELECT .* FROM `canteens`").WithArgs("MENSA_GARCHING", 1).
+		WillReturnRows(sqlmock.NewRows([]string{"cafeteria", "name", "address", "latitude", "longitude"}).
+			AddRow(7, "MENSA_GARCHING", "Boltzmannstr. 19", 48.26, 11.67))
+	mock.ExpectBegin()
+	mock.ExpectExec("UPDATE `canteens`").
+		WithArgs("MENSA_GARCHING", "Boltzmannstr. 19", 48.26, 11.67, int64(7)).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+
+	active, err := downloadCanteenNames(&CronService{db: db})
+	require.NoError(t, err)
+	require.Len(t, active, 2)
+	require.Equal(t, int64(7), active[0].CanteenID)
+	require.Equal(t, "MENSA_GARCHING", active[0].Name)
+	require.Equal(t, int64(8), active[1].CanteenID)
+	require.Equal(t, "MENSA_ARCISSTR", active[1].Name)
+
+	// Passing active to downloadDailyDishesAt must NOT re-query `canteens`
+	// and must only fetch menus for the active canteens.
+	for _, canteenID := range []int64{7, 8} {
+		mock.ExpectBegin()
+		mock.ExpectQuery("SELECT .* FROM `dishes`").WithArgs("Pasta", canteenID, 1).
+			WillReturnRows(sqlmock.NewRows([]string{"dish", "name", "type", "cafeteriaID"}).AddRow(42, "Pasta", "Pasta", canteenID))
+		mock.ExpectQuery("SELECT .* FROM `dishes_of_the_weeks`").WithArgs(2, int64(42), 45, 2026, 1).
+			WillReturnRows(sqlmock.NewRows([]string{"dishesOfTheWeek", "dishID", "year", "week", "day"}).AddRow(1, 42, 2026, 45, 2))
+		mock.ExpectCommit()
+	}
+
+	now := time.Date(2026, time.November, 4, 12, 0, 0, 0, time.UTC)
+	require.NoError(t, downloadDailyDishesAt(&CronService{db: db}, now, active))
+	require.Equal(t, []string{
+		"https://tum-dev.github.io/eat-api/enums/canteens.json",
+		"https://tum-dev.github.io/eat-api/mensa-garching/2026/45.json",
+		"https://tum-dev.github.io/eat-api/mensa-garching/2026/46.json",
+		"https://tum-dev.github.io/eat-api/mensa-arcisstr/2026/45.json",
+		"https://tum-dev.github.io/eat-api/mensa-arcisstr/2026/46.json",
+	}, requestedURLs)
 }
 
 func TestDownloadDailyDishesFetchesCurrentAndNextWeek(t *testing.T) {
@@ -178,7 +287,7 @@ func TestDownloadDailyDishesFetchesCurrentAndNextWeek(t *testing.T) {
 	mock.ExpectCommit()
 
 	now := time.Date(2026, time.November, 4, 12, 0, 0, 0, time.UTC)
-	require.NoError(t, downloadDailyDishesAt(&CronService{db: db}, now))
+	require.NoError(t, downloadDailyDishesAt(&CronService{db: db}, now, nil))
 	require.Equal(t, []string{
 		"https://tum-dev.github.io/eat-api/mensa-garching/2026/45.json",
 		"https://tum-dev.github.io/eat-api/mensa-garching/2026/46.json",
@@ -241,7 +350,7 @@ func TestDownloadDailyDishesCrossesISOYearBoundary(t *testing.T) {
 
 	// 2026-12-28 is Monday of ISO week 2026-W53; +7 days is ISO week 2027-W01.
 	now := time.Date(2026, time.December, 28, 12, 0, 0, 0, time.UTC)
-	require.NoError(t, downloadDailyDishesAt(&CronService{db: db}, now))
+	require.NoError(t, downloadDailyDishesAt(&CronService{db: db}, now, nil))
 	require.Equal(t, []string{
 		"https://tum-dev.github.io/eat-api/mensa-garching/2026/53.json",
 		"https://tum-dev.github.io/eat-api/mensa-garching/2027/01.json",

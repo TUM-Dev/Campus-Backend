@@ -93,9 +93,11 @@ func (d CanteenDish) studentPriceCents() null.Int {
 
 // dishNameDownloadCron refreshes metadata and dish names independently, so a
 // directory outage does not prevent updates for canteens already in the DB.
+// When the directory fetch succeeds, only canteens listed there are polled so
+// removed canteens kept for historical dishes/ratings are skipped.
 func (c *CronService) dishNameDownloadCron() error {
-	namesErr := downloadCanteenNames(c)
-	dishesErr := downloadDailyDishes(c)
+	active, namesErr := downloadCanteenNames(c)
+	dishesErr := downloadDailyDishes(c, active)
 	return errors.Join(namesErr, dishesErr)
 }
 
@@ -105,18 +107,19 @@ type isoWeekTarget struct {
 	optional bool
 }
 
-func downloadDailyDishes(c *CronService) error {
+func downloadDailyDishes(c *CronService, canteens []model.Canteen) error {
 	berlin, err := time.LoadLocation("Europe/Berlin")
 	if err != nil {
 		return err
 	}
-	return downloadDailyDishesAt(c, time.Now().In(berlin))
+	return downloadDailyDishesAt(c, time.Now().In(berlin), canteens)
 }
 
-func downloadDailyDishesAt(c *CronService, now time.Time) error {
-	var canteens []model.Canteen
-	if err := c.db.Find(&canteens).Error; err != nil {
-		return err
+func downloadDailyDishesAt(c *CronService, now time.Time, canteens []model.Canteen) error {
+	if canteens == nil {
+		if err := c.db.Find(&canteens).Error; err != nil {
+			return err
+		}
 	}
 	currYear, currWeek := now.ISOWeek()
 	nextYear, nextWeek := now.AddDate(0, 0, 7).ISOWeek()
@@ -199,11 +202,16 @@ func storeCanteenMenu(db *gorm.DB, canteenID int64, menu CanteenDays, year, week
 	})
 }
 
-func downloadCanteenNames(c *CronService) error {
+func downloadCanteenNames(c *CronService) ([]model.Canteen, error) {
 	var entries []eatAPICanteen
 	if err := webfetch.JSON("https://tum-dev.github.io/eat-api/enums/canteens.json", &entries); err != nil {
-		return fmt.Errorf("fetching canteen directory: %w", err)
+		return nil, fmt.Errorf("fetching canteen directory: %w", err)
 	}
+	if len(entries) == 0 {
+		return nil, errors.New("fetching canteen directory: empty canteen list")
+	}
+	active := make([]model.Canteen, 0, len(entries))
+	seen := make(map[string]bool, len(entries))
 	for _, entry := range entries {
 		name := entry.EnumName
 		if name == "" {
@@ -211,19 +219,26 @@ func downloadCanteenNames(c *CronService) error {
 		}
 		canteen := model.Canteen{Name: name, Address: entry.Location.Address, Latitude: entry.Location.Latitude, Longitude: entry.Location.Longitude}
 		var existing model.Canteen
+		var stored model.Canteen
 		if err := c.db.First(&existing, "name = ?", name).Error; errors.Is(err, gorm.ErrRecordNotFound) {
 			if err := c.db.Create(&canteen).Error; err != nil {
-				return err
+				return nil, err
 			}
+			stored = canteen
 		} else if err != nil {
-			return err
+			return nil, err
 		} else {
 			if err := c.db.Model(&existing).Updates(&canteen).Error; err != nil {
-				return err
+				return nil, err
 			}
+			stored = existing
+		}
+		if !seen[name] {
+			seen[name] = true
+			active = append(active, stored)
 		}
 	}
-	return nil
+	return active, nil
 }
 
 // addDishTagsToMapping
