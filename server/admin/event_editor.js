@@ -16,10 +16,148 @@
 
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const CANONICAL_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
   function fieldValue(id) {
     const el = document.getElementById(id);
     return el ? el.value.trim() : '';
+  }
+
+  function isDigits(s) {
+    return /^\d+$/.test(s);
+  }
+
+  function normalizeClock(raw) {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      return '';
+    }
+    let lower = trimmed.toLowerCase();
+    let meridiem = '';
+    if (lower.endsWith('am')) {
+      meridiem = 'am';
+      lower = lower.slice(0, -2).trim();
+    } else if (lower.endsWith('pm')) {
+      meridiem = 'pm';
+      lower = lower.slice(0, -2).trim();
+    }
+
+    let hourStr = '';
+    let minStr = '';
+    if (lower.includes(':')) {
+      const parts = lower.split(':');
+      if (parts.length !== 2 || parts[1].length !== 2 || parts[0].length < 1 || parts[0].length > 2) {
+        return trimmed;
+      }
+      [hourStr, minStr] = parts;
+    } else if (lower.includes('.')) {
+      const parts = lower.split('.');
+      if (parts.length !== 2 || parts[1].length !== 2 || parts[0].length < 1 || parts[0].length > 2) {
+        return trimmed;
+      }
+      [hourStr, minStr] = parts;
+    } else if (lower.length === 1 || lower.length === 2) {
+      hourStr = lower;
+      minStr = '00';
+    } else if (lower.length === 3) {
+      hourStr = lower.slice(0, 1);
+      minStr = lower.slice(1);
+    } else if (lower.length === 4) {
+      hourStr = lower.slice(0, 2);
+      minStr = lower.slice(2);
+    } else {
+      return trimmed;
+    }
+
+    if (!isDigits(hourStr) || !isDigits(minStr)) {
+      return trimmed;
+    }
+    let hour = Number(hourStr);
+    const minute = Number(minStr);
+    if (minute < 0 || minute > 59) {
+      return trimmed;
+    }
+    if (meridiem) {
+      if (hour < 1 || hour > 12) {
+        return trimmed;
+      }
+      if (meridiem === 'am' && hour === 12) {
+        hour = 0;
+      } else if (meridiem === 'pm' && hour !== 12) {
+        hour += 12;
+      }
+    } else if (hour < 0 || hour > 23) {
+      return trimmed;
+    }
+    return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+  }
+
+  function formatDateISO(date) {
+    const year = date.getUTCFullYear();
+    const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(date.getUTCDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
+  function addDays(iso, days) {
+    const date = parseDate(iso);
+    if (!date) {
+      return '';
+    }
+    date.setUTCDate(date.getUTCDate() + days);
+    return formatDateISO(date);
+  }
+
+  function diffDays(fromISO, toISO) {
+    const from = parseDate(fromISO);
+    const to = parseDate(toISO);
+    if (!from || !to) {
+      return null;
+    }
+    return Math.round((to.getTime() - from.getTime()) / 86400000);
+  }
+
+  function todayBerlin() {
+    try {
+      const formatted = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Europe/Berlin',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date());
+      if (parseDate(formatted)) {
+        return formatted;
+      }
+    } catch {
+      // Fall back to local calendar date below.
+    }
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }
+
+  function computeEnd(startDateStr, startTimeStr, durationMinutes) {
+    const [hourStr, minStr] = startTimeStr.split(':');
+    const totalMinutes = Number(hourStr) * 60 + Number(minStr) + durationMinutes;
+    const dayOffset = Math.floor(totalMinutes / 1440);
+    const endMinutes = ((totalMinutes % 1440) + 1440) % 1440;
+    const endHour = String(Math.floor(endMinutes / 60)).padStart(2, '0');
+    const endMin = String(endMinutes % 60).padStart(2, '0');
+    return {
+      endDate: dayOffset > 0 && parseDate(startDateStr) ? addDays(startDateStr, dayOffset) : '',
+      endTime: `${endHour}:${endMin}`,
+    };
+  }
+
+  function normalizeLink(raw) {
+    const trimmed = raw.trim();
+    if (!trimmed || /\s/.test(trimmed)) {
+      return trimmed;
+    }
+    const authority = trimmed.split('/')[0];
+    if (!authority.includes(':') && authority.includes('.')) {
+      return `https://${trimmed}`;
+    }
+    return trimmed;
   }
 
   function parseDate(iso) {
@@ -53,11 +191,17 @@
     }
     let when = formatDate(startDate, true);
     if (startTime) {
+      if (!CANONICAL_TIME.test(startTime)) {
+        return `${when} (use 24h time like 18:30)`;
+      }
       when += ` · ${startTime}`;
     }
     if (endDateStr || endTime) {
       if (!startTime || !endTime) {
         return `${when} (include both start and end times)`;
+      }
+      if (!CANONICAL_TIME.test(endTime)) {
+        return `${when} (use 24h time like 18:30)`;
       }
       const effectiveEndDateStr = endDateStr || startDateStr;
       const endDate = parseDate(effectiveEndDateStr);
@@ -186,6 +330,186 @@
     ));
 
     preview.replaceChildren(fragment);
+  }
+
+  const startDateEl = document.getElementById('start_date');
+  const startTimeEl = document.getElementById('start_time');
+  const endDateEl = document.getElementById('end_date');
+  const endTimeEl = document.getElementById('end_time');
+  const linkEl = document.getElementById('link');
+
+  if (startDateEl && startTimeEl && endDateEl && endTimeEl) {
+    let endTouched = Boolean(endTimeEl.value.trim() || endDateEl.value.trim());
+    let autoDurationMinutes = 120;
+    let previousStartDate = startDateEl.value.trim();
+
+    function syncEndDateMin() {
+      const startVal = startDateEl.value.trim();
+      if (startVal) {
+        endDateEl.min = startVal;
+      } else {
+        endDateEl.removeAttribute('min');
+      }
+    }
+
+    function applyAutoEnd() {
+      const startTime = startTimeEl.value.trim();
+      if (!startTime) {
+        endTimeEl.value = '';
+        endDateEl.value = '';
+        return;
+      }
+      if (!CANONICAL_TIME.test(startTime)) {
+        return;
+      }
+      const result = computeEnd(startDateEl.value.trim(), startTime, autoDurationMinutes);
+      endDateEl.value = result.endDate;
+      endTimeEl.value = result.endTime;
+    }
+
+    function handleStartDateChange() {
+      const newStartDate = startDateEl.value.trim();
+      syncEndDateMin();
+      if (!endTouched && CANONICAL_TIME.test(startTimeEl.value.trim())) {
+        applyAutoEnd();
+      } else if (endDateEl.value.trim() && previousStartDate && parseDate(newStartDate)) {
+        const delta = diffDays(previousStartDate, endDateEl.value.trim());
+        if (delta !== null && delta >= 0) {
+          endDateEl.value = addDays(newStartDate, delta);
+        }
+      }
+      previousStartDate = newStartDate;
+    }
+
+    function commitStartTime() {
+      const normalized = normalizeClock(startTimeEl.value);
+      if (startTimeEl.value !== normalized) {
+        startTimeEl.value = normalized;
+      }
+      if (!endTouched) {
+        applyAutoEnd();
+      }
+      renderPreview();
+    }
+
+    function commitEndTime() {
+      const normalized = normalizeClock(endTimeEl.value);
+      if (endTimeEl.value !== normalized) {
+        endTimeEl.value = normalized;
+      }
+      renderPreview();
+    }
+
+    syncEndDateMin();
+
+    startDateEl.addEventListener('change', handleStartDateChange);
+    startTimeEl.addEventListener('input', () => {
+      if (endTouched) {
+        return;
+      }
+      const value = startTimeEl.value.trim();
+      if (!value || CANONICAL_TIME.test(value)) {
+        applyAutoEnd();
+      }
+    });
+    startTimeEl.addEventListener('blur', commitStartTime);
+    startTimeEl.addEventListener('change', commitStartTime);
+    startTimeEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        commitStartTime();
+      }
+    });
+
+    endTimeEl.addEventListener('input', () => {
+      endTouched = true;
+    });
+    endTimeEl.addEventListener('blur', commitEndTime);
+    endTimeEl.addEventListener('change', commitEndTime);
+    endTimeEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        endTouched = true;
+        commitEndTime();
+      }
+    });
+
+    endDateEl.addEventListener('input', () => {
+      endTouched = true;
+    });
+    endDateEl.addEventListener('change', () => {
+      endTouched = true;
+    });
+
+    const shortcutsBar = document.querySelector('[data-schedule-shortcuts]');
+    if (shortcutsBar) {
+      shortcutsBar.hidden = false;
+      for (const btn of shortcutsBar.querySelectorAll('[data-date-preset]')) {
+        btn.addEventListener('click', () => {
+          const preset = btn.dataset.datePreset;
+          if (preset === 'today') {
+            startDateEl.value = todayBerlin();
+          } else if (preset === 'tomorrow') {
+            startDateEl.value = addDays(todayBerlin(), 1);
+          } else if (preset === 'next-week') {
+            const base = parseDate(startDateEl.value.trim()) ? startDateEl.value.trim() : todayBerlin();
+            startDateEl.value = addDays(base, 7);
+          }
+          handleStartDateChange();
+          renderPreview();
+        });
+      }
+      for (const btn of shortcutsBar.querySelectorAll('[data-duration-hours]')) {
+        btn.addEventListener('click', () => {
+          const hours = Number(btn.dataset.durationHours);
+          if (!Number.isFinite(hours) || hours <= 0) {
+            return;
+          }
+          autoDurationMinutes = hours * 60;
+          endTouched = false;
+          const normalized = normalizeClock(startTimeEl.value);
+          if (normalized !== startTimeEl.value) {
+            startTimeEl.value = normalized;
+          }
+          if (CANONICAL_TIME.test(normalized)) {
+            applyAutoEnd();
+            renderPreview();
+          } else {
+            startTimeEl.focus();
+          }
+        });
+      }
+      const allDayBtn = shortcutsBar.querySelector('[data-all-day]');
+      if (allDayBtn) {
+        allDayBtn.addEventListener('click', () => {
+          if (!parseDate(startDateEl.value.trim())) {
+            startDateEl.value = todayBerlin();
+          }
+          startTimeEl.value = '';
+          endDateEl.value = '';
+          endTimeEl.value = '';
+          endTouched = false;
+          autoDurationMinutes = 120;
+          handleStartDateChange();
+          renderPreview();
+        });
+      }
+    }
+  }
+
+  if (linkEl) {
+    function commitLink() {
+      const normalized = normalizeLink(linkEl.value);
+      if (linkEl.value !== normalized) {
+        linkEl.value = normalized;
+      }
+      renderPreview();
+    }
+    linkEl.addEventListener('blur', commitLink);
+    linkEl.addEventListener('change', commitLink);
+    linkEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        commitLink();
+      }
+    });
   }
 
   form.addEventListener('input', renderPreview);

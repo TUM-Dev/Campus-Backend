@@ -12,6 +12,8 @@
 <form method="post" class="panel source-form" action="{{.ActionURL}}">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   {{with .Input}}
+  <p class="muted event-language-help">Enter a title in at least one language. Blank fields use the other language when available.</p>
+  <datalist id="locations">{{range $.Locations}}<option value="{{.}}"></option>{{end}}</datalist>
   <div class="form-row">
     {{range .Languages}}
     <fieldset class="event-language">
@@ -30,19 +32,11 @@
     <legend>Details</legend>
     <div class="form-row">
       <div class="form-field"><label for="organizer">Organizer</label><input id="organizer" name="organizer" maxlength="255" value="{{.SharedOrganizer}}"></div>
-      <div class="form-field"><label for="location">Location</label><input id="location" name="location" maxlength="512" value="{{.SharedLocation}}"></div>
+      <div class="form-field"><label for="location">Location</label><input id="location" name="location" list="locations" maxlength="512" value="{{.SharedLocation}}"></div>
     </div>
     <div class="form-field"><label for="link">Event or registration link</label><input type="url" name="link" id="link" value="{{.SharedLink}}" placeholder="https://…" maxlength="512"></div>
   </fieldset>
-  <fieldset class="event-dates">
-    <legend>Schedule · Europe/Berlin</legend>
-    <div class="form-row">
-      <div class="form-field"><label for="start_date">Start date</label><input type="date" id="start_date" name="start_date" value="{{.StartDate}}" required></div>
-      <div class="form-field"><label for="start_time">Start time</label><input type="time" id="start_time" name="start_time" value="{{.StartTime}}"></div>
-      <div class="form-field"><label for="end_date">End date</label><input type="date" id="end_date" name="end_date" value="{{.EndDate}}"></div>
-      <div class="form-field"><label for="end_time">End time</label><input type="time" id="end_time" name="end_time" value="{{.EndTime}}"></div>
-    </div>
-  </fieldset>
+  {{template "event-schedule" .}}
   {{end}}
   <div class="form-actions">
     <button class="button button-secondary" name="action" value="preview" data-fallback-preview>Preview</button>

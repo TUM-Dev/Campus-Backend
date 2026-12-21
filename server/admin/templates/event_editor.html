@@ -1,3 +1,30 @@
+{{define "event-schedule"}}<fieldset class="event-dates">
+    <legend>Schedule · Europe/Berlin</legend>
+    <datalist id="event-times"><option value="08:00"></option><option value="08:30"></option><option value="09:00"></option><option value="09:30"></option><option value="10:00"></option><option value="10:30"></option><option value="11:00"></option><option value="11:30"></option><option value="12:00"></option><option value="12:30"></option><option value="13:00"></option><option value="13:30"></option><option value="14:00"></option><option value="14:30"></option><option value="15:00"></option><option value="15:30"></option><option value="16:00"></option><option value="16:30"></option><option value="17:00"></option><option value="17:30"></option><option value="18:00"></option><option value="18:30"></option><option value="19:00"></option><option value="19:30"></option><option value="20:00"></option><option value="20:30"></option><option value="21:00"></option><option value="21:30"></option><option value="22:00"></option><option value="22:30"></option><option value="23:00"></option><option value="23:30"></option><option value="00:00"></option><option value="00:30"></option><option value="01:00"></option><option value="01:30"></option><option value="02:00"></option><option value="02:30"></option><option value="03:00"></option><option value="03:30"></option><option value="04:00"></option><option value="04:30"></option><option value="05:00"></option><option value="05:30"></option><option value="06:00"></option><option value="06:30"></option><option value="07:00"></option><option value="07:30"></option></datalist>
+    <div class="form-row">
+      <div class="form-field"><label for="start_date">Start date</label>
+        <input type="date" id="start_date" name="start_date" value="{{.StartDate}}" required></div>
+      <div class="form-field"><label for="start_time">Start time (24h)</label>
+        <input type="text" id="start_time" name="start_time" class="event-time" value="{{.StartTime}}" list="event-times" inputmode="numeric" placeholder="HH:MM" maxlength="8" autocomplete="off"></div>
+      <div class="form-field"><label for="end_date">End date</label>
+        <input type="date" id="end_date" name="end_date" value="{{.EndDate}}"{{if .StartDate}} min="{{.StartDate}}"{{end}}></div>
+      <div class="form-field"><label for="end_time">End time (24h)</label>
+        <input type="text" id="end_time" name="end_time" class="event-time" value="{{.EndTime}}" list="event-times" inputmode="numeric" placeholder="HH:MM" maxlength="8" autocomplete="off"></div>
+    </div>
+    <div class="event-schedule-shortcuts" data-schedule-shortcuts hidden>
+      <span class="muted">Date:</span>
+      <button type="button" class="button button-secondary button-compact" data-date-preset="today">Today</button>
+      <button type="button" class="button button-secondary button-compact" data-date-preset="tomorrow">Tomorrow</button>
+      <button type="button" class="button button-secondary button-compact" data-date-preset="next-week">+1 week</button>
+      <span class="muted">Duration:</span>
+      <button type="button" class="button button-secondary button-compact" data-duration-hours="1">+1h</button>
+      <button type="button" class="button button-secondary button-compact" data-duration-hours="2">+2h</button>
+      <button type="button" class="button button-secondary button-compact" data-duration-hours="3">+3h</button>
+      <button type="button" class="button button-secondary button-compact" data-all-day>All day</button>
+    </div>
+    <small class="muted">Only the start date is required. Use 24-hour times (e.g. 18:30); leave the end date blank for a same-day event.</small>
+  </fieldset>{{end}}
+
 {{define "event-editor"}}{{template "header" .}}
 <div class="event-heading">
   <div><a href="/events">← Events</a><h2>{{.Title}}</h2></div>
@@ -12,6 +39,7 @@
   {{with .Input}}
   <p class="muted event-language-help">Enter a title in at least one language. Blank fields use the other language when available.</p>
   <datalist id="organizations">{{range $.Organizers}}<option value="{{.}}"></option>{{end}}</datalist>
+  <datalist id="locations">{{range $.Locations}}<option value="{{.}}"></option>{{end}}</datalist>
   <div class="form-row">
     {{range .Languages}}
     <fieldset class="event-language">
@@ -37,27 +65,14 @@
         <input id="organizer" name="organizer" list="organizations" maxlength="255" value="{{.SharedOrganizer}}" placeholder="Choose a group or enter a name">
       </div>
       <div class="form-field"><label for="location">Location</label>
-        <input id="location" name="location" value="{{.SharedLocation}}" maxlength="512">
+        <input id="location" name="location" list="locations" value="{{.SharedLocation}}" maxlength="512">
       </div>
     </div>
     <div class="form-field"><label for="link">Event or registration link</label>
       <input type="url" name="link" id="link" value="{{.SharedLink}}" placeholder="https://…" maxlength="512">
     </div>
   </fieldset>
-  <fieldset class="event-dates">
-    <legend>Schedule · Europe/Berlin</legend>
-    <div class="form-row">
-      <div class="form-field"><label for="start_date">Start date</label>
-        <input type="date" id="start_date" name="start_date" value="{{.StartDate}}" required></div>
-      <div class="form-field"><label for="start_time">Start time</label>
-        <input type="time" id="start_time" name="start_time" value="{{.StartTime}}"></div>
-      <div class="form-field"><label for="end_date">End date</label>
-        <input type="date" id="end_date" name="end_date" value="{{.EndDate}}"></div>
-      <div class="form-field"><label for="end_time">End time</label>
-        <input type="time" id="end_time" name="end_time" value="{{.EndTime}}"></div>
-    </div>
-    <small class="muted">Only the start date is required. Leave the end date blank for a same-day event.</small>
-  </fieldset>
+  {{template "event-schedule" .}}
   <div class="form-actions">
     <button class="button button-secondary" name="action" value="preview" data-fallback-preview>Preview</button>
     <button class="button button-secondary" name="action" value="draft">{{if .Published}}Unpublish and save draft{{else}}Save draft{{end}}</button>

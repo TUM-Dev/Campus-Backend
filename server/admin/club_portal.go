@@ -96,6 +96,7 @@ type clubEventsPage struct {
 type clubEventEditorPage struct {
 	clubPage
 	Input       eventInput
+	Locations   []string
 	Preview     *eventView
 	ActionURL   string
 	BackURL     string
@@ -232,6 +233,9 @@ func (s *server) clubNewEvent(w http.ResponseWriter, r *http.Request, session mo
 	}
 	data.Input.Organizer = club.Name
 	data.Input.English.Organizer = club.Name
+	if r.Method == http.MethodGet {
+		data.Input.StartDate = time.Now().In(s.eventZone).Format(time.DateOnly)
+	}
 
 	if r.Method == http.MethodGet {
 		if !s.loadClonedClubEvent(w, r, club.ID, &data) {
@@ -282,6 +286,12 @@ func (s *server) clubNewEvent(w http.ResponseWriter, r *http.Request, session mo
 			return
 		}
 	}
+	locations, err := s.eventLocations(r.Context(), club.ID)
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	data.Locations = locations
 	s.renderStatus(w, status, "club-event-editor", data)
 }
 
@@ -442,6 +452,12 @@ func (s *server) clubEditSubmission(w http.ResponseWriter, r *http.Request, sess
 			return
 		}
 	}
+	locations, err := s.eventLocations(r.Context(), club.ID)
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	data.Locations = locations
 	s.renderStatus(w, status, "club-event-editor", data)
 }
 
@@ -558,6 +574,12 @@ func (s *server) clubProposeEventEdit(w http.ResponseWriter, r *http.Request, se
 			return
 		}
 	}
+	locations, err := s.eventLocations(r.Context(), club.ID)
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	data.Locations = locations
 	s.renderStatus(w, status, "club-event-editor", data)
 }
 

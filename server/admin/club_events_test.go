@@ -346,3 +346,55 @@ func TestClubPortalCloneEvent(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, clubsRequest(handler, http.MethodGet, fmt.Sprintf("/%d/events/new?from_submission=0", clubA.ID), nil, alphaCookie).Code)
 	require.Equal(t, http.StatusBadRequest, clubsRequest(handler, http.MethodGet, fmt.Sprintf("/%d/events/new?from_event=%d&from_submission=%d", clubA.ID, liveA.ID, subA.ID), nil, alphaCookie).Code)
 }
+
+func TestClubPortalEventEditorUX(t *testing.T) {
+	db := utils.SetupTestContainer(context.Background(), t)
+	handler, sessions := samlModeHandler(t, db, "admin@tum.de")
+
+	clubA := model.ClubAccount{Name: "Club Alpha", AddedBy: "admin@tum.de"}
+	clubB := model.ClubAccount{Name: "Club Beta", AddedBy: "admin@tum.de"}
+	require.NoError(t, db.Create(&clubA).Error)
+	require.NoError(t, db.Create(&clubB).Error)
+	require.NoError(t, db.Create(&model.ClubMember{ClubID: clubA.ID, Subject: "alpha@tum.de"}).Error)
+	alphaCookie, alphaSess := startSession(t, db, sessions, "alpha@tum.de", "Alpha")
+
+	icon := model.File{Name: "icon.png", Path: "news/sources/"}
+	require.NoError(t, db.Create(&icon).Error)
+	src := model.NewsSource{Title: "Feed", FileID: icon.File}
+	require.NoError(t, db.Omit("File").Create(&src).Error)
+
+	require.NoError(t, db.Create(&model.Event{Title: "A1", Location: null.StringFrom("MI Foyer"), StartsAt: time.Now(), ClubID: null.IntFrom(int64(clubA.ID))}).Error)
+	require.NoError(t, db.Create(&model.Event{Title: "A2", LocationEN: null.StringFrom("Courtyard"), StartsAt: time.Now(), ClubID: null.IntFrom(int64(clubA.ID))}).Error)
+	require.NoError(t, db.Create(&model.Event{Title: "B1", Location: null.StringFrom("Beta Hall"), StartsAt: time.Now(), ClubID: null.IntFrom(int64(clubB.ID))}).Error)
+	require.NoError(t, db.Create(&model.Event{Title: "Imp", Location: null.StringFrom("Feed Room"), StartsAt: time.Now(), ClubID: null.IntFrom(int64(clubA.ID)), SourceID: null.IntFrom(src.Source)}).Error)
+
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	require.NoError(t, err)
+	beforeToday := time.Now().In(berlin).Format(time.DateOnly)
+	resp := clubsRequest(handler, http.MethodGet, fmt.Sprintf("/%d/events/new", clubA.ID), nil, alphaCookie)
+	afterToday := time.Now().In(berlin).Format(time.DateOnly)
+	require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+	html := resp.Body.String()
+	require.True(t, strings.Contains(html, fmt.Sprintf(`id="start_date" name="start_date" value="%s" required`, beforeToday)) ||
+		strings.Contains(html, fmt.Sprintf(`id="start_date" name="start_date" value="%s" required`, afterToday)))
+	require.NotContains(t, html, `type="time"`)
+	require.Contains(t, html, `list="event-times"`)
+	require.Contains(t, html, `data-schedule-shortcuts`)
+	require.Contains(t, html, `Enter a title in at least one language. Blank fields use the other language when available.`)
+	require.Contains(t, html, `Only the start date is required. Use 24-hour times (e.g. 18:30); leave the end date blank for a same-day event.`)
+	require.Contains(t, html, `<option value="Courtyard"></option>`)
+	require.Contains(t, html, `<option value="MI Foyer"></option>`)
+	require.NotContains(t, html, `Beta Hall`)
+	require.NotContains(t, html, `Feed Room`)
+
+	// Flexible 24h time inputs are normalized on submit.
+	create := clubsRequest(handler, http.MethodPost, fmt.Sprintf("/%d/events/new", clubA.ID), url.Values{
+		"csrf": {alphaSess.CSRFToken}, "action": {"draft"},
+		"title": {"Evening Talk"}, "start_date": {"2027-08-10"}, "start_time": {"1830"}, "end_time": {"8.30pm"},
+	}, alphaCookie)
+	require.Equal(t, http.StatusSeeOther, create.Code, create.Body.String())
+	var req model.ModerationRequest
+	require.NoError(t, db.First(&req, "club_id = ?", clubA.ID).Error)
+	require.Contains(t, req.Payload, `"start_time":"18:30"`)
+	require.Contains(t, req.Payload, `"end_time":"20:30"`)
+}
