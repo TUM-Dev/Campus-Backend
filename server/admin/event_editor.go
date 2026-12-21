@@ -2,6 +2,7 @@ package admin
 
 import (
 	"cmp"
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -23,6 +24,7 @@ type eventEditorPage struct {
 	page
 	Input           eventInput
 	Organizers      []string
+	Locations       []string
 	Preview         *eventView
 	Revision, Error string
 	Saved           bool
@@ -58,6 +60,8 @@ func (s *server) editEvent(w http.ResponseWriter, r *http.Request, session model
 		data.Saved = r.Method == http.MethodGet && r.URL.Query().Get("saved") == "1"
 		preview := s.eventView(event)
 		data.Preview = &preview
+	} else if r.Method == http.MethodGet {
+		data.Input.StartDate = time.Now().In(s.eventZone).Format(time.DateOnly)
 	}
 
 	status := http.StatusOK
@@ -106,7 +110,30 @@ func (s *server) editEvent(w http.ResponseWriter, r *http.Request, session model
 		s.internalError(w, err)
 		return
 	}
+	locations, err := s.eventLocations(r.Context(), 0)
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	data.Locations = locations
 	s.renderStatus(w, status, "event-editor", data)
+}
+
+func (s *server) eventLocations(ctx context.Context, clubID uint64) ([]string, error) {
+	var locations []string
+	var err error
+	if clubID > 0 {
+		err = s.db.WithContext(ctx).Raw(`
+			SELECT location FROM events WHERE club_id = ? AND source_id IS NULL AND location IS NOT NULL AND location <> ''
+			UNION SELECT location_en FROM events WHERE club_id = ? AND source_id IS NULL AND location_en IS NOT NULL AND location_en <> ''
+			ORDER BY location LIMIT 200`, clubID, clubID).Scan(&locations).Error
+	} else {
+		err = s.db.WithContext(ctx).Raw(`
+			SELECT location FROM events WHERE source_id IS NULL AND location IS NOT NULL AND location <> ''
+			UNION SELECT location_en FROM events WHERE source_id IS NULL AND location_en IS NOT NULL AND location_en <> ''
+			ORDER BY location LIMIT 200`).Scan(&locations).Error
+	}
+	return locations, err
 }
 
 type eventTextFields struct {
@@ -145,8 +172,87 @@ func (input *eventInput) readForm(form url.Values) {
 		Title:       strings.TrimSpace(form.Get("title_en")),
 		Description: strings.TrimSpace(strings.ReplaceAll(form.Get("description_en"), "\r\n", "\n")),
 	}
-	input.StartDate, input.StartTime = form.Get("start_date"), form.Get("start_time")
-	input.EndDate, input.EndTime = form.Get("end_date"), form.Get("end_time")
+	input.StartDate = strings.TrimSpace(form.Get("start_date"))
+	input.StartTime = normalizeClock(form.Get("start_time"))
+	input.EndDate = strings.TrimSpace(form.Get("end_date"))
+	input.EndTime = normalizeClock(form.Get("end_time"))
+}
+
+func isDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func normalizeClock(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	lower := strings.ToLower(trimmed)
+	meridiem := ""
+	if strings.HasSuffix(lower, "am") {
+		meridiem = "am"
+		lower = strings.TrimSpace(lower[:len(lower)-2])
+	} else if strings.HasSuffix(lower, "pm") {
+		meridiem = "pm"
+		lower = strings.TrimSpace(lower[:len(lower)-2])
+	}
+
+	var hourStr, minStr string
+	switch {
+	case strings.Contains(lower, ":"):
+		var ok bool
+		hourStr, minStr, ok = strings.Cut(lower, ":")
+		if !ok || strings.Contains(minStr, ":") || len(minStr) != 2 || len(hourStr) < 1 || len(hourStr) > 2 {
+			return trimmed
+		}
+	case strings.Contains(lower, "."):
+		var ok bool
+		hourStr, minStr, ok = strings.Cut(lower, ".")
+		if !ok || strings.Contains(minStr, ".") || len(minStr) != 2 || len(hourStr) < 1 || len(hourStr) > 2 {
+			return trimmed
+		}
+	case len(lower) == 1 || len(lower) == 2:
+		hourStr, minStr = lower, "00"
+	case len(lower) == 3:
+		hourStr, minStr = lower[:1], lower[1:]
+	case len(lower) == 4:
+		hourStr, minStr = lower[:2], lower[2:]
+	default:
+		return trimmed
+	}
+
+	if !isDigits(hourStr) || !isDigits(minStr) {
+		return trimmed
+	}
+	hour, err := strconv.Atoi(hourStr)
+	if err != nil {
+		return trimmed
+	}
+	minute, err := strconv.Atoi(minStr)
+	if err != nil || minute < 0 || minute > 59 {
+		return trimmed
+	}
+	if meridiem != "" {
+		if hour < 1 || hour > 12 {
+			return trimmed
+		}
+		if meridiem == "am" && hour == 12 {
+			hour = 0
+		} else if meridiem == "pm" && hour != 12 {
+			hour += 12
+		}
+	} else if hour < 0 || hour > 23 {
+		return trimmed
+	}
+	return fmt.Sprintf("%02d:%02d", hour, minute)
 }
 
 func (input eventInput) event(zone *time.Location) (model.Event, error) {

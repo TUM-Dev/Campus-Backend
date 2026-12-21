@@ -28,6 +28,16 @@ func TestAdminEventEditor(t *testing.T) {
 	cookie, session := signIn(t, db, handler, cfg)
 	require.NoError(t, db.Exec("INSERT INTO student_clubs (name) VALUES ('Chess Club')").Error)
 	require.NoError(t, db.Exec("INSERT INTO student_councils (name) VALUES ('Student Council')").Error)
+	icon := model.File{Name: "icon.png", Path: "news/sources/"}
+	require.NoError(t, db.Create(&icon).Error)
+	source := model.NewsSource{Title: "Calendar", FileID: icon.File}
+	require.NoError(t, db.Omit("File").Create(&source).Error)
+	require.NoError(t, db.Create(&model.Event{Title: "Past manual", Location: null.StringFrom("MI HS1"), StartsAt: time.Now()}).Error)
+	require.NoError(t, db.Create(&model.Event{Title: "Past manual EN", LocationEN: null.StringFrom("Audimax"), StartsAt: time.Now()}).Error)
+	require.NoError(t, db.Create(&model.Event{Title: "Imported loc", Location: null.StringFrom("Feed Room"), StartsAt: time.Now(), SourceID: null.IntFrom(source.Source)}).Error)
+
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	require.NoError(t, err)
 	const create = "/events/new"
 	get := func(path string) *goquery.Document {
 		t.Helper()
@@ -37,9 +47,27 @@ func TestAdminEventEditor(t *testing.T) {
 		require.NoError(t, err)
 		return doc
 	}
+	beforeToday := time.Now().In(berlin).Format(time.DateOnly)
 	doc := get(create)
+	afterToday := time.Now().In(berlin).Format(time.DateOnly)
 	require.Equal(t, create, doc.Find(".event-editor form").AttrOr("action", ""))
 	require.Equal(t, 2, doc.Find("#organizations option").Length())
+	startDate := doc.Find("#start_date").AttrOr("value", "")
+	require.Contains(t, []string{beforeToday, afterToday}, startDate)
+	require.Equal(t, startDate, doc.Find("#end_date").AttrOr("min", ""))
+	require.Zero(t, doc.Find(`input[type="time"]`).Length())
+	require.Equal(t, "text", doc.Find("#start_time").AttrOr("type", ""))
+	require.Equal(t, "event-times", doc.Find("#start_time").AttrOr("list", ""))
+	require.Equal(t, "text", doc.Find("#end_time").AttrOr("type", ""))
+	require.Equal(t, "event-times", doc.Find("#end_time").AttrOr("list", ""))
+	require.Equal(t, 48, doc.Find("#event-times option").Length())
+	require.Equal(t, 1, doc.Find("[data-schedule-shortcuts]").Length())
+	require.Equal(t, "locations", doc.Find("#location").AttrOr("list", ""))
+	var locations []string
+	doc.Find("#locations option").Each(func(_ int, s *goquery.Selection) {
+		locations = append(locations, s.AttrOr("value", ""))
+	})
+	require.Equal(t, []string{"Audimax", "MI HS1"}, locations)
 	form := url.Values{
 		"csrf": {"invalid"}, "action": {"preview"}, "title": {"  Chess night  "}, "organizer": {"Chess Club"},
 		"description": {"Bring a board.\r\n<script>hi</script>"}, "location": {"Room 123"},
@@ -61,11 +89,11 @@ func TestAdminEventEditor(t *testing.T) {
 	require.Contains(t, preview, "19:00 – 21:00")
 	require.NotContains(t, preview, "<script>hi</script>")
 	require.Contains(t, preview, "&lt;script&gt;hi&lt;/script&gt;")
-	for _, table := range []string{"events", "admin_audits"} {
-		var n int64
-		require.NoError(t, db.Table(table).Count(&n).Error)
-		require.Zero(t, n)
-	}
+	var eventCount, auditCount int64
+	require.NoError(t, db.Table("events").Count(&eventCount).Error)
+	require.EqualValues(t, 3, eventCount)
+	require.NoError(t, db.Table("admin_audits").Count(&auditCount).Error)
+	require.Zero(t, auditCount)
 
 	form.Set("action", "publish")
 	form.Set("end_time", "18:00")
@@ -76,7 +104,7 @@ func TestAdminEventEditor(t *testing.T) {
 	form.Set("action", "draft")
 	redirect := post(create, http.StatusSeeOther)
 	var event model.Event
-	require.NoError(t, db.First(&event).Error)
+	require.NoError(t, db.First(&event, "title = ?", "Chess night").Error)
 	require.False(t, event.SourceID.Valid)
 	require.False(t, event.Published)
 	require.Equal(t, "Chess Club", event.Organizer.String)
@@ -136,15 +164,80 @@ func TestAdminEventEditor(t *testing.T) {
 	require.NotContains(t, post(edit, http.StatusInternalServerError), "audit unavailable")
 	require.Empty(t, public())
 
-	icon := model.File{Name: "icon.png", Path: "news/sources/"}
-	require.NoError(t, db.Create(&icon).Error)
-	source := model.NewsSource{Title: "Calendar", FileID: icon.File}
-	require.NoError(t, db.Omit("File").Create(&source).Error)
 	imported := model.Event{Title: "Imported", StartsAt: time.Now(), SourceID: null.IntFrom(source.Source)}
 	require.NoError(t, db.Create(&imported).Error)
 	path := fmt.Sprintf("/events/%d", imported.ID)
 	post(path, http.StatusConflict)
 	require.Equal(t, http.StatusConflict, adminRequest(handler, http.MethodGet, path, nil, cookie).Code)
+}
+
+func TestNormalizeClock(t *testing.T) {
+	cases := []struct {
+		in, want string
+	}{
+		{"", ""},
+		{"   ", ""},
+		{"00:00", "00:00"},
+		{"09:05", "09:05"},
+		{"9:05", "09:05"},
+		{"18:30", "18:30"},
+		{"23:59", "23:59"},
+		{"18.30", "18:30"},
+		{"9.15", "09:15"},
+		{"1830", "18:30"},
+		{"930", "09:30"},
+		{"9", "09:00"},
+		{"18", "18:00"},
+		{"0", "00:00"},
+		{"6pm", "18:00"},
+		{"6:30 PM", "18:30"},
+		{"12am", "00:00"},
+		{"12:15 pm", "12:15"},
+		{"12:00am", "00:00"},
+		{"11:59pm", "23:59"},
+		// Invalid values are returned trimmed so eventTime rejects them.
+		{"24:00", "24:00"},
+		{"18:60", "18:60"},
+		{"13pm", "13pm"},
+		{"0am", "0am"},
+		{"+9:00", "+9:00"},
+		{"-1:00", "-1:00"},
+		{"1:2", "1:2"},
+		{"18:30:00", "18:30:00"},
+		{"abc", "abc"},
+	}
+	for _, tc := range cases {
+		require.Equal(t, tc.want, normalizeClock(tc.in), "input=%q", tc.in)
+	}
+
+	zone, err := time.LoadLocation("Europe/Berlin")
+	require.NoError(t, err)
+	var input eventInput
+	input.readForm(url.Values{
+		"title":      {"Workshop"},
+		"start_date": {" 2030-06-15 "},
+		"start_time": {"930"},
+		"end_date":   {" 2030-06-15 "},
+		"end_time":   {"6.45pm"},
+	})
+	require.Equal(t, "2030-06-15", input.StartDate)
+	require.Equal(t, "09:30", input.StartTime)
+	require.Equal(t, "18:45", input.EndTime)
+	ev, err := input.event(zone)
+	require.NoError(t, err)
+	require.Equal(t, 9, ev.StartsAt.In(zone).Hour())
+	require.Equal(t, 30, ev.StartsAt.In(zone).Minute())
+	require.Equal(t, 18, ev.EndsAt.Time.In(zone).Hour())
+	require.Equal(t, 45, ev.EndsAt.Time.In(zone).Minute())
+
+	var invalidInput eventInput
+	invalidInput.readForm(url.Values{
+		"title":      {"Workshop"},
+		"start_date": {"2030-06-15"},
+		"start_time": {"+9:00"},
+	})
+	_, err = invalidInput.event(zone)
+	require.Error(t, err)
 }
 
 func TestAdminEventValidation(t *testing.T) {
