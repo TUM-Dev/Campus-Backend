@@ -1,11 +1,19 @@
 {{define "feeds"}}{{template "header" .}}
 <datalist id="feed-groups">{{range .Groups}}<option value="{{.}}"></option>{{end}}</datalist>
+<nav class="segmented" aria-label="Feed status">
+  <a href="/feeds" {{if not .ShowArchived}}aria-current="page"{{end}}>Feeds ({{.ActiveCount}})</a>
+  <a href="/feeds?status=archived" {{if .ShowArchived}}aria-current="page"{{end}}>Archived ({{.ArchivedCount}})</a>
+</nav>
 <div class="feeds-layout"><div class="feed-list">
-{{range .Feeds}}{{$source := .}}<article class="feed-card">
+{{range .Feeds}}{{$source := .}}<article class="feed-card{{if .Broken}} feed-card-broken{{else if .Archived}} feed-card-archived{{end}}" id="feed-{{.Source}}">
 <div class="feed-card-heading"><span class="source-icon">{{template "icon-feeds"}}</span><div class="feed-identity"><h2>{{.Title}}</h2><p class="source-url" title="{{.URL.String}}">{{if .URL.Valid}}{{.URL.String}}{{else}}No feed URL configured{{end}}</p></div>
-<span class="badge {{if eq .State "active"}}badge-success{{else if eq .State "attention"}}badge-warning{{else}}badge-neutral{{end}}">{{if eq .State "active"}}Active{{else if eq .State "attention"}}Needs attention{{else if eq .State "unscheduled"}}Unscheduled{{else}}Paused{{end}}</span></div>
+<div class="feed-card-actions">
+<span class="badge {{if or (eq .State "broken") (eq .State "attention")}}badge-broken{{else if eq .State "archived"}}badge-hidden{{else if eq .State "active"}}badge-success{{else}}badge-neutral{{end}}">{{if eq .State "active"}}Active{{else if eq .State "broken"}}Failing{{else if eq .State "attention"}}Needs attention{{else if eq .State "unscheduled"}}Unscheduled{{else if eq .State "archived"}}Archived{{else}}Paused{{end}}</span>
+<form method="post" action="/feeds/{{.Source}}/archive{{if $.Query}}?{{$.Query}}{{end}}"><input type="hidden" name="csrf" value="{{$.CSRF}}">{{if .Archived}}<button class="button button-secondary" name="action" value="restore">Restore</button>{{else}}<button class="button button-secondary" name="action" value="archive">Archive</button>{{end}}</form>
+</div></div>
 <div class="feed-meta"><span>Source #{{.Source}}</span><span>{{if .EventsOnly}}Events only{{else}}News and mixed{{end}}</span><span>{{.Language}}</span>{{if .FeedGroup.Valid}}<span>Group <code>{{.FeedGroup.String}}</code></span>{{end}}<span>{{.Schedule}}</span>{{if .Hook.Valid}}<span>Hook: <code>{{.Hook.String}}</code></span>{{end}}</div>
-{{if gt (len .Jobs) 1}}<p class="notice notice-warning">Multiple schedules exist for this source. Resolve the conflict before editing.</p>{{else}}
+{{if .Broken}}<div class="feed-warning" role="status"><p><strong>{{.ProblemTitle}}</strong>{{if .ProblemDetail}} · {{.ProblemDetail}}{{end}}</p>{{if .LastError}}<pre class="job-error">{{.LastError}}</pre>{{end}}</div>{{end}}
+{{if and (not .Archived) (le (len .Jobs) 1)}}
 <details class="feed-editor"><summary><span class="editor-closed">Edit source</span><span class="editor-open">Close editor</span><span aria-hidden="true" class="chevron"></span></summary>
 <form class="source-form" method="post" action="/feeds">
 <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.Source}}">
@@ -24,7 +32,7 @@
 <small class="muted">Use for dedicated calendars. This hides the source and its articles from News. Existing entries keep their original type.</small>
 <div class="form-actions"><button class="button button-primary">Save changes</button><span class="muted">Changes are recorded in history.</span></div>
 </form></details>{{end}}</article>
-{{else}}<div class="empty-state">{{template "icon-feeds"}}<h2>No feed sources yet</h2><p>Add a source to start collecting campus news and events.</p></div>{{end}}
+{{else}}<div class="empty-state">{{template "icon-feeds"}}{{if .ShowArchived}}<h2>No archived feeds</h2><p>Archived feeds stop importing and are hidden from the apps.</p>{{else}}<h2>No feed sources yet</h2><p>Add a source to start collecting campus news and events.</p>{{end}}</div>{{end}}
 {{template "pagination" .}}
 </div><aside class="panel source-create" id="add-source"><div class="panel-heading"><h2>Add feed source</h2></div>
 <form class="source-form" method="post" action="/feeds"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="0">

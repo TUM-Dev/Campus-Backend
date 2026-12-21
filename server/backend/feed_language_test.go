@@ -84,4 +84,11 @@ func TestFeedLanguagesGateway(t *testing.T) {
 	check(events+"&language=German", "News DE", "Mixed", "Standalone", "Unpaired", "Calendar DE", "Manuell")
 	require.NoError(t, db.Model(&model.Event{}).Where("source_id = ?", sources[6].Source).Update("published", false).Error)
 	check(events+"&language=English", "News EN", "Mixed", "Standalone", "Unpaired", "Manual")
+
+	// Archiving the preferred edition must fall back to the active peer edition.
+	require.NoError(t, db.Model(&model.NewsSource{}).Where("source = ?", sources[1].Source).Update("archived", true).Error)
+	require.NoError(t, db.Model(&model.NewsCacheVersion{}).Where("id = ?", 1).UpdateColumn("version", 99).Error)
+	check("/news/sources?language=English", "News DE", "Mixed", "Standalone", "Unpaired")
+	check("/news?language=English", "News DE", "Mixed", "Standalone", "Unpaired")
+	check("/events/sources?language=English", "News DE", "Mixed", "Standalone", "Unpaired", "Calendar EN")
 }

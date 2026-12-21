@@ -67,6 +67,11 @@ func (c *CronService) newsCron(cronjob *model.Crontab) error {
 		log.WithError(err).Error("getting news source from database")
 		return err
 	}
+	if source.Archived {
+		log.WithFields(log.Fields{"cron": cronjob.Cron, "source": source.Source}).
+			Warn("skipping news job, news source is archived")
+		return nil
+	}
 	// skip sources with null url or empty url
 	if source.URL.Valid && strings.TrimSpace(source.URL.String) != "" {
 		return c.parseNewsFeed(source)

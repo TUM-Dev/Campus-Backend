@@ -349,7 +349,7 @@ func (s *server) approveModeration(w http.ResponseWriter, r *http.Request, sessi
 	switch {
 	case errors.Is(err, gorm.ErrRecordNotFound):
 		http.Error(w, "Moderation request or target not found.", http.StatusNotFound)
-	case errors.Is(err, errStaleSubmission), errors.Is(err, errStaleEvent), errors.Is(err, errMultipleSchedules), errors.Is(err, errDuplicateEdition), errors.Is(err, errFeedTypeMismatch):
+	case errors.Is(err, errStaleSubmission), errors.Is(err, errStaleEvent), errors.Is(err, errMultipleSchedules), errors.Is(err, errDuplicateEdition), errors.Is(err, errArchivedDuplicateEdition), errors.Is(err, errFeedTypeMismatch), errors.Is(err, errFeedArchived):
 		http.Error(w, err.Error(), http.StatusConflict)
 	case err != nil:
 		http.Error(w, err.Error(), http.StatusBadRequest)

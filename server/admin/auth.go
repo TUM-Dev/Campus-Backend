@@ -144,6 +144,7 @@ func (s *server) adminMux() *http.ServeMux {
 	mux.HandleFunc("GET /{$}", s.protected(s.dashboard))
 	mux.HandleFunc("GET /feeds", s.protected(s.feeds))
 	mux.HandleFunc("POST /feeds", s.protected(s.saveFeed))
+	mux.HandleFunc("POST /feeds/{id}/archive", s.protected(s.archiveFeed))
 	mux.HandleFunc("GET /events", s.protected(s.events))
 	mux.HandleFunc("GET /events/{id}", s.protected(s.editEvent))
 	// Two 10,000-character descriptions can expand to 240 KB when URL-encoded.

@@ -13,6 +13,7 @@ type feedInput struct {
 	EventsOnly bool   `json:"events_only"`
 	Language   string `json:"language"`
 	FeedGroup  string `json:"feed_group"`
+	Archived   bool   `json:"archived,omitempty"`
 }
 
 // feedChange records a feed's settings before and after a change. Entries
@@ -29,8 +30,10 @@ var feedChanges = &auditKind[feedChange]{
 }
 
 var (
-	feedCreated = feedChanges.action("feed.create", "Source added", "added")
-	feedUpdated = feedChanges.action("feed.update", "Source edited", "edited")
+	feedCreated  = feedChanges.action("feed.create", "Source added", "added")
+	feedUpdated  = feedChanges.action("feed.update", "Source edited", "edited")
+	feedArchived = feedChanges.action("feed.archive", "Source archived", "hidden")
+	feedRestored = feedChanges.action("feed.restore", "Source restored", "restored")
 )
 
 func (change feedChange) describe(view *auditEntry) bool {
@@ -51,7 +54,7 @@ func (change feedChange) describe(view *auditEntry) bool {
 		}
 		return "News and mixed"
 	}
-	view.addChanges([]auditChange{
+	changes := []auditChange{
 		{"Title", before.Title, after.Title},
 		{"Feed URL", before.URL, after.URL},
 		{"Feed type", feedType(before.EventsOnly), feedType(after.EventsOnly)},
@@ -60,6 +63,16 @@ func (change feedChange) describe(view *auditEntry) bool {
 		{"Icon", fmt.Sprintf("File #%d", before.IconID), fmt.Sprintf("File #%d", after.IconID)},
 		{"Imports", state(before.Interval), state(after.Interval)},
 		{"Import interval", intervalLabel(before.Interval), intervalLabel(after.Interval)},
-	})
+	}
+	if before.Archived != after.Archived {
+		archiveState := func(archived bool) string {
+			if archived {
+				return "Archived"
+			}
+			return "Active"
+		}
+		changes = append(changes, auditChange{"Status", archiveState(before.Archived), archiveState(after.Archived)})
+	}
+	view.addChanges(changes)
 	return true
 }

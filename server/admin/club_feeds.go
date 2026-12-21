@@ -135,6 +135,11 @@ func (s *server) clubFeeds(w http.ResponseWriter, r *http.Request, session model
 	feeds := make([]clubFeedView, 0, len(sources))
 	for _, src := range sources {
 		view := clubFeedView{NewsSource: src, State: "unscheduled", Schedule: "No import schedule"}
+		if src.Archived {
+			view.State, view.Schedule, view.Enabled = "archived", "Archived", false
+			feeds = append(feeds, view)
+			continue
+		}
 		for _, job := range jobs {
 			if job.ID.Valid && job.ID.Int64 == src.Source {
 				if job.Interval > 0 {
@@ -222,6 +227,10 @@ func (s *server) clubRequestFeed(w http.ResponseWriter, r *http.Request, session
 		var source model.NewsSource
 		if err := db.First(&source, sourceID).Error; err != nil {
 			s.internalError(w, err)
+			return
+		}
+		if source.Archived {
+			http.Error(w, "Archived feeds cannot be updated.", http.StatusConflict)
 			return
 		}
 		var job model.Crontab

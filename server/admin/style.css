@@ -70,6 +70,19 @@ section, .panel { padding: 1.5rem; margin-bottom: 1.5rem; }
 .feeds-layout { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(300px, 1fr); gap: 1.5rem; align-items: start; }
 .feed-list { min-width: 0; }
 .feed-card { margin-bottom: .9rem; padding: 1.25rem; }
+.feed-card-actions { display: flex; align-items: center; gap: .6rem; flex-shrink: 0; }
+.feed-card-actions form { margin: 0; }
+.feed-card-actions .button { min-height: 32px; padding: .25rem .7rem; font-size: .8rem; }
+.feed-card-broken { background: var(--warning-soft); border-color: var(--warning); border-left: 3px solid var(--warn); }
+.feed-card-broken .source-icon { background: var(--surface); color: var(--warning); border: 1px solid var(--warning); }
+.feed-card-broken .feed-editor { border-top-color: var(--warning); }
+.feed-card-broken .button-secondary { border-color: var(--warning); }
+.feed-card-broken .job-error { background: var(--surface); border-color: var(--warning); }
+.feed-card-archived { background: var(--surface-soft); border-style: dashed; border-left: 3px solid var(--muted); }
+.badge-broken { color: var(--warning); background: var(--surface); border-color: var(--warning); }
+.feed-warning { margin-top: .85rem; padding-top: .75rem; border-top: 1px solid var(--warning); font-size: .84rem; }
+.feed-warning p { margin: 0; color: var(--text); }
+.feed-warning strong { color: var(--warning); }
 .feed-card-heading { display: flex; align-items: center; gap: .8rem; }
 .source-icon { display: grid; place-items: center; width: 42px; height: 42px; flex-shrink: 0; border-radius: 0; background: var(--surface-soft); color: var(--muted); }
 .feed-identity { flex: 1; min-width: 0; }
@@ -230,6 +243,7 @@ tr:target td { background: var(--surface-soft); }
   .feed-card-heading { gap: .6rem; flex-wrap: wrap; }
   .feed-identity { flex-basis: calc(100% - 54px); }
   .feed-card-heading > .badge { margin-left: 54px; }
+  .feed-card-actions { margin-left: 54px; flex-wrap: wrap; }
   .form-row { grid-template-columns: minmax(0, 1fr); }
   th, td { padding: .65rem .5rem; }
   .directory-card { grid-template-columns: 6rem minmax(0, 1fr); padding: 1rem; gap: 1rem; }

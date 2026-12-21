@@ -79,6 +79,20 @@ func TestNewsCronSkipsMissingSourceGracefully(t *testing.T) {
 	require.NoError(t, service.newsCron(&model.Crontab{Cron: 7, ID: null.IntFrom(99)}))
 }
 
+func TestNewsCronSkipsArchivedSource(t *testing.T) {
+	db, mock := newsTestDB(t)
+	service := New(db)
+	requested := false
+	service.client = &http.Client{Transport: newsTestTransport(func(*http.Request) (*http.Response, error) {
+		requested = true
+		return nil, errors.New("should not fetch archived feed")
+	})}
+	mock.ExpectQuery("SELECT .* FROM `news_sources`").WithArgs(int64(42), 1).
+		WillReturnRows(sqlmock.NewRows([]string{"source", "url", "archived"}).AddRow(42, "https://example.com/archived.rss", true))
+	require.NoError(t, service.newsCron(&model.Crontab{Cron: 8, ID: null.IntFrom(42)}))
+	require.False(t, requested)
+}
+
 func TestNewsCleanupPreservesLinksStillInFeed(t *testing.T) {
 	db, mock := newsTestDB(t)
 	service := New(db)

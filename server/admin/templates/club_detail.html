@@ -37,7 +37,7 @@
 <tbody>
 {{range .LinkedSources}}
 <tr>
-  <td><strong>{{.Title}}</strong><br><small class="muted">Source #{{.Source}}{{if .URL.Valid}} · {{.URL.String}}{{end}}</small></td>
+  <td><strong>{{.Title}}</strong>{{if .Archived}} <span class="badge badge-hidden">Archived</span>{{end}}<br><small class="muted">Source #{{.Source}}{{if .URL.Valid}} · {{.URL.String}}{{end}}</small></td>
   <td>{{.Language}}</td>
   <td>{{if .EventsOnly}}Events only{{else}}News and mixed{{end}}</td>
   <td>

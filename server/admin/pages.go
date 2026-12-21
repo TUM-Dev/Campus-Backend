@@ -68,17 +68,26 @@ func requestedPage(r *http.Request) (pagination, error) {
 
 type feedView struct {
 	model.NewsSource
-	Jobs            []model.Crontab
-	State, Schedule string
+	Jobs          []model.Crontab
+	State         string // "active", "broken", "attention", "paused", "unscheduled", "archived"
+	Schedule      string
+	Broken        bool
+	ProblemTitle  string
+	ProblemDetail string
+	LastError     string
 }
 
 type feedsPage struct {
 	page
 	pagination
-	Feeds     []feedView
-	Icons     []model.NewsSource
-	Groups    []string
-	NewSource model.NewsSource
+	Feeds         []feedView
+	Icons         []model.NewsSource
+	Groups        []string
+	NewSource     model.NewsSource
+	ShowArchived  bool
+	ActiveCount   int64
+	ArchivedCount int64
+	Query         string
 }
 
 func (s *server) feeds(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
@@ -87,9 +96,27 @@ func (s *server) feeds(w http.ResponseWriter, r *http.Request, session model.Adm
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	var showArchived bool
+	switch r.URL.Query().Get("status") {
+	case "", "active":
+	case "archived":
+		showArchived = true
+	default:
+		http.Error(w, "Invalid status filter.", http.StatusBadRequest)
+		return
+	}
 	db := s.db.WithContext(r.Context())
+	var activeCount, archivedCount int64
+	if err := db.Model(&model.NewsSource{}).Where("archived = ?", false).Count(&activeCount).Error; err != nil {
+		s.internalError(w, err)
+		return
+	}
+	if err := db.Model(&model.NewsSource{}).Where("archived = ?", true).Count(&archivedCount).Error; err != nil {
+		s.internalError(w, err)
+		return
+	}
 	var sources []model.NewsSource
-	if err := db.Order("source").Offset((paging.Number - 1) * pageSize).Limit(pageSize + 1).Find(&sources).Error; err != nil {
+	if err := db.Where("archived = ?", showArchived).Order("source").Offset((paging.Number - 1) * pageSize).Limit(pageSize + 1).Find(&sources).Error; err != nil {
 		s.internalError(w, err)
 		return
 	}
@@ -112,9 +139,11 @@ func (s *server) feeds(w http.ResponseWriter, r *http.Request, session model.Adm
 	}
 	data := feedsPage{
 		page: basePage("News and event feeds", "feeds", session), pagination: paging, Icons: icons,
-		NewSource: model.NewsSource{Language: model.FeedMixed},
+		NewSource:    model.NewsSource{Language: model.FeedMixed},
+		ShowArchived: showArchived, ActiveCount: activeCount, ArchivedCount: archivedCount,
+		Query: r.URL.Query().Encode(),
 	}
-	if err := db.Model(&model.NewsSource{}).Distinct("feed_group").Where("feed_group IS NOT NULL").
+	if err := db.Model(&model.NewsSource{}).Distinct("feed_group").Where("feed_group IS NOT NULL AND archived = ?", false).
 		Order("feed_group").Pluck("feed_group", &data.Groups).Error; err != nil {
 		s.internalError(w, err)
 		return
@@ -130,6 +159,7 @@ func (s *server) feeds(w http.ResponseWriter, r *http.Request, session model.Adm
 			return
 		}
 	}
+	now := time.Now()
 	for _, source := range sources {
 		view := feedView{NewsSource: source}
 		for _, job := range jobs {
@@ -137,16 +167,48 @@ func (s *server) feeds(w http.ResponseWriter, r *http.Request, session model.Adm
 				view.Jobs = append(view.Jobs, job)
 			}
 		}
-		switch len(view.Jobs) {
-		case 0:
+		switch {
+		case source.Archived:
+			view.State, view.Schedule = "archived", "Archived"
+		case len(view.Jobs) == 0:
 			view.State, view.Schedule = "unscheduled", "No import schedule"
-		case 1:
-			view.State, view.Schedule = "paused", "Imports paused"
-			if view.Jobs[0].Interval > 0 {
-				view.State, view.Schedule = "active", "Every "+intervalLabel(view.Jobs[0].Interval)
-			}
-		default:
+		case len(view.Jobs) > 1:
 			view.State, view.Schedule = "attention", "Multiple import schedules"
+			view.Broken = true
+			view.ProblemTitle = "Multiple import schedules"
+			view.ProblemDetail = "Resolve the extra crontab rows before editing, or archive this source."
+		default:
+			job := view.Jobs[0]
+			if job.Interval <= 0 {
+				view.State, view.Schedule = "paused", "Imports paused"
+				break
+			}
+			view.Schedule = "Every " + intervalLabel(job.Interval)
+			switch {
+			case !source.URL.Valid || strings.TrimSpace(source.URL.String) == "":
+				view.State = "broken"
+				view.Broken = true
+				view.ProblemTitle = "No feed URL configured"
+				view.ProblemDetail = "Imports are enabled, but there is no URL to fetch."
+			case job.LastResult.String == "failed":
+				view.State = "broken"
+				view.Broken = true
+				view.LastError = job.LastError.String
+				finished := unixTime(job.LastFinished.Int64)
+				success := unixTime(job.LastSuccess.Int64)
+				if !finished.IsZero() {
+					view.ProblemTitle = "Last import failed " + ago(now, finished)
+				} else {
+					view.ProblemTitle = "Last import failed"
+				}
+				if !success.IsZero() {
+					view.ProblemDetail = "Last succeeded " + ago(now, success) + "."
+				} else {
+					view.ProblemDetail = "No successful import recorded."
+				}
+			default:
+				view.State = "active"
+			}
 		}
 		data.Feeds = append(data.Feeds, view)
 	}
@@ -242,7 +304,9 @@ const sourceIconPath = "news/sources/"
 
 var errMultipleSchedules = errors.New("source has multiple news schedules; resolve them before editing")
 var errDuplicateEdition = errors.New("this group already has a feed in that language")
+var errArchivedDuplicateEdition = errors.New("an archived source in this group already uses that language")
 var errFeedTypeMismatch = errors.New("both feeds in a group must have the same Events only setting")
+var errFeedArchived = errors.New("archived source cannot be edited; restore it first")
 
 func checkFeedGroup(tx *gorm.DB, input feedInput) error {
 	if input.FeedGroup == "" {
@@ -254,9 +318,12 @@ func checkFeedGroup(tx *gorm.DB, input feedInput) error {
 	}
 	for _, peer := range peers {
 		if peer.Language == input.Language {
+			if peer.Archived {
+				return errArchivedDuplicateEdition
+			}
 			return errDuplicateEdition
 		}
-		if peer.EventsOnly != input.EventsOnly {
+		if !peer.Archived && peer.EventsOnly != input.EventsOnly {
 			return errFeedTypeMismatch
 		}
 	}
@@ -284,6 +351,9 @@ func applyFeedSave(tx *gorm.DB, subject string, input feedInput) (model.NewsSour
 	if input.ID != 0 {
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&source, input.ID).Error; err != nil {
 			return model.NewsSource{}, err
+		}
+		if source.Archived {
+			return model.NewsSource{}, errFeedArchived
 		}
 	}
 	if input.Language == "" {
@@ -358,7 +428,7 @@ func (s *server) saveFeed(w http.ResponseWriter, r *http.Request, session model.
 		_, err := applyFeedSave(tx, session.Subject, input)
 		return err
 	})
-	if errors.Is(err, errMultipleSchedules) || errors.Is(err, errDuplicateEdition) || errors.Is(err, errFeedTypeMismatch) {
+	if errors.Is(err, errMultipleSchedules) || errors.Is(err, errDuplicateEdition) || errors.Is(err, errArchivedDuplicateEdition) || errors.Is(err, errFeedTypeMismatch) || errors.Is(err, errFeedArchived) {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return
 	}
@@ -371,6 +441,80 @@ func (s *server) saveFeed(w http.ResponseWriter, r *http.Request, session model.
 		return
 	}
 	http.Redirect(w, r, "/feeds", http.StatusSeeOther)
+}
+
+func (s *server) archiveFeed(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	action := r.PostForm.Get("action")
+	if err != nil || id <= 0 || (action != "archive" && action != "restore") {
+		http.Error(w, "Invalid source or action.", http.StatusBadRequest)
+		return
+	}
+	wantArchived := action == "archive"
+	err = s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
+		if err := bumpNewsCacheVersion(tx); err != nil {
+			return err
+		}
+		var source model.NewsSource
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&source, id).Error; err != nil {
+			return err
+		}
+		if source.Archived == wantArchived {
+			return nil
+		}
+		var jobs []model.Crontab
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("type = ? AND id = ?", cron.NewsType, source.Source).Find(&jobs).Error; err != nil {
+			return err
+		}
+		before := feedInput{
+			ID: source.Source, Title: source.Title, URL: source.URL.String, IconID: source.FileID,
+			EventsOnly: source.EventsOnly, Language: source.Language, FeedGroup: source.FeedGroup.String,
+			Archived: source.Archived,
+		}
+		if len(jobs) == 1 {
+			before.Interval = jobs[0].Interval
+		} else {
+			for _, job := range jobs {
+				if job.Interval > before.Interval {
+					before.Interval = job.Interval
+				}
+			}
+		}
+		if err := tx.Model(&source).UpdateColumn("archived", wantArchived).Error; err != nil {
+			return err
+		}
+		if wantArchived && len(jobs) > 0 {
+			if err := tx.Model(&model.Crontab{}).
+				Where("type = ? AND id = ?", cron.NewsType, source.Source).
+				UpdateColumn("interval", 0).Error; err != nil {
+				return err
+			}
+		}
+		after := before
+		after.Archived = wantArchived
+		if wantArchived {
+			after.Interval = 0
+		}
+		change := feedRestored
+		if wantArchived {
+			change = feedArchived
+		}
+		return recordChange(tx, session.Subject, change, feedChange{Before: before, After: after})
+	})
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		http.Error(w, "Source not found.", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	target := "/feeds"
+	if r.URL.RawQuery != "" {
+		target += "?" + r.URL.RawQuery
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
 type directoryEntry struct {
