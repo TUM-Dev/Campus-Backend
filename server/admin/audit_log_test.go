@@ -49,6 +49,8 @@ func TestAuditLogRoundTrip(t *testing.T) {
 		emptyFeedJSON  = `{"id":0,"title":"","url":"","icon_id":0,"interval":0,"events_only":false,"language":"","feed_group":""}`
 		feedJSON       = `{"id":12,"title":"Campus news","url":"https://example.com/rss","icon_id":3,"interval":3600,"events_only":false,"language":"Mixed","feed_group":""}`
 		renamedJSON    = `{"id":12,"title":"Campus events","url":"https://example.com/rss","icon_id":3,"interval":7200,"events_only":true,"language":"Mixed","feed_group":""}`
+		archivedJSON   = `{"id":12,"title":"Campus news","url":"https://example.com/rss","icon_id":3,"interval":0,"events_only":false,"language":"Mixed","feed_group":"","archived":true}`
+		restoredJSON   = `{"id":12,"title":"Campus news","url":"https://example.com/rss","icon_id":3,"interval":0,"events_only":false,"language":"Mixed","feed_group":""}`
 		emptyText      = `{"title":"","description":"","location":"","organizer":"","link":""}`
 		emptyEventJSON = `{"id":0,"title":"","description":"","location":"","organizer":"","link":"","english":` + emptyText + `,"start_date":"","start_time":"","end_date":"","end_time":"","published":false}`
 		fairJSON       = `{"id":42,"title":"Clubmesse","description":"","location":"Garching","organizer":"","link":"","english":{"title":"Club fair","description":"","location":"","organizer":"","link":""},"start_date":"2026-12-18","start_time":"18:00","end_date":"","end_time":"","published":true}`
@@ -86,6 +88,30 @@ func TestAuditLogRoundTrip(t *testing.T) {
 			details: `{"before":` + feedJSON + `,"after":` + renamedJSON + `}`,
 			want: auditEntry{Title: "Campus events", ActionLabel: "Source edited", Target: "Source #12", Effect: "edited", HistoryURL: feedHistory,
 				Changes: []auditChange{{"Title", "Campus news", "Campus events"}, {"Feed type", "News and mixed", "Events only"}, {"Import interval", "1 hour", "2 hours"}}},
+		},
+		{
+			record: func(tx *gorm.DB) error {
+				archived := feed
+				archived.Interval, archived.Archived = 0, true
+				return recordChange(tx, "editor", feedArchived, feedChange{Before: feed, After: archived})
+			},
+			action: "feed.archive", sourceID: null.IntFrom(12), item: "source 12",
+			details: `{"before":` + feedJSON + `,"after":` + archivedJSON + `}`,
+			want: auditEntry{Title: "Campus news", ActionLabel: "Source archived", Target: "Source #12", Effect: "hidden", HistoryURL: feedHistory,
+				Changes: []auditChange{{"Imports", "Enabled", "Paused"}, {"Import interval", "1 hour", "Not scheduled"}, {"Status", "Active", "Archived"}}},
+		},
+		{
+			record: func(tx *gorm.DB) error {
+				archived := feed
+				archived.Interval, archived.Archived = 0, true
+				restored := feed
+				restored.Interval, restored.Archived = 0, false
+				return recordChange(tx, "editor", feedRestored, feedChange{Before: archived, After: restored})
+			},
+			action: "feed.restore", sourceID: null.IntFrom(12), item: "source 12",
+			details: `{"before":` + archivedJSON + `,"after":` + restoredJSON + `}`,
+			want: auditEntry{Title: "Campus news", ActionLabel: "Source restored", Target: "Source #12", Effect: "restored", HistoryURL: feedHistory,
+				Changes: []auditChange{{"Status", "Archived", "Active"}}},
 		},
 		{
 			record: func(tx *gorm.DB) error { return recordChange(tx, "editor", eventCreated, eventChange{After: fair}) },

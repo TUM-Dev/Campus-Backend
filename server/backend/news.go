@@ -83,7 +83,7 @@ func (s *CampusServer) getNewsSources(ctx context.Context, language string) ([]c
 		return newsSources, nil
 	}
 	var sources []model.NewsSource
-	query := s.db.WithContext(ctx).Joins("File").Where("events_only = ?", false)
+	query := s.db.WithContext(ctx).Joins("File").Where("events_only = ? AND archived = ?", false, false)
 	if language != "" {
 		query = query.Where("news_sources.source IN (?)", preferredFeedIDs(s.db, language, 0))
 	}
@@ -170,7 +170,7 @@ func (s *CampusServer) getNews(ctx context.Context, sourceID int32, lastNewsID i
 		Joins("File").
 		Joins("NewsSource").
 		Joins("NewsSource.File").
-		Where("NewsSource.events_only = ?", false)
+		Where("NewsSource.events_only = ? AND NewsSource.archived = ?", false, false)
 	if language != "" {
 		tx = tx.Where("news.src IN (?)", preferredFeedIDs(s.db, language, sourceID))
 	} else if sourceID != 0 {

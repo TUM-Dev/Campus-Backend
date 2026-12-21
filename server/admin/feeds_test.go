@@ -374,3 +374,216 @@ func TestAdminFeedLanguages(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []auditChange{{"Language", "English", "Mixed"}, {"Feed group", "campus-news", ""}}, latest[0].Changes)
 }
+
+func TestAdminFeedArchiveAndBrokenHighlight(t *testing.T) {
+	db := utils.SetupTestContainer(t.Context(), t)
+	cfg := testConfig(t)
+	handler, err := newHandler(db, cron.New(db), "test", cfg)
+	require.NoError(t, err)
+	cookie, session := signIn(t, db, handler, cfg)
+
+	icon := model.File{Name: "feed.png", Path: "news/sources/", Downloaded: null.BoolFrom(true)}
+	require.NoError(t, db.Create(&icon).Error)
+
+	now := time.Now()
+	healthy := model.NewsSource{Title: "Healthy Feed", URL: null.StringFrom("https://example.org/healthy.xml"), FileID: icon.File, Language: model.FeedMixed}
+	failing := model.NewsSource{Title: "Failing Feed", URL: null.StringFrom("https://example.org/failing.xml"), FileID: icon.File, Language: model.FeedMixed}
+	missingURL := model.NewsSource{Title: "Missing URL Feed", FileID: icon.File, Language: model.FeedMixed}
+	paused := model.NewsSource{Title: "Paused Feed", URL: null.StringFrom("https://example.org/paused.xml"), FileID: icon.File, Language: model.FeedMixed}
+	multi := model.NewsSource{Title: "Multi Schedule Feed", URL: null.StringFrom("https://example.org/multi.xml"), FileID: icon.File, Language: model.FeedMixed}
+	for _, s := range []*model.NewsSource{&healthy, &failing, &missingURL, &paused, &multi} {
+		require.NoError(t, db.Omit("File").Create(s).Error)
+	}
+
+	require.NoError(t, db.Create(&[]model.Crontab{
+		{Type: null.StringFrom(cron.NewsType), ID: null.IntFrom(healthy.Source), Interval: 3600, LastResult: null.StringFrom("succeeded"), LastFinished: null.IntFrom(now.Add(-10 * time.Minute).Unix()), LastSuccess: null.IntFrom(now.Add(-10 * time.Minute).Unix())},
+		{Type: null.StringFrom(cron.NewsType), ID: null.IntFrom(failing.Source), Interval: 3600, LastResult: null.StringFrom("failed"), LastFinished: null.IntFrom(now.Add(-5 * time.Minute).Unix()), LastSuccess: null.IntFrom(now.Add(-2 * time.Hour).Unix()), LastError: null.StringFrom("http error: 404 <script>bad</script>")},
+		{Type: null.StringFrom(cron.NewsType), ID: null.IntFrom(missingURL.Source), Interval: 3600},
+		{Type: null.StringFrom(cron.NewsType), ID: null.IntFrom(paused.Source), Interval: 7200, LastResult: null.StringFrom("failed"), LastError: null.StringFrom("old error")},
+		{Type: null.StringFrom(cron.NewsType), ID: null.IntFrom(multi.Source), Interval: 3600},
+		{Type: null.StringFrom(cron.NewsType), ID: null.IntFrom(multi.Source), Interval: 7200},
+	}).Error)
+	// GORM's default tag ignores zero on insert, so pause paused.Source explicitly.
+	require.NoError(t, db.Model(&model.Crontab{}).Where("type = ? AND id = ?", cron.NewsType, paused.Source).UpdateColumn("interval", 0).Error)
+
+	require.NoError(t, db.Omit("NewsSource", "File").Create(&model.News{
+		NewsSourceID: failing.Source, Title: "Failing Article", Date: now, Link: "https://example.org/failing/1",
+	}).Error)
+	require.NoError(t, db.Omit("Source", "Club", "File").Create(&model.Event{
+		SourceID: null.IntFrom(failing.Source), Title: "Failing Event", StartsAt: now.Add(24 * time.Hour), Published: true,
+	}).Error)
+	require.NoError(t, db.Create(&model.Event{
+		Title: "Manual Event", StartsAt: now.Add(24 * time.Hour), Published: true,
+	}).Error)
+
+	t.Run("broken feeds are highlighted while healthy and paused are not", func(t *testing.T) {
+		resp := adminRequest(handler, http.MethodGet, "/feeds", nil, cookie)
+		require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+		body := resp.Body.String()
+
+		require.Contains(t, body, "Feeds (5)")
+		require.Contains(t, body, "Archived (0)")
+
+		cardHTML := func(id int64) string {
+			t.Helper()
+			marker := fmt.Sprintf(`id="feed-%d"`, id)
+			idPos := strings.Index(body, marker)
+			require.NotEqual(t, -1, idPos, "missing card for feed %d", id)
+			start := strings.LastIndex(body[:idPos], "<article ")
+			require.NotEqual(t, -1, start, "missing article start for feed %d", id)
+			end := strings.Index(body[start:], "</article>")
+			require.NotEqual(t, -1, end)
+			return body[start : start+end]
+		}
+
+		healthyCard := cardHTML(healthy.Source)
+		require.NotContains(t, healthyCard, "feed-card-broken")
+		require.Contains(t, healthyCard, "Active")
+		require.Contains(t, healthyCard, `value="archive">Archive</button>`)
+
+		failingCard := cardHTML(failing.Source)
+		require.Contains(t, failingCard, "feed-card-broken")
+		require.Contains(t, failingCard, "badge-broken")
+		require.Contains(t, failingCard, "Failing")
+		require.Contains(t, failingCard, "http error: 404 &lt;script&gt;bad&lt;/script&gt;")
+		require.NotContains(t, failingCard, "<script>bad</script>")
+		require.Contains(t, failingCard, "Last succeeded")
+
+		missingCard := cardHTML(missingURL.Source)
+		require.Contains(t, missingCard, "feed-card-broken")
+		require.Contains(t, missingCard, "No feed URL configured")
+
+		pausedCard := cardHTML(paused.Source)
+		require.NotContains(t, pausedCard, "feed-card-broken")
+		require.Contains(t, pausedCard, "Paused")
+		require.NotContains(t, pausedCard, "old error")
+
+		multiCard := cardHTML(multi.Source)
+		require.Contains(t, multiCard, "feed-card-broken")
+		require.Contains(t, multiCard, "Multiple import schedules")
+		require.NotContains(t, multiCard, "feed-editor")
+	})
+
+	t.Run("invalid status query and archive requests are rejected", func(t *testing.T) {
+		require.Equal(t, http.StatusBadRequest, adminRequest(handler, http.MethodGet, "/feeds?status=unknown", nil, cookie).Code)
+
+		badCSRF := url.Values{"action": {"archive"}, "csrf": {"wrong"}}
+		require.Equal(t, http.StatusForbidden, adminRequest(handler, http.MethodPost, fmt.Sprintf("/feeds/%d/archive", failing.Source), badCSRF, cookie).Code)
+
+		valid := url.Values{"action": {"archive"}, "csrf": {session.CSRFToken}}
+		req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("https://admin.example/feeds/%d/archive", failing.Source), strings.NewReader(valid.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Origin", "https://evil.example")
+		req.AddCookie(cookie)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusForbidden, rec.Code)
+
+		require.Equal(t, http.StatusBadRequest, adminRequest(handler, http.MethodPost, "/feeds/0/archive", valid, cookie).Code)
+		require.Equal(t, http.StatusBadRequest, adminRequest(handler, http.MethodPost, "/feeds/abc/archive", valid, cookie).Code)
+		require.Equal(t, http.StatusBadRequest, adminRequest(handler, http.MethodPost, fmt.Sprintf("/feeds/%d/archive", failing.Source), url.Values{"action": {"delete"}, "csrf": {session.CSRFToken}}, cookie).Code)
+		require.Equal(t, http.StatusNotFound, adminRequest(handler, http.MethodPost, "/feeds/999999/archive", valid, cookie).Code)
+	})
+
+	t.Run("archiving pauses imports, hides from APIs, blocks edits, and audits", func(t *testing.T) {
+		var versionBefore model.NewsCacheVersion
+		require.NoError(t, db.First(&versionBefore, 1).Error)
+
+		resp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/feeds/%d/archive", failing.Source), url.Values{"action": {"archive"}, "csrf": {session.CSRFToken}}, cookie)
+		require.Equal(t, http.StatusSeeOther, resp.Code, resp.Body.String())
+
+		var stored model.NewsSource
+		require.NoError(t, db.First(&stored, failing.Source).Error)
+		require.True(t, stored.Archived)
+
+		var job model.Crontab
+		require.NoError(t, db.Where("type = ? AND id = ?", cron.NewsType, failing.Source).First(&job).Error)
+		require.Zero(t, job.Interval)
+
+		var versionAfter model.NewsCacheVersion
+		require.NoError(t, db.First(&versionAfter, 1).Error)
+		require.Greater(t, versionAfter.Version, versionBefore.Version)
+
+		activePage := adminRequest(handler, http.MethodGet, "/feeds", nil, cookie)
+		require.Equal(t, http.StatusOK, activePage.Code)
+		require.Contains(t, activePage.Body.String(), "Feeds (4)")
+		require.Contains(t, activePage.Body.String(), "Archived (1)")
+		require.NotContains(t, activePage.Body.String(), fmt.Sprintf(`id="feed-%d"`, failing.Source))
+
+		archivedPage := adminRequest(handler, http.MethodGet, "/feeds?status=archived", nil, cookie)
+		require.Equal(t, http.StatusOK, archivedPage.Code)
+		require.Contains(t, archivedPage.Body.String(), fmt.Sprintf(`id="feed-%d"`, failing.Source))
+		require.Contains(t, archivedPage.Body.String(), "feed-card-archived")
+		require.NotContains(t, archivedPage.Body.String(), "feed-card-broken")
+		require.Contains(t, archivedPage.Body.String(), `value="restore">Restore</button>`)
+
+		api := backend.New(db)
+		ctx := metadata.NewIncomingContext(t.Context(), metadata.MD{})
+		sources, err := api.ListNewsSources(ctx, &pb.ListNewsSourcesRequest{})
+		require.NoError(t, err)
+		for _, s := range sources.Sources {
+			require.NotEqual(t, strconv.FormatInt(failing.Source, 10), s.Source)
+		}
+		news, err := api.ListNews(ctx, &pb.ListNewsRequest{})
+		require.NoError(t, err)
+		require.Empty(t, news.News)
+
+		evSources, err := api.ListEventSources(ctx, &pb.ListEventSourcesRequest{})
+		require.NoError(t, err)
+		require.Empty(t, evSources.Sources)
+		events, err := api.ListEvents(ctx, &pb.ListEventsRequest{})
+		require.NoError(t, err)
+		require.Len(t, events.Events, 1)
+		require.Equal(t, "Manual Event", events.Events[0].Title)
+
+		editForm := url.Values{
+			"id": {strconv.FormatInt(failing.Source, 10)}, "title": {"Edited"},
+			"url": {"https://example.org/new.xml"}, "icon": {strconv.FormatInt(icon.File, 10)},
+			"interval": {"3600"}, "csrf": {session.CSRFToken},
+		}
+		require.Equal(t, http.StatusConflict, adminRequest(handler, http.MethodPost, "/feeds", editForm, cookie).Code)
+
+		latest, _, err := queryChanges(db, auditFilter{}, 0, 1)
+		require.NoError(t, err)
+		require.Equal(t, "feed.archive", latest[0].Action)
+		require.Contains(t, latest[0].Changes, auditChange{Field: "Status", Before: "Active", After: "Archived"})
+		require.Contains(t, latest[0].Changes, auditChange{Field: "Imports", Before: "Enabled", After: "Paused"})
+	})
+
+	t.Run("restoring returns the feed paused and audits", func(t *testing.T) {
+		resp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/feeds/%d/archive?status=archived", failing.Source), url.Values{"action": {"restore"}, "csrf": {session.CSRFToken}}, cookie)
+		require.Equal(t, http.StatusSeeOther, resp.Code, resp.Body.String())
+		require.Equal(t, "/feeds?status=archived", resp.Header().Get("Location"))
+
+		var stored model.NewsSource
+		require.NoError(t, db.First(&stored, failing.Source).Error)
+		require.False(t, stored.Archived)
+
+		var job model.Crontab
+		require.NoError(t, db.Where("type = ? AND id = ?", cron.NewsType, failing.Source).First(&job).Error)
+		require.Zero(t, job.Interval)
+
+		latest, _, err := queryChanges(db, auditFilter{}, 0, 1)
+		require.NoError(t, err)
+		require.Equal(t, "feed.restore", latest[0].Action)
+		require.Contains(t, latest[0].Changes, auditChange{Field: "Status", Before: "Archived", After: "Active"})
+
+		api := backend.New(db)
+		ctx := metadata.NewIncomingContext(t.Context(), metadata.MD{})
+		news, err := api.ListNews(ctx, &pb.ListNewsRequest{})
+		require.NoError(t, err)
+		require.Len(t, news.News, 1)
+	})
+
+	t.Run("archiving a feed with multiple schedules disables all rows", func(t *testing.T) {
+		resp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/feeds/%d/archive", multi.Source), url.Values{"action": {"archive"}, "csrf": {session.CSRFToken}}, cookie)
+		require.Equal(t, http.StatusSeeOther, resp.Code, resp.Body.String())
+
+		var jobs []model.Crontab
+		require.NoError(t, db.Where("type = ? AND id = ?", cron.NewsType, multi.Source).Find(&jobs).Error)
+		require.Len(t, jobs, 2)
+		for _, job := range jobs {
+			require.Zero(t, job.Interval)
+		}
+	})
+}

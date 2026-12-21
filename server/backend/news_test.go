@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -84,7 +85,7 @@ func source2() *model.NewsSource {
 	}
 }
 
-const ExpectedListNewsSourcesQuery = "SELECT `news_sources`.`source`,`news_sources`.`title`,`news_sources`.`url`,`news_sources`.`icon`,`news_sources`.`hook`,`news_sources`.`events_only`,`news_sources`.`language`,`news_sources`.`feed_group`,`File`.`file` AS `File__file`,`File`.`name` AS `File__name`,`File`.`path` AS `File__path`,`File`.`downloads` AS `File__downloads`,`File`.`url` AS `File__url`,`File`.`downloaded` AS `File__downloaded` FROM `news_sources` LEFT JOIN `files` `File` ON `news_sources`.`icon` = `File`.`file` WHERE events_only = ?"
+const ExpectedListNewsSourcesQuery = "SELECT `news_sources`.`source`,`news_sources`.`title`,`news_sources`.`url`,`news_sources`.`icon`,`news_sources`.`hook`,`news_sources`.`events_only`,`news_sources`.`archived`,`news_sources`.`language`,`news_sources`.`feed_group`,`File`.`file` AS `File__file`,`File`.`name` AS `File__name`,`File`.`path` AS `File__path`,`File`.`downloads` AS `File__downloads`,`File`.`url` AS `File__url`,`File`.`downloaded` AS `File__downloaded` FROM `news_sources` LEFT JOIN `files` `File` ON `news_sources`.`icon` = `File`.`file` WHERE events_only = ? AND archived = ?"
 
 func (s *NewsSuite) expectNewsCacheVersion() {
 	s.mock.ExpectQuery("SELECT .* FROM `news_cache_versions`").WithArgs(1, 1).
@@ -159,12 +160,15 @@ func (s *NewsSuite) Test_ListNewsSourcesNone() {
 	require.Equal(s.T(), expectedResp, response)
 }
 
-const ExpectedListNewsQuery = "SELECT `news`.`news`,`news`.`date`,`news`.`created`,`news`.`title`,`news`.`description`,`news`.`src`,`news`.`link`,`news`.`image`,`news`.`file`,`File`.`file` AS `File__file`,`File`.`name` AS `File__name`,`File`.`path` AS `File__path`,`File`.`downloads` AS `File__downloads`,`File`.`url` AS `File__url`,`File`.`downloaded` AS `File__downloaded`,`NewsSource`.`source` AS `NewsSource__source`,`NewsSource`.`title` AS `NewsSource__title`,`NewsSource`.`url` AS `NewsSource__url`,`NewsSource`.`icon` AS `NewsSource__icon`,`NewsSource`.`hook` AS `NewsSource__hook`,`NewsSource`.`events_only` AS `NewsSource__events_only`,`NewsSource`.`language` AS `NewsSource__language`,`NewsSource`.`feed_group` AS `NewsSource__feed_group`,`NewsSource__File`.`file` AS `NewsSource__File__file`,`NewsSource__File`.`name` AS `NewsSource__File__name`,`NewsSource__File`.`path` AS `NewsSource__File__path`,`NewsSource__File`.`downloads` AS `NewsSource__File__downloads`,`NewsSource__File`.`url` AS `NewsSource__File__url`,`NewsSource__File`.`downloaded` AS `NewsSource__File__downloaded` FROM `news` LEFT JOIN `files` `File` ON `news`.`file` = `File`.`file` LEFT JOIN `news_sources` `NewsSource` ON `news`.`src` = `NewsSource`.`source` LEFT JOIN `files` `NewsSource__File` ON `NewsSource`.`icon` = `NewsSource__File`.`file` WHERE NewsSource.events_only = ?"
+const ExpectedListNewsQuery = "SELECT `news`.`news`,`news`.`date`,`news`.`created`,`news`.`title`,`news`.`description`,`news`.`src`,`news`.`link`,`news`.`image`,`news`.`file`,`File`.`file` AS `File__file`,`File`.`name` AS `File__name`,`File`.`path` AS `File__path`,`File`.`downloads` AS `File__downloads`,`File`.`url` AS `File__url`,`File`.`downloaded` AS `File__downloaded`,`NewsSource`.`source` AS `NewsSource__source`,`NewsSource`.`title` AS `NewsSource__title`,`NewsSource`.`url` AS `NewsSource__url`,`NewsSource`.`icon` AS `NewsSource__icon`,`NewsSource`.`hook` AS `NewsSource__hook`,`NewsSource`.`events_only` AS `NewsSource__events_only`,`NewsSource`.`archived` AS `NewsSource__archived`,`NewsSource`.`language` AS `NewsSource__language`,`NewsSource`.`feed_group` AS `NewsSource__feed_group`,`NewsSource__File`.`file` AS `NewsSource__File__file`,`NewsSource__File`.`name` AS `NewsSource__File__name`,`NewsSource__File`.`path` AS `NewsSource__File__path`,`NewsSource__File`.`downloads` AS `NewsSource__File__downloads`,`NewsSource__File`.`url` AS `NewsSource__File__url`,`NewsSource__File`.`downloaded` AS `NewsSource__File__downloaded` FROM `news` LEFT JOIN `files` `File` ON `news`.`file` = `File`.`file` LEFT JOIN `news_sources` `NewsSource` ON `news`.`src` = `NewsSource`.`source` LEFT JOIN `files` `NewsSource__File` ON `NewsSource`.`icon` = `NewsSource__File`.`file` WHERE NewsSource.events_only = ? AND NewsSource.archived = ?"
 
 func (s *NewsSuite) Test_ListNewsNone_withFilters() {
 	s.expectNewsCacheVersion()
-	s.mock.ExpectQuery(regexp.QuoteMeta(ExpectedListNewsQuery+" AND src = ? AND news > ?")).
-		WithArgs(false, 1, 2).
+	withFilters := strings.Replace(ExpectedListNewsQuery,
+		"WHERE NewsSource.events_only = ? AND NewsSource.archived = ?",
+		"WHERE (NewsSource.events_only = ? AND NewsSource.archived = ?) AND src = ? AND news > ?", 1)
+	s.mock.ExpectQuery(regexp.QuoteMeta(withFilters)).
+		WithArgs(false, false, 1, 2).
 		WillReturnRows(sqlmock.NewRows([]string{"news", "date", "created", "title", "description", "src", "link", "image", "file", "File__file", "File__name", "File__path", "File__downloads", "File__url", "File__downloaded", "source", "NewsSource__source", "NewsSource__title", "NewsSource__url", "NewsSource__icon", "NewsSource__hook", "NewsSource__File__file", "NewsSource__File__name", "NewsSource__File__path", "NewsSource__File__downloads", "NewsSource__File__url", "NewsSource__File__downloaded"}))
 
 	meta := metadata.NewIncomingContext(context.Background(), metadata.MD{})
@@ -313,7 +317,7 @@ func (s *NewsSuite) TestDateFiltersDoNotShareCacheEntries() {
 	for _, date := range []time.Time{first, second} {
 
 		s.expectNewsCacheVersion()
-		s.mock.ExpectQuery("SELECT .* FROM `news`").WithArgs(false, date).WillReturnRows(sqlmock.NewRows([]string{"news"}))
+		s.mock.ExpectQuery("SELECT .* FROM `news`").WithArgs(false, false, date).WillReturnRows(sqlmock.NewRows([]string{"news"}))
 		_, err := server.getNews(context.Background(), 0, 0, date, "")
 
 		require.NoError(s.T(), err)

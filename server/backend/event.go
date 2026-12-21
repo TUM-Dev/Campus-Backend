@@ -26,6 +26,7 @@ func (s *CampusServer) ListEventSources(ctx context.Context, req *pb.ListEventSo
 		return nil, err
 	}
 	query := s.db.WithContext(ctx).Joins("File").
+		Where("news_sources.archived = ?", false).
 		Where(`news_sources.events_only OR EXISTS (
             SELECT 1 FROM events WHERE events.source_id = news_sources.source AND events.published
         )`)
@@ -90,6 +91,7 @@ func (s *CampusServer) ListEvents(ctx context.Context, req *pb.ListEventsRequest
 
 	query := s.db.WithContext(ctx).Joins("Source").Joins("File").
 		Where("events.published = ?", true).
+		Where("(events.source_id IS NULL OR Source.archived = ?)", false).
 		Where("(events.starts_at >= ? OR events.ends_at > ?)", from, from)
 	if language != "" && req.SourceId == nil {
 		query = query.Where("(events.source_id IS NULL OR events.source_id IN (?))", preferredFeedIDs(s.db, language, 0))

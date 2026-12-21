@@ -179,3 +179,15 @@ func TestDashboardModerationDigestAndNotice(t *testing.T) {
 	require.Equal(t, "/moderation", data.Notices[0].Link)
 	require.Contains(t, data.Notices[0].Title, "2 club submissions")
 }
+
+func TestDashboardIgnoresArchivedFeeds(t *testing.T) {
+	facts := healthyFacts()
+	facts.Feeds = append(facts.Feeds, feedRow{Source: 99, Title: "Old Feed", Archived: true})
+	facts.Fresh.NewestBySource[99] = statusNow
+	// Make the active source stale to confirm the archived source's fresh timestamp is ignored.
+	facts.Fresh.NewestBySource[1] = statusNow.Add(-72 * time.Hour)
+	data := buildDashboard(facts, berlin(t))
+	require.Empty(t, data.Config, "archived unscheduled feed must not trigger config warnings")
+	require.Equal(t, "1 source", data.Freshness[0].Detail)
+	require.Equal(t, toneCrit, data.Freshness[0].Tone)
+}

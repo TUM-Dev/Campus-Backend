@@ -228,4 +228,14 @@ func TestEventsClubLinking(t *testing.T) {
 
 	get("/events?club_id=0", http.StatusBadRequest)
 	get("/events?club_id=bad", http.StatusBadRequest)
+
+	// Archiving an event source hides it and its imported events while keeping direct events.
+	require.NoError(t, db.Model(&model.NewsSource{}).Where("source = ?", feedUnlinked.Source).Update("archived", true).Error)
+	sources = get("/events/sources", http.StatusOK)
+	require.Len(t, sources, 2)
+	all = get("/events?from=2027-02-01T00:00:00Z", http.StatusOK)
+	require.Len(t, all, 4)
+	for _, ev := range all {
+		require.NotEqual(t, "Unlinked Event", ev["title"])
+	}
 }

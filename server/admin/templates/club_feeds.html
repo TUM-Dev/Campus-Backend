@@ -3,9 +3,9 @@
 <div class="feeds-layout"><div class="feed-list">
 {{range .Feeds}}{{$source := .}}<article class="feed-card">
 <div class="feed-card-heading"><span class="source-icon">{{template "icon-feeds"}}</span><div class="feed-identity"><h2>{{.Title}}</h2><p class="source-url" title="{{.URL.String}}">{{if .URL.Valid}}{{.URL.String}}{{else}}No feed URL configured{{end}}</p></div>
-<span class="badge {{if eq .State "active"}}event-published{{end}}">{{if eq .State "active"}}Active{{else if eq .State "unscheduled"}}Unscheduled{{else}}Paused{{end}}</span></div>
+<span class="badge {{if eq .State "active"}}event-published{{else if eq .State "archived"}}badge-hidden{{end}}">{{if eq .State "active"}}Active{{else if eq .State "archived"}}Archived{{else if eq .State "unscheduled"}}Unscheduled{{else}}Paused{{end}}</span></div>
 <div class="feed-meta"><span>Source #{{.Source}}</span><span>{{if .EventsOnly}}Events only{{else}}News and mixed{{end}}</span><span>{{.Language}}</span>{{if .FeedGroup.Valid}}<span>Group <code>{{.FeedGroup.String}}</code></span>{{end}}<span>{{.Schedule}}</span></div>
-<details class="feed-editor"><summary><span class="editor-closed">Propose change</span><span class="editor-open">Close form</span><span aria-hidden="true" class="chevron"></span></summary>
+{{if not .Archived}}<details class="feed-editor"><summary><span class="editor-closed">Propose change</span><span class="editor-open">Close form</span><span aria-hidden="true" class="chevron"></span></summary>
 <form class="source-form" method="post" action="/{{$.Club.ID}}/feeds/request">
 <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="source_id" value="{{.Source}}">
 <div class="form-field"><label for="title-{{.Source}}">Title</label><input id="title-{{.Source}}" name="title" required maxlength="255" value="{{.Title}}"></div>
@@ -18,7 +18,7 @@
 <label class="checkbox"><input name="events_only" type="checkbox" {{if .EventsOnly}}checked{{end}}> Events only</label>
 <div class="form-field"><label for="note-{{.Source}}">Note for admins (optional)</label><input id="note-{{.Source}}" name="note" maxlength="500" placeholder="Reason for this change"></div>
 <div class="form-actions"><button class="button button-primary">Submit change request</button></div>
-</form></details></article>
+</form></details>{{end}}</article>
 {{else}}<div class="empty-state">{{template "icon-feeds"}}<h2>No linked feeds yet</h2><p>Request a new feed on the right or ask an admin to link an existing one.</p></div>{{end}}
 <section class="panel">
 <div class="panel-heading"><h2>Feed requests</h2></div>

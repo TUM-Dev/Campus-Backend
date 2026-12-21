@@ -142,8 +142,9 @@ type freshnessFacts struct {
 }
 
 type feedRow struct {
-	Source int64
-	Title  string
+	Source   int64
+	Title    string
+	Archived bool
 }
 
 var errTooManyJobs = errors.New("too many cron jobs")
@@ -189,7 +190,7 @@ func (s *server) gatherFacts(db *gorm.DB, facts *statusFacts) error {
 	if len(facts.Jobs) > 500 {
 		return errTooManyJobs
 	}
-	if err := db.Model(&model.NewsSource{}).Select("source, title").Order("source").Limit(1000).Scan(&facts.Feeds).Error; err != nil {
+	if err := db.Model(&model.NewsSource{}).Select("source, title, archived").Order("source").Limit(1000).Scan(&facts.Feeds).Error; err != nil {
 		log.WithError(err).Warn("admin status page could not read news sources")
 		facts.Feeds = nil
 	} else if facts.Feeds == nil {
@@ -583,8 +584,17 @@ func assessFreshness(f statusFacts, zone *time.Location, jobItems map[string][]a
 	if fr.NewsErr != nil || f.Feeds == nil {
 		unavailable("News")
 	} else {
+		archived := make(map[int64]bool, len(f.Feeds))
+		for _, feed := range f.Feeds {
+			if feed.Archived {
+				archived[feed.Source] = true
+			}
+		}
 		latest := time.Time{}
-		for _, newest := range fr.NewestBySource {
+		for src, newest := range fr.NewestBySource {
+			if archived[src] {
+				continue
+			}
 			if newest.After(latest) {
 				latest = newest
 			}
@@ -595,8 +605,12 @@ func assessFreshness(f statusFacts, zone *time.Location, jobItems map[string][]a
 				schedules[job.ID.Int64] = append(schedules[job.ID.Int64], job)
 			}
 		}
-		unscheduled, duplicated, quiet := 0, 0, 0
+		activeFeeds, unscheduled, duplicated, quiet := 0, 0, 0, 0
 		for _, feed := range f.Feeds {
+			if feed.Archived {
+				continue
+			}
+			activeFeeds++
 			switch jobs := schedules[feed.Source]; {
 			case len(jobs) == 0:
 				unscheduled++
@@ -607,7 +621,7 @@ func assessFreshness(f statusFacts, zone *time.Location, jobItems map[string][]a
 			}
 		}
 		row := freshnessRow{Label: "News", Link: "/feeds", Tone: toneOK}
-		parts := []string{plural(len(f.Feeds), "source")}
+		parts := []string{plural(activeFeeds, "source")}
 		if failing := jobItems[cron.NewsType]; len(failing) > 0 {
 			row.Tone = toneWarn
 			for _, item := range failing {
@@ -636,7 +650,7 @@ func assessFreshness(f statusFacts, zone *time.Location, jobItems map[string][]a
 		rows = append(rows, row)
 		if unscheduled > 0 {
 			items = append(items, attentionItem{Tone: toneWarn, kind: "config", Title: plural(unscheduled, "feed") + " without an import schedule",
-				Detail: "These sources never update. Enable imports or delete them.", Link: "/feeds", LinkText: "Open feeds"})
+				Detail: "These sources never update. Enable imports or archive them.", Link: "/feeds", LinkText: "Open feeds"})
 		}
 		if duplicated > 0 {
 			items = append(items, attentionItem{Tone: toneWarn, kind: "config", Title: plural(duplicated, "feed") + " with several import schedules",

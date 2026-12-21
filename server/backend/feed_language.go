@@ -28,11 +28,13 @@ func feedLanguage(preference *pb.Language) (string, error) {
 // NULL groups never match, so standalone feeds remain visible in either language.
 func preferredFeedIDs(db *gorm.DB, language string, sourceID int32) *gorm.DB {
 	feeds := db.Table("news_sources AS feed").Select("feed.source").
+		Where("feed.archived = ?", false).
 		Where(`NOT EXISTS (
             SELECT 1 FROM news_sources AS preferred
             WHERE preferred.feed_group = feed.feed_group
               AND preferred.events_only = feed.events_only
               AND preferred.language = ?
+              AND preferred.archived = false
               AND preferred.source <> feed.source
         )`, language)
 	if sourceID != 0 {

@@ -63,6 +63,7 @@ var (
 	errDuplicateClubName      = errors.New("a club workspace with this name already exists")
 	errDuplicateClubMember    = errors.New("this subject is already allowlisted for this club")
 	errSourceAlreadyLinked    = errors.New("this feed is already linked to a club")
+	errArchivedLink           = errors.New("archived feeds cannot be linked to a club")
 	errDirectoryAlreadyLinked = errors.New("this directory entry is already linked to a club")
 	errRetrySubjectLocks      = errors.New("club membership changed before lock")
 	errClubAccessDenied       = errors.New("club access denied")
@@ -257,7 +258,7 @@ func (s *server) clubDetail(w http.ResponseWriter, r *http.Request, session mode
 		return
 	}
 	var available []model.NewsSource
-	if err := db.Where("source NOT IN (SELECT source_id FROM club_news_sources)").
+	if err := db.Where("archived = ? AND source NOT IN (SELECT source_id FROM club_news_sources)", false).
 		Order("title ASC, source ASC").
 		Find(&available).Error; err != nil {
 		s.internalError(w, err)
@@ -480,6 +481,9 @@ func (s *server) linkClubSource(w http.ResponseWriter, r *http.Request, session 
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&source, sourceID).Error; err != nil {
 			return err
 		}
+		if source.Archived {
+			return errArchivedLink
+		}
 		var club model.ClubAccount
 		if err := tx.First(&club, clubID).Error; err != nil {
 			return err
@@ -506,7 +510,7 @@ func (s *server) linkClubSource(w http.ResponseWriter, r *http.Request, session 
 	switch {
 	case errors.Is(err, gorm.ErrRecordNotFound):
 		http.Error(w, "Club or feed source not found.", http.StatusNotFound)
-	case errors.Is(err, errSourceAlreadyLinked):
+	case errors.Is(err, errSourceAlreadyLinked), errors.Is(err, errArchivedLink):
 		http.Error(w, err.Error(), http.StatusConflict)
 	case err != nil:
 		s.internalError(w, err)
