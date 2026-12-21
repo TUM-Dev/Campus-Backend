@@ -105,7 +105,7 @@ section, .panel { padding: 1.5rem; margin-bottom: 1.5rem; }
 .chevron { width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); margin-right: .3rem; }
 .feed-editor[open] .chevron { transform: rotate(225deg); }
 .source-form { display: grid; gap: 1rem; margin-top: 1rem; }
-.form-field { display: grid; gap: .35rem; min-width: 0; }
+.form-field { display: grid; align-content: start; gap: .35rem; min-width: 0; }
 .form-field label { font-size: .85rem; font-weight: 600; }
 input:not([type="checkbox"]), select { width: 100%; min-width: 0; height: 41px; padding: .5rem .7rem; border: 1px solid var(--field-border); border-radius: 0; background: var(--surface); color: var(--text); }
 input::placeholder { color: var(--muted); opacity: .8; }
@@ -115,6 +115,12 @@ input:focus, select:focus { border-color: var(--primary); }
 select { appearance: none; padding-right: 2.5rem; cursor: pointer; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: calc(100% - 1.15rem) 50%, calc(100% - .8rem) 50%; background-size: .35rem .35rem; background-repeat: no-repeat; }
 .form-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; }
 .checkbox { display: flex; align-items: center; gap: .6rem; font-size: .9rem; }
+.checkbox-group { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+.field-label { font-size: .85rem; font-weight: 600; }
+.infoscreen-existing { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: .5rem; }
+.infoscreen-thumb { display: block; max-width: 240px; max-height: 280px; margin-top: .75rem; border: 1px solid var(--border); border-radius: 0; background: var(--surface-soft); }
+.infoscreen-existing .infoscreen-thumb { max-width: 120px; max-height: 140px; margin-top: 0; }
+input[type="file"] { height: auto; padding: .45rem .6rem; }
 input[type="checkbox"] { accent-color: var(--primary); width: 16px; height: 16px; margin: 0; }
 .form-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; padding-top: .3rem; font-size: .8rem; }
 .source-create { position: sticky; top: 1rem; scroll-margin-top: 1rem; }
