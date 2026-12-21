@@ -5,11 +5,12 @@
 <section class="panel">
 <div class="panel-heading"><h2>Student club workspaces</h2></div>
 <div class="table"><table>
-<thead><tr><th>Club</th><th>Members</th><th>Linked feeds</th><th>Pending</th><th></th></tr></thead>
+<thead><tr><th>Club</th><th>Directory</th><th>Members</th><th>Linked feeds</th><th>Pending</th><th></th></tr></thead>
 <tbody>
 {{range .Clubs}}
 <tr>
   <td><strong>{{.Name}}</strong><br><small class="muted">Added {{.CreatedAt.UTC.Format "02 Jan 2006"}}{{if .AddedBy}} by {{.AddedBy}}{{end}}</small></td>
+  <td>{{if gt .DirectoryCount 1}}<span class="badge badge-added">Linked ({{.DirectoryCount}})</span>{{else if eq .DirectoryCount 1}}<span class="badge badge-added">Linked</span>{{else}}<span class="muted">Unlinked</span>{{end}}</td>
   <td>{{.MemberCount}}</td>
   <td>{{.SourceCount}}</td>
   <td>{{if gt .PendingCount 0}}<span class="badge badge-warning">{{.PendingCount}} pending</span>{{else}}<span class="muted">0</span>{{end}}</td>

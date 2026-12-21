@@ -12,14 +12,19 @@ import (
 
 // ListStudentClub is deprecated in favour of ListStudentGroup
 func (s *CampusServer) ListStudentClub(ctx context.Context, req *pb.ListStudentClubRequest) (*pb.ListStudentClubReply, error) {
-	collections, err := s.getStudentClubCollections(ctx, req.GetLanguage())
+	lang := req.GetLanguage()
+	links, err := s.loadStudentGroupLinks(ctx, lang)
+	if err != nil {
+		return nil, err
+	}
+	collections, err := s.getStudentClubCollections(ctx, lang, links)
 	if err != nil {
 		return nil, err
 	}
 	return &pb.ListStudentClubReply{Collections: collections}, nil
 }
 
-func (s *CampusServer) getStudentClubCollections(ctx context.Context, lang pb.Language) ([]*pb.StudentClubCollection, error) {
+func (s *CampusServer) getStudentClubCollections(ctx context.Context, lang pb.Language, links *studentGroupLinks) ([]*pb.StudentClubCollection, error) {
 	var dbClubs []model.StudentClub
 	if err := s.db.WithContext(ctx).
 		Where(&model.StudentClub{Language: lang.String()}).
@@ -58,6 +63,12 @@ func (s *CampusServer) getStudentClubCollections(ctx context.Context, lang pb.La
 		if dbClub.Image != nil {
 			cov := dbClub.Image.FullExternalUrl()
 			resClub.CoverUrl = &cov // go does not allow inlining here
+		}
+		if clubID, ok := links.clubID(model.DirectoryKindClub, dbClub.Name, dbClub.LinkUrl); ok {
+			resClub.ClubId = &clubID
+			if sourceIDs := links.sourceIDs(clubID); len(sourceIDs) > 0 {
+				resClub.LinkedSourceIds = sourceIDs
+			}
 		}
 
 		for _, collection := range collections {

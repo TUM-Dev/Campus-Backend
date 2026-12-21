@@ -21,6 +21,7 @@ func Models() []any {
 		&model.ClubAccount{},
 		&model.ClubMember{},
 		&model.ClubNewsSource{},
+		&model.ClubDirectoryLink{},
 		&model.ModerationRequest{},
 		&model.Canteen{},
 		&model.CanteenRating{},

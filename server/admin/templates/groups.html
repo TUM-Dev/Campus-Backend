@@ -9,6 +9,7 @@
 {{if .ImageCaption.Valid}}<figcaption>{{.ImageCaption.String}}</figcaption>{{end}}
 </figure>{{else}}<div class="directory-image-placeholder">No image</div>{{end}}
 <div><h2>{{.Name}}</h2><p>{{.Language}} / {{.Collection}}</p>
+{{if .ClubID}}<p><span class="badge badge-added">Linked</span> <a class="text-link" href="/clubs/{{.ClubID}}">{{.ClubName}}</a></p>{{end}}
 {{if .Description.Valid}}<p>{{.Description.String}}</p>{{end}}
 {{if .LinkURL.Valid}}<a class="text-link" href="{{.LinkURL.String}}" rel="noopener noreferrer">Visit website</a>{{end}}</div></article>
 {{else}}<div class="empty-state">{{template "icon-groups"}}<h2>{{if .Councils}}No student councils on this page{{else}}No student clubs on this page{{end}}</h2><p>Directory entries will appear here when available.</p></div>{{end}}</div>

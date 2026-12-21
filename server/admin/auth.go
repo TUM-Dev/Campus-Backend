@@ -163,6 +163,8 @@ func (s *server) adminMux() *http.ServeMux {
 	mux.HandleFunc("POST /clubs/{id}/members/{memberID}/delete", s.protected(s.deleteClubMember))
 	mux.HandleFunc("POST /clubs/{id}/sources", s.protected(s.linkClubSource))
 	mux.HandleFunc("POST /clubs/{id}/sources/{sourceID}/unlink", s.protected(s.unlinkClubSource))
+	mux.HandleFunc("POST /clubs/{id}/directory", s.protected(s.linkClubDirectory))
+	mux.HandleFunc("POST /clubs/{id}/directory/{linkID}/unlink", s.protected(s.unlinkClubDirectory))
 	mux.HandleFunc("GET /ratings", s.protected(s.ratings))
 	mux.HandleFunc("POST /ratings/moderate", s.protected(s.moderateRatings))
 	mux.HandleFunc("GET /ratings/{kind}/{id}/image", s.protected(s.ratingImage))

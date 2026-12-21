@@ -1080,7 +1080,9 @@ type NewsSource struct {
 	Source string                 `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
 	Title  string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
 	// where the icon can be found
-	IconUrl       string `protobuf:"bytes,3,opt,name=icon_url,json=iconUrl,proto3" json:"icon_url,omitempty"`
+	IconUrl string `protobuf:"bytes,3,opt,name=icon_url,json=iconUrl,proto3" json:"icon_url,omitempty"`
+	// Linked club workspace ID when this feed belongs to a managed club.
+	ClubId        *uint64 `protobuf:"varint,4,opt,name=club_id,json=clubId,proto3,oneof" json:"club_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1134,6 +1136,13 @@ func (x *NewsSource) GetIconUrl() string {
 		return x.IconUrl
 	}
 	return ""
+}
+
+func (x *NewsSource) GetClubId() uint64 {
+	if x != nil && x.ClubId != nil {
+		return *x.ClubId
+	}
+	return 0
 }
 
 type ListNewsAlertsRequest struct {
@@ -5757,9 +5766,13 @@ type StudentClub struct {
 	// Where the clubs main internet presence is
 	LinkUrl *string `protobuf:"bytes,3,opt,name=link_url,json=linkUrl,proto3,oneof" json:"link_url,omitempty"`
 	// Where to find a image for this club
-	CoverUrl      *string `protobuf:"bytes,4,opt,name=cover_url,json=coverUrl,proto3,oneof" json:"cover_url,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	CoverUrl *string `protobuf:"bytes,4,opt,name=cover_url,json=coverUrl,proto3,oneof" json:"cover_url,omitempty"`
+	// Linked club workspace ID when this directory entry is connected to a managed club.
+	ClubId *uint64 `protobuf:"varint,5,opt,name=club_id,json=clubId,proto3,oneof" json:"club_id,omitempty"`
+	// Feed source IDs linked to the club workspace, filtered by the requested language.
+	LinkedSourceIds []string `protobuf:"bytes,6,rep,name=linked_source_ids,json=linkedSourceIds,proto3" json:"linked_source_ids,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *StudentClub) Reset() {
@@ -5818,6 +5831,20 @@ func (x *StudentClub) GetCoverUrl() string {
 		return *x.CoverUrl
 	}
 	return ""
+}
+
+func (x *StudentClub) GetClubId() uint64 {
+	if x != nil && x.ClubId != nil {
+		return *x.ClubId
+	}
+	return 0
+}
+
+func (x *StudentClub) GetLinkedSourceIds() []string {
+	if x != nil {
+		return x.LinkedSourceIds
+	}
+	return nil
 }
 
 type StudentClubCollection struct {
@@ -5997,9 +6024,13 @@ type StudentCouncil struct {
 	// Where the council's main internet presence is
 	LinkUrl *string `protobuf:"bytes,3,opt,name=link_url,json=linkUrl,proto3,oneof" json:"link_url,omitempty"`
 	// Where to find an image for this council
-	CoverUrl      *string `protobuf:"bytes,4,opt,name=cover_url,json=coverUrl,proto3,oneof" json:"cover_url,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	CoverUrl *string `protobuf:"bytes,4,opt,name=cover_url,json=coverUrl,proto3,oneof" json:"cover_url,omitempty"`
+	// Linked club workspace ID when this directory entry is connected to a managed club.
+	ClubId *uint64 `protobuf:"varint,5,opt,name=club_id,json=clubId,proto3,oneof" json:"club_id,omitempty"`
+	// Feed source IDs linked to the club workspace, filtered by the requested language.
+	LinkedSourceIds []string `protobuf:"bytes,6,rep,name=linked_source_ids,json=linkedSourceIds,proto3" json:"linked_source_ids,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *StudentCouncil) Reset() {
@@ -6058,6 +6089,20 @@ func (x *StudentCouncil) GetCoverUrl() string {
 		return *x.CoverUrl
 	}
 	return ""
+}
+
+func (x *StudentCouncil) GetClubId() uint64 {
+	if x != nil && x.ClubId != nil {
+		return *x.ClubId
+	}
+	return 0
+}
+
+func (x *StudentCouncil) GetLinkedSourceIds() []string {
+	if x != nil {
+		return x.LinkedSourceIds
+	}
+	return nil
 }
 
 type StudentCouncilCollection struct {
@@ -6552,7 +6597,10 @@ type ListEventsRequest struct {
 	Language *Language `protobuf:"varint,3,opt,name=language,proto3,enum=api.Language,oneof" json:"language,omitempty"`
 	// Limit results to this exact feed from ListEventSources. Explicit source
 	// selection takes precedence over the feed language preference.
-	SourceId      *string `protobuf:"bytes,4,opt,name=source_id,json=sourceId,proto3,oneof" json:"source_id,omitempty"`
+	SourceId *string `protobuf:"bytes,4,opt,name=source_id,json=sourceId,proto3,oneof" json:"source_id,omitempty"`
+	// Limit results to events owned directly by this club workspace or imported
+	// from one of its linked feeds.
+	ClubId        *uint64 `protobuf:"varint,5,opt,name=club_id,json=clubId,proto3,oneof" json:"club_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6615,6 +6663,13 @@ func (x *ListEventsRequest) GetSourceId() string {
 	return ""
 }
 
+func (x *ListEventsRequest) GetClubId() uint64 {
+	if x != nil && x.ClubId != nil {
+		return *x.ClubId
+	}
+	return 0
+}
+
 type ListEventsReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Events        []*Event               `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
@@ -6673,8 +6728,10 @@ type Event struct {
 	Link      string `protobuf:"bytes,9,opt,name=link,proto3" json:"link,omitempty"`
 	ImageUrl  string `protobuf:"bytes,10,opt,name=image_url,json=imageUrl,proto3" json:"image_url,omitempty"`
 	// Empty for events created without a feed.
-	SourceId      string `protobuf:"bytes,11,opt,name=source_id,json=sourceId,proto3" json:"source_id,omitempty"`
-	SourceTitle   string `protobuf:"bytes,12,opt,name=source_title,json=sourceTitle,proto3" json:"source_title,omitempty"`
+	SourceId    string `protobuf:"bytes,11,opt,name=source_id,json=sourceId,proto3" json:"source_id,omitempty"`
+	SourceTitle string `protobuf:"bytes,12,opt,name=source_title,json=sourceTitle,proto3" json:"source_title,omitempty"`
+	// Linked club workspace ID, either directly on the event or via its linked feed.
+	ClubId        *uint64 `protobuf:"varint,13,opt,name=club_id,json=clubId,proto3,oneof" json:"club_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6793,6 +6850,13 @@ func (x *Event) GetSourceTitle() string {
 	return ""
 }
 
+func (x *Event) GetClubId() uint64 {
+	if x != nil && x.ClubId != nil {
+		return *x.ClubId
+	}
+	return 0
+}
+
 var File_tumdev_campus_backend_proto protoreflect.FileDescriptor
 
 const file_tumdev_campus_backend_proto_rawDesc = "" +
@@ -6863,12 +6927,15 @@ const file_tumdev_campus_backend_proto_rawDesc = "" +
 	"\blanguage\x18\x01 \x01(\x0e2\r.api.LanguageH\x00R\blanguage\x88\x01\x01B\v\n" +
 	"\t_language\"A\n" +
 	"\x14ListNewsSourcesReply\x12)\n" +
-	"\asources\x18\x01 \x03(\v2\x0f.api.NewsSourceR\asources\"U\n" +
+	"\asources\x18\x01 \x03(\v2\x0f.api.NewsSourceR\asources\"\x7f\n" +
 	"\n" +
 	"NewsSource\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x19\n" +
-	"\bicon_url\x18\x03 \x01(\tR\aiconUrl\"D\n" +
+	"\bicon_url\x18\x03 \x01(\tR\aiconUrl\x12\x1c\n" +
+	"\aclub_id\x18\x04 \x01(\x04H\x00R\x06clubId\x88\x01\x01B\n" +
+	"\n" +
+	"\b_club_id\"D\n" +
 	"\x15ListNewsAlertsRequest\x12+\n" +
 	"\x12last_news_alert_id\x18\x01 \x01(\x05R\x0flastNewsAlertId\"=\n" +
 	"\x13ListNewsAlertsReply\x12&\n" +
@@ -7244,16 +7311,20 @@ const file_tumdev_campus_backend_proto_rawDesc = "" +
 	"\blanguage\x18\x01 \x01(\x0e2\r.api.LanguageH\x00R\blanguage\x88\x01\x01B\v\n" +
 	"\t_language\"T\n" +
 	"\x14ListStudentClubReply\x12<\n" +
-	"\vcollections\x18\x01 \x03(\v2\x1a.api.StudentClubCollectionR\vcollections\"\xb5\x01\n" +
+	"\vcollections\x18\x01 \x03(\v2\x1a.api.StudentClubCollectionR\vcollections\"\x8b\x02\n" +
 	"\vStudentClub\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12%\n" +
 	"\vdescription\x18\x02 \x01(\tH\x00R\vdescription\x88\x01\x01\x12\x1e\n" +
 	"\blink_url\x18\x03 \x01(\tH\x01R\alinkUrl\x88\x01\x01\x12 \n" +
-	"\tcover_url\x18\x04 \x01(\tH\x02R\bcoverUrl\x88\x01\x01B\x0e\n" +
+	"\tcover_url\x18\x04 \x01(\tH\x02R\bcoverUrl\x88\x01\x01\x12\x1c\n" +
+	"\aclub_id\x18\x05 \x01(\x04H\x03R\x06clubId\x88\x01\x01\x12*\n" +
+	"\x11linked_source_ids\x18\x06 \x03(\tR\x0flinkedSourceIdsB\x0e\n" +
 	"\f_descriptionB\v\n" +
 	"\t_link_urlB\f\n" +
 	"\n" +
-	"_cover_url\"\xad\x01\n" +
+	"_cover_urlB\n" +
+	"\n" +
+	"\b_club_id\"\xad\x01\n" +
 	"\x15StudentClubCollection\x12\x14\n" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12&\n" +
@@ -7264,16 +7335,20 @@ const file_tumdev_campus_backend_proto_rawDesc = "" +
 	"\t_language\"\xa2\x01\n" +
 	"\x15ListStudentGroupReply\x12?\n" +
 	"\rstudent_clubs\x18\x01 \x03(\v2\x1a.api.StudentClubCollectionR\fstudentClubs\x12H\n" +
-	"\x10student_councils\x18\x02 \x03(\v2\x1d.api.StudentCouncilCollectionR\x0fstudentCouncils\"\xb8\x01\n" +
+	"\x10student_councils\x18\x02 \x03(\v2\x1d.api.StudentCouncilCollectionR\x0fstudentCouncils\"\x8e\x02\n" +
 	"\x0eStudentCouncil\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12%\n" +
 	"\vdescription\x18\x02 \x01(\tH\x00R\vdescription\x88\x01\x01\x12\x1e\n" +
 	"\blink_url\x18\x03 \x01(\tH\x01R\alinkUrl\x88\x01\x01\x12 \n" +
-	"\tcover_url\x18\x04 \x01(\tH\x02R\bcoverUrl\x88\x01\x01B\x0e\n" +
+	"\tcover_url\x18\x04 \x01(\tH\x02R\bcoverUrl\x88\x01\x01\x12\x1c\n" +
+	"\aclub_id\x18\x05 \x01(\x04H\x03R\x06clubId\x88\x01\x01\x12*\n" +
+	"\x11linked_source_ids\x18\x06 \x03(\tR\x0flinkedSourceIdsB\x0e\n" +
 	"\f_descriptionB\v\n" +
 	"\t_link_urlB\f\n" +
 	"\n" +
-	"_cover_url\"\xb9\x01\n" +
+	"_cover_urlB\n" +
+	"\n" +
+	"\b_club_id\"\xb9\x01\n" +
 	"\x18StudentCouncilCollection\x12\x14\n" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12/\n" +
@@ -7309,18 +7384,21 @@ const file_tumdev_campus_backend_proto_rawDesc = "" +
 	"\blanguage\x18\x01 \x01(\x0e2\r.api.LanguageH\x00R\blanguage\x88\x01\x01B\v\n" +
 	"\t_language\"B\n" +
 	"\x15ListEventSourcesReply\x12)\n" +
-	"\asources\x18\x01 \x03(\v2\x0f.api.NewsSourceR\asources\"\xe2\x01\n" +
+	"\asources\x18\x01 \x03(\v2\x0f.api.NewsSourceR\asources\"\x8c\x02\n" +
 	"\x11ListEventsRequest\x12.\n" +
 	"\x04from\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x04from\x120\n" +
 	"\x05until\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\x12.\n" +
 	"\blanguage\x18\x03 \x01(\x0e2\r.api.LanguageH\x00R\blanguage\x88\x01\x01\x12 \n" +
-	"\tsource_id\x18\x04 \x01(\tH\x01R\bsourceId\x88\x01\x01B\v\n" +
+	"\tsource_id\x18\x04 \x01(\tH\x01R\bsourceId\x88\x01\x01\x12\x1c\n" +
+	"\aclub_id\x18\x05 \x01(\x04H\x02R\x06clubId\x88\x01\x01B\v\n" +
 	"\t_languageB\f\n" +
 	"\n" +
-	"_source_id\"5\n" +
+	"_source_idB\n" +
+	"\n" +
+	"\b_club_id\"5\n" +
 	"\x0fListEventsReply\x12\"\n" +
 	"\x06events\x18\x01 \x03(\v2\n" +
-	".api.EventR\x06events\"\x85\x03\n" +
+	".api.EventR\x06events\"\xaf\x03\n" +
 	"\x05Event\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12 \n" +
@@ -7334,7 +7412,10 @@ const file_tumdev_campus_backend_proto_rawDesc = "" +
 	"\timage_url\x18\n" +
 	" \x01(\tR\bimageUrl\x12\x1b\n" +
 	"\tsource_id\x18\v \x01(\tR\bsourceId\x12!\n" +
-	"\fsource_title\x18\f \x01(\tR\vsourceTitle*/\n" +
+	"\fsource_title\x18\f \x01(\tR\vsourceTitle\x12\x1c\n" +
+	"\aclub_id\x18\r \x01(\x04H\x00R\x06clubId\x88\x01\x01B\n" +
+	"\n" +
+	"\b_club_id*/\n" +
 	"\n" +
 	"DeviceType\x12\a\n" +
 	"\x03IOS\x10\x00\x12\v\n" +
@@ -7679,6 +7760,7 @@ func file_tumdev_campus_backend_proto_init() {
 	}
 	file_tumdev_campus_backend_proto_msgTypes[9].OneofWrappers = []any{}
 	file_tumdev_campus_backend_proto_msgTypes[10].OneofWrappers = []any{}
+	file_tumdev_campus_backend_proto_msgTypes[12].OneofWrappers = []any{}
 	file_tumdev_campus_backend_proto_msgTypes[76].OneofWrappers = []any{}
 	file_tumdev_campus_backend_proto_msgTypes[79].OneofWrappers = []any{}
 	file_tumdev_campus_backend_proto_msgTypes[81].OneofWrappers = []any{}
@@ -7687,6 +7769,7 @@ func file_tumdev_campus_backend_proto_init() {
 	file_tumdev_campus_backend_proto_msgTypes[90].OneofWrappers = []any{}
 	file_tumdev_campus_backend_proto_msgTypes[92].OneofWrappers = []any{}
 	file_tumdev_campus_backend_proto_msgTypes[94].OneofWrappers = []any{}
+	file_tumdev_campus_backend_proto_msgTypes[96].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

@@ -19,7 +19,7 @@ type CampusServer struct {
 	feedbackEmailLastRequestAt *expirable.LRU[string, time.Time]
 	db                         *gorm.DB
 	deviceBuf                  *deviceBuffer // deviceBuf stores all devices from recent request and flushes them to db
-	newsSourceCache            *expirable.LRU[string, []model.NewsSource]
+	newsSourceCache            *expirable.LRU[string, []cachedNewsSource]
 	newsCache                  *expirable.LRU[string, []model.News]
 	moviesCache                *expirable.LRU[string, []model.Movie]
 }
@@ -33,7 +33,7 @@ func New(db *gorm.DB) *CampusServer {
 		db:                         db,
 		deviceBuf:                  newDeviceBuffer(),
 		feedbackEmailLastRequestAt: expirable.NewLRU[string, time.Time](4096, nil, feedbackCooldown),
-		newsSourceCache:            expirable.NewLRU[string, []model.NewsSource](3, nil, time.Hour*6),
+		newsSourceCache:            expirable.NewLRU[string, []cachedNewsSource](3, nil, time.Hour*6),
 		newsCache:                  expirable.NewLRU[string, []model.News](1024, nil, time.Minute*30),
 		moviesCache:                expirable.NewLRU[string, []model.Movie](1024, nil, time.Minute*30),
 	}

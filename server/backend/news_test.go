@@ -91,6 +91,8 @@ func (s *NewsSuite) expectNewsCacheVersion() {
 		WillReturnRows(sqlmock.NewRows([]string{"version"}).AddRow(0))
 }
 
+const ExpectedClubSourcesQuery = "SELECT `club_id`,`source_id` FROM `club_news_sources` WHERE source_id IN "
+
 func (s *NewsSuite) Test_ListNewsSourcesMultiple() {
 	s1, s2 := source1(), source2()
 	s.expectNewsCacheVersion()
@@ -98,18 +100,28 @@ func (s *NewsSuite) Test_ListNewsSourcesMultiple() {
 		WillReturnRows(sqlmock.NewRows([]string{"source", "title", "url", "icon", "hook", "File__file", "File__name", "File__path", "File__downloads", "File__url", "File__downloaded"}).
 			AddRow(s1.Source, s1.Title, s1.URL, s1.FileID, s1.Hook, s1.File.File, s1.File.Name, s1.File.Path, s1.File.Downloads, s1.File.URL, s1.File.Downloaded).
 			AddRow(s2.Source, s2.Title, s2.URL, s2.FileID, s2.Hook, s2.File.File, s2.File.Name, s2.File.Path, s2.File.Downloads, s2.File.URL, s2.File.Downloaded))
+	s.mock.ExpectQuery(regexp.QuoteMeta(ExpectedClubSourcesQuery+"(?,?)")).
+		WithArgs(s1.Source, s2.Source).
+		WillReturnRows(sqlmock.NewRows([]string{"club_id", "source_id"}).AddRow(uint64(42), s1.Source))
 
 	meta := metadata.MD{}
 	server := s.getCampusTestServer()
 	response, err := server.ListNewsSources(metadata.NewIncomingContext(context.Background(), meta), nil)
 	require.NoError(s.T(), err)
+	clubID := uint64(42)
 	expectedResp := &pb.ListNewsSourcesReply{
 		Sources: []*pb.NewsSource{
-			{Source: fmt.Sprintf("%d", s1.Source), Title: s1.Title, IconUrl: "https://api.tum.app/files/news/sources/src_1.png"},
+			{Source: fmt.Sprintf("%d", s1.Source), Title: s1.Title, IconUrl: "https://api.tum.app/files/news/sources/src_1.png", ClubId: &clubID},
 			{Source: fmt.Sprintf("%d", s2.Source), Title: s2.Title, IconUrl: "https://api.tum.app/files/news/sources/src_2.png"},
 		},
 	}
 	require.Equal(s.T(), expectedResp, response)
+
+	// Repeat call on same cache version serves cached ClubId without hitting DB tables.
+	s.expectNewsCacheVersion()
+	response2, err := server.ListNewsSources(metadata.NewIncomingContext(context.Background(), meta), nil)
+	require.NoError(s.T(), err)
+	require.Equal(s.T(), expectedResp, response2)
 }
 
 func news1() *model.News {
@@ -289,7 +301,7 @@ func (s *NewsSuite) getCampusTestServer() *CampusServer {
 	return &CampusServer{
 		db:              s.DB,
 		deviceBuf:       s.deviceBuf,
-		newsSourceCache: expirable.NewLRU[string, []model.NewsSource](1, nil, time.Hour*6),
+		newsSourceCache: expirable.NewLRU[string, []cachedNewsSource](1, nil, time.Hour*6),
 		newsCache:       expirable.NewLRU[string, []model.News](1024, nil, time.Minute*30),
 	}
 }
@@ -315,6 +327,9 @@ func (s *NewsSuite) TestCacheVersionFailureDoesNotServeWarmCaches() {
 	s.expectNewsCacheVersion()
 	s.mock.ExpectQuery(regexp.QuoteMeta(ExpectedListNewsSourcesQuery)).
 		WillReturnRows(sqlmock.NewRows([]string{"source", "title"}).AddRow(1, "Old title"))
+	s.mock.ExpectQuery(regexp.QuoteMeta(ExpectedClubSourcesQuery + "(?)")).
+		WithArgs(int64(1)).
+		WillReturnRows(sqlmock.NewRows([]string{"club_id", "source_id"}))
 	sources, err := server.getNewsSources(ctx, "")
 	require.NoError(s.T(), err)
 	require.Len(s.T(), sources, 1)
@@ -342,7 +357,7 @@ func (s *NewsSuite) TestCacheVersionChangeInvalidatesWarmCaches() {
 		s.mock.ExpectQuery("SELECT .* FROM `news_cache_versions`").WithArgs(1, 1).
 			WillReturnRows(sqlmock.NewRows([]string{"version"}).AddRow(version))
 	}
-	load := func() ([]model.NewsSource, []model.News) {
+	load := func() ([]cachedNewsSource, []model.News) {
 		sources, err := server.getNewsSources(ctx, "")
 		require.NoError(s.T(), err)
 		news, err := server.getNews(ctx, 0, 0, time.Unix(0, 0), "")
@@ -353,6 +368,9 @@ func (s *NewsSuite) TestCacheVersionChangeInvalidatesWarmCaches() {
 	expectVersion(0)
 	s.mock.ExpectQuery(regexp.QuoteMeta(ExpectedListNewsSourcesQuery)).
 		WillReturnRows(sqlmock.NewRows([]string{"source", "title"}).AddRow(1, "Old title"))
+	s.mock.ExpectQuery(regexp.QuoteMeta(ExpectedClubSourcesQuery + "(?)")).
+		WithArgs(int64(1)).
+		WillReturnRows(sqlmock.NewRows([]string{"club_id", "source_id"}))
 	expectVersion(0)
 	s.mock.ExpectQuery(regexp.QuoteMeta(ExpectedListNewsQuery)).
 		WillReturnRows(sqlmock.NewRows([]string{"news", "title"}).AddRow(1, "Old news"))
@@ -371,11 +389,15 @@ func (s *NewsSuite) TestCacheVersionChangeInvalidatesWarmCaches() {
 	expectVersion(1)
 	s.mock.ExpectQuery(regexp.QuoteMeta(ExpectedListNewsSourcesQuery)).
 		WillReturnRows(sqlmock.NewRows([]string{"source", "title"}).AddRow(1, "New title"))
+	s.mock.ExpectQuery(regexp.QuoteMeta(ExpectedClubSourcesQuery + "(?)")).
+		WithArgs(int64(1)).
+		WillReturnRows(sqlmock.NewRows([]string{"club_id", "source_id"}).AddRow(uint64(9), int64(1)))
 	expectVersion(1)
 	s.mock.ExpectQuery(regexp.QuoteMeta(ExpectedListNewsQuery)).
 		WillReturnRows(sqlmock.NewRows([]string{"news", "title"}).AddRow(2, "New news"))
 	sources, news = load()
 	require.Equal(s.T(), "New title", sources[0].Title)
+	require.Equal(s.T(), uint64(9), sources[0].ClubID)
 	require.Equal(s.T(), "New news", news[0].Title)
 	require.NoError(s.T(), s.mock.ExpectationsWereMet())
 }

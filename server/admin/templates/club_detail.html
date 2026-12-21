@@ -55,8 +55,33 @@
 {{end}}
 </section>
 <section class="panel">
+<div class="panel-heading"><h2>Linked directory entries</h2></div>
+{{if .LinkedDirectory}}
+<div class="table"><table>
+<thead><tr><th>Entry</th><th>Type</th><th>Status</th><th></th></tr></thead>
+<tbody>
+{{range .LinkedDirectory}}
+<tr>
+  <td><strong>{{.DisplayName}}</strong><br><small class="muted">{{.MatchLabel}}</small></td>
+  <td>{{.KindLabel}}</td>
+  <td>{{if .Matched}}<span class="badge badge-added">Matched ({{.Languages}})</span>{{else}}<span class="badge badge-pending">Not in directory</span>{{end}}</td>
+  <td>
+    <form method="post" action="/clubs/{{$.Club.ID}}/directory/{{.ID}}/unlink">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <button class="button button-secondary">Unlink</button>
+    </form>
+  </td>
+</tr>
+{{end}}
+</tbody>
+</table></div>
+{{else}}
+<p class="muted">No student directory entries linked to this club yet.</p>
+{{end}}
+</section>
+<section class="panel">
 <div class="panel-heading"><h2>Delete workspace</h2></div>
-<p class="muted">Deleting this workspace removes all allowlisted members (revoking active club-only sessions), unlinks its newsfeeds, and deletes its moderation requests. Published events remain live.</p>
+<p class="muted">Deleting this workspace removes all allowlisted members (revoking active club-only sessions), unlinks its directory entries and newsfeeds, and deletes its moderation requests. Published events remain live.</p>
 <form class="source-form" method="post" action="/clubs/{{.Club.ID}}/delete">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <label class="checkbox"><input type="checkbox" name="confirm" value="on" required> Delete {{.Club.Name}} permanently</label>
@@ -86,6 +111,26 @@
 </form>
 {{else}}
 <p class="muted">All existing feeds are already linked to clubs.</p>
+{{end}}
+</section>
+<section class="panel"><div class="panel-heading"><h2>Link directory entry</h2></div>
+{{if or .AvailableClubs .AvailableCouncils}}
+<form class="source-form" method="post" action="/clubs/{{.Club.ID}}/directory">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="form-field"><label for="directory-target">Directory entry</label>
+<select id="directory-target" name="target" required>
+<option value="">Choose a club or council</option>
+{{if .AvailableClubs}}<optgroup label="Student clubs">
+{{range .AvailableClubs}}<option value="{{.Value}}">{{.Label}}</option>{{end}}
+</optgroup>{{end}}
+{{if .AvailableCouncils}}<optgroup label="Student councils">
+{{range .AvailableCouncils}}<option value="{{.Value}}">{{.Label}}</option>{{end}}
+</optgroup>{{end}}
+</select></div>
+<button class="button button-secondary button-wide">Link directory entry</button>
+</form>
+{{else}}
+<p class="muted">All scraped directory entries are already linked to clubs.</p>
 {{end}}
 </section>
 </aside></div>{{template "footer"}}{{end}}
