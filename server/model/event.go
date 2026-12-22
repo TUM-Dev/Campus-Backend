@@ -9,6 +9,7 @@ import (
 
 // Event can be published independently of a feed. Only imported events have a
 // source, so feed refreshes cannot overwrite manual events sharing the same link.
+// Latitude and Longitude pin the venue on a map: both are set, or neither.
 type Event struct {
 	ID            int64        `gorm:"column:id;type:bigint;primaryKey;autoIncrement"`
 	Title         string       `gorm:"column:title;type:text;not null"`
@@ -22,6 +23,8 @@ type Event struct {
 	LocationEN    null.String  `gorm:"column:location_en;type:text"`
 	Organizer     null.String  `gorm:"column:organizer;type:text"`
 	OrganizerEN   null.String  `gorm:"column:organizer_en;type:text"`
+	Latitude      null.Float   `gorm:"column:latitude;type:double"`
+	Longitude     null.Float   `gorm:"column:longitude;type:double"`
 	Published     bool         `gorm:"column:published;type:boolean;not null;default:false;index:idx_events_published_start,priority:1"`
 	SourceID      null.Int     `gorm:"column:source_id;type:bigint;uniqueIndex:uni_events_source_link,priority:1"`
 	Source        *NewsSource  `gorm:"foreignKey:SourceID;references:Source;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT"`

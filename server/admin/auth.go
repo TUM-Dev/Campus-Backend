@@ -18,8 +18,21 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-//go:embed templates/*.html style.css event_editor.js
+//go:embed templates/*.html style.css event_editor.js event_map.js
 var assets embed.FS
+
+const defaultCSP = "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+
+// eventMapCSP relaxes defaultCSP for MapLibre: NavigaTUM's basemap, a
+// same-origin worker, and the data: icons in its stylesheet.
+const eventMapCSP = "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data: blob:; connect-src https://nav.tum.de; worker-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+
+func withEventMap(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", eventMapCSP)
+		next(w, r)
+	}
+}
 
 type server struct {
 	db        *gorm.DB
@@ -51,7 +64,10 @@ func newHandler(db *gorm.DB, jobs *cron.CronService, version string, cfg Config)
 	if err != nil {
 		return nil, fmt.Errorf("load event time zone: %w", err)
 	}
-	templates, err := template.New("admin").Funcs(template.FuncMap{"interval": intervalLabel}).ParseFS(assets, "templates/*.html")
+	templates, err := template.New("admin").Funcs(template.FuncMap{
+		"interval": intervalLabel,
+		"mapLibre": func() string { return mapLibrePath },
+	}).ParseFS(assets, "templates/*.html")
 	if err != nil {
 		return nil, fmt.Errorf("parse admin templates: %w", err)
 	}
@@ -141,20 +157,22 @@ func (s *server) adminMux() *http.ServeMux {
 	})
 	mux.HandleFunc("GET /style.css", s.serveAsset("style.css", "text/css; charset=utf-8"))
 	mux.HandleFunc("GET /event-editor.js", s.serveAsset("event_editor.js", "text/javascript; charset=utf-8"))
+	mux.HandleFunc("GET /event-map.js", s.serveAsset("event_map.js", "text/javascript; charset=utf-8"))
+	mux.HandleFunc("GET "+mapLibrePath+"{file}", s.serveMapLibre)
 	mux.HandleFunc("GET /{$}", s.protected(s.dashboard))
 	mux.HandleFunc("GET /feeds", s.protected(s.feeds))
 	mux.HandleFunc("POST /feeds", s.protected(s.saveFeed))
 	mux.HandleFunc("POST /feeds/{id}/archive", s.protected(s.archiveFeed))
 	mux.HandleFunc("GET /events", s.protected(s.events))
-	mux.HandleFunc("GET /events/{id}", s.protected(s.editEvent))
+	mux.HandleFunc("GET /events/{id}", withEventMap(s.protected(s.editEvent)))
 	// Two 10,000-character descriptions can expand to 240 KB when URL-encoded.
-	mux.HandleFunc("POST /events/{id}", s.protectedWithLimit(s.editEvent, 320<<10))
+	mux.HandleFunc("POST /events/{id}", withEventMap(s.protectedWithLimit(s.editEvent, 320<<10)))
 	mux.HandleFunc("POST /events/{id}/visibility", s.protected(s.eventVisibility))
 	mux.HandleFunc("GET /groups", s.protected(s.groups))
 	mux.HandleFunc("GET /councils", s.protected(s.councils))
 	mux.HandleFunc("GET /clubs", s.protected(s.clubs))
 	mux.HandleFunc("GET /moderation", s.protected(s.moderationList))
-	mux.HandleFunc("GET /moderation/{id}", s.protected(s.moderationDetail))
+	mux.HandleFunc("GET /moderation/{id}", withEventMap(s.protected(s.moderationDetail)))
 	mux.HandleFunc("POST /moderation/{id}/approve", s.protectedWithLimit(s.approveModeration, 320<<10))
 	mux.HandleFunc("POST /moderation/{id}/reject", s.protected(s.rejectModeration))
 	mux.HandleFunc("POST /clubs", s.protected(s.createClub))
@@ -190,16 +208,18 @@ func (s *server) clubsMux() *http.ServeMux {
 	})
 	mux.HandleFunc("GET /style.css", s.serveAsset("style.css", "text/css; charset=utf-8"))
 	mux.HandleFunc("GET /event-editor.js", s.serveAsset("event_editor.js", "text/javascript; charset=utf-8"))
+	mux.HandleFunc("GET /event-map.js", s.serveAsset("event_map.js", "text/javascript; charset=utf-8"))
+	mux.HandleFunc("GET "+mapLibrePath+"{file}", s.serveMapLibre)
 	mux.HandleFunc("GET /{$}", s.protectedClub(s.clubHome))
 	mux.HandleFunc("POST /logout", s.protectedClub(s.logout))
 	mux.HandleFunc("GET /{clubID}/events", s.protectedClub(s.clubEvents))
-	mux.HandleFunc("GET /{clubID}/events/new", s.protectedClub(s.clubNewEvent))
-	mux.HandleFunc("POST /{clubID}/events/new", s.protectedClubWithLimit(s.clubNewEvent, 320<<10))
-	mux.HandleFunc("GET /{clubID}/event-submissions/{reqID}", s.protectedClub(s.clubEditSubmission))
-	mux.HandleFunc("POST /{clubID}/event-submissions/{reqID}", s.protectedClubWithLimit(s.clubEditSubmission, 320<<10))
+	mux.HandleFunc("GET /{clubID}/events/new", withEventMap(s.protectedClub(s.clubNewEvent)))
+	mux.HandleFunc("POST /{clubID}/events/new", withEventMap(s.protectedClubWithLimit(s.clubNewEvent, 320<<10)))
+	mux.HandleFunc("GET /{clubID}/event-submissions/{reqID}", withEventMap(s.protectedClub(s.clubEditSubmission)))
+	mux.HandleFunc("POST /{clubID}/event-submissions/{reqID}", withEventMap(s.protectedClubWithLimit(s.clubEditSubmission, 320<<10)))
 	mux.HandleFunc("POST /{clubID}/event-submissions/{reqID}/withdraw", s.protectedClub(s.clubWithdrawSubmission))
-	mux.HandleFunc("GET /{clubID}/events/{eventID}", s.protectedClub(s.clubProposeEventEdit))
-	mux.HandleFunc("POST /{clubID}/events/{eventID}", s.protectedClubWithLimit(s.clubProposeEventEdit, 320<<10))
+	mux.HandleFunc("GET /{clubID}/events/{eventID}", withEventMap(s.protectedClub(s.clubProposeEventEdit)))
+	mux.HandleFunc("POST /{clubID}/events/{eventID}", withEventMap(s.protectedClubWithLimit(s.clubProposeEventEdit, 320<<10)))
 	mux.HandleFunc("POST /{clubID}/events/{eventID}/unpublish", s.protectedClub(s.clubUnpublishEvent))
 	mux.HandleFunc("GET /{clubID}/feeds", s.protectedClub(s.clubFeeds))
 	mux.HandleFunc("POST /{clubID}/feeds/request", s.protectedClub(s.clubRequestFeed))
@@ -231,7 +251,7 @@ func (s *server) handler() http.Handler {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		w.Header().Set("Content-Security-Policy", defaultCSP)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "same-origin")

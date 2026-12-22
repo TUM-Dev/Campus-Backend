@@ -91,16 +91,20 @@ grpcurl -plaintext localhost:50051 api.Campus/ListCanteens
 
 ### Running without Docker
 
+The admin dashboard embeds npm packages, so run `npm ci` in `server/admin/` (needs Node.js) before the first build and after `package.json` changes.
+
 ```bash
 cd server
+(cd admin && npm ci)
 DB_DSN='root:secret_root_password@tcp(localhost:3306)/campus_db?charset=utf8mb4&parseTime=True&loc=Local' go run .
 ```
 
 ## 🛠️ Development
 
-All Go commands run from `server/`.
+All Go commands run from `server/`, after `npm ci` has installed the admin dashboard's npm packages.
 
 ```bash
+(cd admin && npm ci)
 go build ./...
 go test ./...            # spins up a MySQL testcontainer, so Docker is required
 bash api/generate.bash   # regenerate gRPC, gateway and Swagger code from the proto

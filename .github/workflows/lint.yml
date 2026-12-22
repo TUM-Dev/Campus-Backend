@@ -28,6 +28,11 @@ jobs:
             server/go.sum
             server/api/installBuf.bash
 
+      # golangci-lint compiles server/admin, which embeds node_modules
+      - name: install the admin dashboard's npm packages
+        run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: ./server/admin
+
       - name: Detect changed areas
         id: changes
         env:

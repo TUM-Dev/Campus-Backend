@@ -1,3 +1,9 @@
+# npm packages the admin dashboard embeds; they are platform-independent
+FROM --platform=$BUILDPLATFORM node:26-alpine AS web
+WORKDIR /web
+COPY admin/package.json admin/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+
 FROM golang:1.27-alpine3.24 AS builder
 
 # Install git + SSL ca certificates.
@@ -16,6 +22,7 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 # Copy source code
 COPY api/tumdev/campus_backend.swagger.json ./swagger/swagger.json
 COPY . .
+COPY --from=web /web/node_modules/maplibre-gl ./admin/node_modules/maplibre-gl
 
 # bundle version into binary if specified in build-args, dev otherwise.
 ARG version=dev

@@ -55,6 +55,7 @@ services:
             - "**/*_test.go"
             - "**/*.md"
             - "**/test_data/"
+            - "**/node_modules/"
 
 volumes:
   mysql-data:

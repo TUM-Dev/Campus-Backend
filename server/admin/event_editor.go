@@ -7,11 +7,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/TUM-Dev/Campus-Backend/server/model"
@@ -176,6 +178,46 @@ func (input *eventInput) readForm(form url.Values) {
 	input.StartTime = normalizeClock(form.Get("start_time"))
 	input.EndDate = strings.TrimSpace(form.Get("end_date"))
 	input.EndTime = normalizeClock(form.Get("end_time"))
+	input.Latitude, input.Longitude, input.pinText = null.Float{}, null.Float{}, ""
+	if raw := strings.TrimSpace(form.Get("pin")); raw != "" {
+		if lat, lon, err := parsePin(raw); err == nil {
+			input.Latitude, input.Longitude = null.FloatFrom(lat), null.FloatFrom(lon)
+		} else {
+			input.pinText = raw
+		}
+	}
+}
+
+// parsePin reads "latitude, longitude", as map apps copy it, rounded to six
+// decimals (about 10 cm).
+func parsePin(raw string) (lat, lon float64, err error) {
+	errPin := errors.New("place the map pin again, or enter coordinates as latitude, longitude (for example 48.149030, 11.567350)")
+	fields := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == ';' || unicode.IsSpace(r) })
+	if len(fields) != 2 {
+		return 0, 0, errPin
+	}
+	lat, errLat := strconv.ParseFloat(fields[0], 64)
+	lon, errLon := strconv.ParseFloat(fields[1], 64)
+	// The range checks also reject NaN.
+	if errLat != nil || errLon != nil || !(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180) {
+		return 0, 0, errPin
+	}
+	return math.Round(lat*1e6) / 1e6, math.Round(lon*1e6) / 1e6, nil
+}
+
+func formatPin(lat, lon float64) string {
+	return strconv.FormatFloat(lat, 'f', 6, 64) + ", " + strconv.FormatFloat(lon, 'f', 6, 64)
+}
+
+// Pin is the editor's pin field: the coordinates, or the text that did not parse.
+func (input eventInput) Pin() string {
+	if input.pinText != "" {
+		return input.pinText
+	}
+	if input.Latitude.Valid && input.Longitude.Valid {
+		return formatPin(input.Latitude.Float64, input.Longitude.Float64)
+	}
+	return ""
 }
 
 func isDigits(s string) bool {
@@ -293,6 +335,13 @@ func (input eventInput) event(zone *time.Location) (model.Event, error) {
 		OrganizerEN: optional(input.English.Organizer), LocationEN: optional(input.English.Location), LinkEN: optional(input.English.Link),
 		StartsAt: start, DateOnly: input.StartTime == "",
 	}
+	if input.pinText != "" {
+		_, _, err := parsePin(input.pinText)
+		return event, err
+	}
+	if input.Latitude.Valid && input.Longitude.Valid {
+		event.Latitude, event.Longitude = input.Latitude, input.Longitude
+	}
 	if input.EndTime != "" || input.EndDate != "" {
 		if event.DateOnly || input.EndTime == "" {
 			return event, errors.New("include both a start time and an end time, or leave the end blank")
@@ -325,6 +374,14 @@ func eventTime(date, clock string, zone *time.Location) (time.Time, error) {
 
 var errStaleEvent = errors.New("event has changed, reload the editor before saving again")
 
+// editableEventColumns are written on every edit, zero values included, so
+// fields can be cleared.
+var editableEventColumns = []string{
+	"title", "description", "organizer", "location", "link",
+	"title_en", "description_en", "organizer_en", "location_en", "link_en",
+	"starts_at", "ends_at", "date_only", "latitude", "longitude", "published",
+}
+
 func (s *server) saveEvent(tx *gorm.DB, subject, revision string, event *model.Event) error {
 	if event.ID == 0 {
 		if err := tx.Omit(clause.Associations).Create(event).Error; err != nil {
@@ -343,12 +400,7 @@ func (s *server) saveEvent(tx *gorm.DB, subject, revision string, event *model.E
 	if before.revision() != revision {
 		return errStaleEvent
 	}
-	// Include zero values so unpublishing and clearing optional fields work.
-	if err := tx.Model(&current).Select(
-		"title", "description", "organizer", "location", "link",
-		"title_en", "description_en", "organizer_en", "location_en", "link_en",
-		"starts_at", "ends_at", "date_only", "published",
-	).Updates(event).Error; err != nil {
+	if err := tx.Model(&current).Select(editableEventColumns).Updates(event).Error; err != nil {
 		return err
 	}
 	return recordChange(tx, subject, eventUpdated, eventChange{Before: before, After: s.eventInput(*event)})
