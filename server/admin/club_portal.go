@@ -2,6 +2,7 @@ package admin
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/TUM-Dev/Campus-Backend/server/model"
 	"github.com/guregu/null"
+	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -109,6 +111,22 @@ type clubEventEditorPage struct {
 	AllowDraft  bool
 	IsLiveEdit  bool
 	ClonedFrom  string
+}
+
+// clubEventFromInput validates a club's form like approval will, so a stale
+// image reference is reported to the club instead of the reviewer.
+func (s *server) clubEventFromInput(ctx context.Context, input eventInput, current *model.File) (model.Event, error) {
+	event, err := input.event(s.eventZone)
+	if err != nil {
+		return event, err
+	}
+	_, err = resolveEventImage(s.db.WithContext(ctx), input, current)
+	if err != nil && !errors.Is(err, errEventImageMissing) {
+		// Callers show the error to the club, so keep database errors in the log.
+		log.WithError(err).Error("checking event image failed")
+		err = errors.New("submit again; the image could not be checked")
+	}
+	return event, err
 }
 
 func (s *server) clubLoginPage(w http.ResponseWriter, _ *http.Request) {
@@ -251,7 +269,7 @@ func (s *server) clubNewEvent(w http.ResponseWriter, r *http.Request, session mo
 			return
 		}
 		data.Input.readForm(r.PostForm)
-		event, err := data.Input.event(s.eventZone)
+		event, err := s.clubEventFromInput(r.Context(), data.Input, nil)
 		switch {
 		case err != nil:
 			status, data.Error = http.StatusBadRequest, "Please "+err.Error()+"."
@@ -315,7 +333,7 @@ func (s *server) loadClonedClubEvent(w http.ResponseWriter, r *http.Request, clu
 			return false
 		}
 		var event model.Event
-		if err := db.Where("id = ? AND club_id = ? AND source_id IS NULL", eventID, clubID).First(&event).Error; err != nil {
+		if err := db.Preload("File").Where("id = ? AND club_id = ? AND source_id IS NULL", eventID, clubID).First(&event).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				http.Error(w, "Event not found.", http.StatusNotFound)
 				return false
@@ -410,7 +428,14 @@ func (s *server) clubEditSubmission(w http.ResponseWriter, r *http.Request, sess
 			return
 		}
 		data.Input.readForm(r.PostForm)
-		event, err := data.Input.event(s.eventZone)
+		var current *model.File
+		if req.TargetEventID.Valid {
+			var target model.Event
+			if err := db.Preload("File").First(&target, req.TargetEventID.Int64).Error; err == nil {
+				current = target.File
+			}
+		}
+		event, err := s.clubEventFromInput(r.Context(), data.Input, current)
 		switch {
 		case err != nil:
 			data.Preview = nil
@@ -536,14 +561,13 @@ func (s *server) clubProposeEventEdit(w http.ResponseWriter, r *http.Request, se
 			return
 		}
 		data.Input.readForm(r.PostForm)
-		updated, err := data.Input.event(s.eventZone)
+		updated, err := s.clubEventFromInput(r.Context(), data.Input, event.File)
 		switch {
 		case err != nil:
 			data.Preview = nil
 			status, data.Error = http.StatusBadRequest, "Please "+err.Error()+"."
 		case action == "preview":
 			next := s.eventView(updated)
-			next.ImageURL = preview.ImageURL
 			data.Preview = &next
 		default:
 			data.Input.ID = event.ID
@@ -596,14 +620,14 @@ func (s *server) clubUnpublishEvent(w http.ResponseWriter, r *http.Request, sess
 	err = s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
 		var event model.Event
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ? AND club_id = ? AND source_id IS NULL", eventID, club.ID).First(&event).Error; err != nil {
+			Preload("File").Where("id = ? AND club_id = ? AND source_id IS NULL", eventID, club.ID).First(&event).Error; err != nil {
 			return err
 		}
 		if !event.Published {
 			return nil
 		}
 		before := s.eventInput(event)
-		if err := tx.Model(&event).Update("published", false).Error; err != nil {
+		if err := tx.Model(&event).Omit(clause.Associations).Update("published", false).Error; err != nil {
 			return err
 		}
 		if err := tx.Model(&model.ModerationRequest{}).

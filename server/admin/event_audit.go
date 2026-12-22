@@ -20,10 +20,15 @@ type eventInput struct {
 	EndDate   string          `json:"end_date"`
 	EndTime   string          `json:"end_time"`
 	Published bool            `json:"published"`
-	// omitzero keeps the revision hash of events without a pin.
+	// The fields below are omitted when empty, which keeps the revision hash
+	// of events stored before they existed.
 	Latitude  null.Float `json:"latitude,omitzero"`
 	Longitude null.Float `json:"longitude,omitzero"`
-	pinText   string
+	// ImageFocus is the crop focus, from 0 to 1000.
+	Image       string `json:"image,omitempty"`
+	ImageFocus  string `json:"image_focus,omitempty"`
+	ImageAuthor string `json:"image_author,omitempty"`
+	pinText     string
 }
 
 // eventChange records an event before and after a change. Entries written
@@ -67,6 +72,9 @@ func (change eventChange) describe(view *auditEntry) bool {
 		{"End date", before.EndDate, after.EndDate},
 		{"End time", before.EndTime, after.EndTime},
 		{"Map pin", before.Pin(), after.Pin()},
+		{"Image", before.Image, after.Image},
+		{"Image crop", before.ImageFocus, after.ImageFocus},
+		{"Image credit", before.ImageAuthor, after.ImageAuthor},
 	})
 	for _, text := range []struct {
 		language      string

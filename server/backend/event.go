@@ -170,6 +170,10 @@ func (s *CampusServer) ListEvents(ctx context.Context, req *pb.ListEventsRequest
 		}
 		if event.File != nil {
 			item.ImageUrl = event.File.FullExternalUrl()
+			if thumbnail := event.Thumbnail(); thumbnail != nil {
+				item.ThumbnailUrl = thumbnail.FullExternalUrl()
+				item.ImageAuthor = event.ImageAuthor.String
+			}
 		}
 		if event.ClubID.Valid && event.ClubID.Int64 > 0 {
 			clubID := uint64(event.ClubID.Int64)

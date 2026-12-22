@@ -19,6 +19,9 @@
   --warning-soft: #fbf0d9;
   /* The NavigaTUM basemap stays light in dark mode, so the pin keeps one color. */
   --map-pin: #c4520c;
+  /* The image cropper draws over the photo, which looks the same in both schemes. */
+  --crop-mask: rgb(0 0 0 / .55);
+  --crop-frame: #fff;
 }
 * { box-sizing: border-box; }
 body { margin: 0; color: var(--text); background: var(--page); }
@@ -214,7 +217,7 @@ tr:target td { background: var(--surface-soft); }
 .tile-crit, .attention-crit, .job-status-crit, .freshness-crit { border-left-color: var(--crit); }
 .tile-info, .attention-info, .job-status-info, .freshness-info { border-left-color: var(--info); }
 @media (prefers-color-scheme: dark) {
-  :root { --page: #181818; --surface: #222; --surface-soft: #2c2c2c; --text: #eee; --muted: #aaa; --border: #444; --field-border: #8a8a8a; --primary: #80baff; --added: #7fd69b; --added-soft: #1d3325; --removed: #ff9b92; --removed-soft: #3d2220; --warning: #f0c060; --warning-soft: #3a3020; --good: #3fb950; --warn: #e3a008; --crit: #f0605d; --info: #6aa5f0; --map-pin: #c4520c; }
+  :root { --page: #181818; --surface: #222; --surface-soft: #2c2c2c; --text: #eee; --muted: #aaa; --border: #444; --field-border: #8a8a8a; --primary: #80baff; --added: #7fd69b; --added-soft: #1d3325; --removed: #ff9b92; --removed-soft: #3d2220; --warning: #f0c060; --warning-soft: #3a3020; --good: #3fb950; --warn: #e3a008; --crit: #f0605d; --info: #6aa5f0; --map-pin: #c4520c; --crop-mask: rgb(0 0 0 / .55); --crop-frame: #fff; }
   .button-primary { color: #151515; }
 }
 @media (max-width: 900px) {
@@ -321,6 +324,30 @@ tr:target td { background: var(--surface-soft); }
 /* MapLibre's stylesheet loads later, so these selectors outrank its rounded corners. */
 .event-pin .maplibregl-ctrl.maplibregl-ctrl-group, .event-pin .maplibregl-ctrl.maplibregl-ctrl-attrib, .event-pin .maplibregl-ctrl .maplibregl-ctrl-attrib-button, .event-pin .maplibregl-ctrl.maplibregl-ctrl-group button.maplibregl-ctrl-icon { border-radius: 0; }
 .event-pin .maplibregl-ctrl.maplibregl-ctrl-group { box-shadow: none; border: 1px solid var(--field-border); }
+.event-image { display: grid; gap: .75rem; }
+.event-image-drop[hidden], .event-image-editor[hidden], .event-image-frame[hidden], .event-image-marker[hidden], .event-image-actions[hidden], .event-image-status[hidden], .event-image .form-field[hidden] { display: none; }
+.event-image-drop { display: grid; gap: .3rem; justify-items: center; width: 100%; padding: 1.75rem 1rem; border: 1px dashed var(--field-border); border-radius: 0; color: var(--text); background: var(--surface-soft); text-align: center; }
+.event-image-drop:hover, .event-image.is-dragging .event-image-drop { border-style: solid; border-color: var(--primary); }
+.event-image-drop .muted { font-size: .82rem; }
+.event-image-editor { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1rem; }
+.event-image-crop { position: relative; max-width: 100%; overflow: hidden; touch-action: none; user-select: none; }
+.event-image.is-dragging .event-image-crop { outline: 3px solid var(--primary); }
+.event-image-crop:has(.event-image-frame:not([hidden])) { cursor: move; }
+.event-image-crop img, .event-image-full { display: block; max-width: 100%; max-height: 280px; border-radius: 0; }
+/* The frame's spread shadow dims everything outside the marker crop. */
+.event-image-frame { position: absolute; outline: 2px solid var(--crop-frame); outline-offset: -2px; box-shadow: 0 0 0 100vmax var(--crop-mask); pointer-events: none; }
+.event-image-marker { display: grid; justify-items: center; gap: .35rem; margin: 0; font-size: .8rem; }
+.event-image-marker canvas { display: block; width: 64px; height: 64px; }
+.event-image input[type="range"] { height: auto; padding: 0; border: 0; background: transparent; accent-color: var(--primary); }
+.event-image-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.event-image-status { margin: 0; }
+.event-image small { margin: 0; }
+.event-preview-image { margin: 1rem 0 0; }
+.event-preview .event-preview-image img { display: block; margin: 0; }
+.event-preview-image figcaption { margin-top: .35rem; font-size: .8rem; }
+.event-image-review .event-image-editor { margin-bottom: .5rem; }
+.moderation-diff td { overflow-wrap: anywhere; }
+.moderation-diff-image { display: block; max-width: 160px; max-height: 120px; border-radius: 0; }
 @media (max-width: 900px) {
   .event-preview { grid-row: 1; max-height: none; }
 }

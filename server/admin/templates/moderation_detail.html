@@ -1,3 +1,5 @@
+{{define "diff-image"}}{{if .}}<a href="/files/{{.}}" target="_blank" rel="noopener"><img class="moderation-diff-image" src="/files/{{.}}" alt="Event image"></a>{{else}}<span class="muted">None</span>{{end}}{{end}}
+
 {{define "moderation-detail"}}{{template "header" .}}
 <div class="event-heading">
   <div><a href="/moderation">← Moderation queue</a><h2>{{.Request.Club.Name}} · {{.KindLabel}}</h2></div>
@@ -9,6 +11,17 @@
   <div class="panel-heading"><h2>Proposed event</h2></div>
   <p class="event-when">{{.When}}</p>
   {{range .Languages}}<div class="event-info"><span class="event-language-label">{{.Label}}</span><div lang="{{.Lang}}"><h2>{{.Title}}</h2>{{if .Organizer}}<div>{{.Organizer}}</div>{{end}}{{if .Location}}<div class="muted">{{.Location}}</div>{{end}}{{if .Description}}<p class="event-copy">{{.Description}}</p>{{end}}{{if .Link}}<a href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{.Link}} ↗</a>{{end}}</div></div>{{end}}
+  {{if .ImageURL}}<div class="event-info event-image-review">
+    <span class="event-language-label">Image</span>
+    <div class="event-image-editor">
+      <img src="{{.ImageURL}}" alt="Event image" class="event-image-full">
+      <figure class="event-image-marker">
+        <canvas width="64" height="64" role="img" aria-label="Map marker preview" data-image-marker data-image-src="{{.ImageURL}}" data-image-focus="{{.ImageFocus}}"></canvas>
+        <figcaption class="muted">Map marker</figcaption>
+      </figure>
+    </div>
+    {{if .ImageAuthor}}<p class="muted">Credit: {{.ImageAuthor}} · CC BY 4.0</p>{{end}}
+  </div>{{end}}
   {{if .Pin}}<div class="event-pin event-info">
     <span class="event-language-label">Map pin</span>
     <div class="event-pin-map" data-pin-map data-pin="{{.Pin}}" hidden></div>
@@ -16,6 +29,7 @@
     <code>{{.Pin}}</code>
   </div>{{end}}
 </section>
+<script type="module" src="/event-image.js"></script>
 <script type="module" src="/event-map.js" data-maplibre="{{mapLibre}}"></script>
 {{end}}
 {{with .FeedProposal}}
@@ -29,8 +43,8 @@
 {{if .Diffs}}
 <section class="panel">
   <div class="panel-heading"><h2>Changes vs current live entry</h2></div>
-  <div class="table"><table><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>
-  {{range .Diffs}}<tr><th>{{.Field}}</th><td>{{.Before}}</td><td>{{.After}}</td></tr>{{end}}
+  <div class="table"><table class="moderation-diff"><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>
+  {{range .Diffs}}<tr><th>{{.Field}}</th>{{if eq .Field "Image"}}<td>{{template "diff-image" .Before}}</td><td>{{template "diff-image" .After}}</td>{{else}}<td>{{.Before}}</td><td>{{.After}}</td>{{end}}</tr>{{end}}
   </tbody></table></div>
 </section>
 {{end}}

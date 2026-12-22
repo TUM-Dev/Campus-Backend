@@ -10,6 +10,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -85,15 +86,16 @@ func (s *server) editEvent(w http.ResponseWriter, r *http.Request, session model
 			status, data.Error = http.StatusBadRequest, "Please "+err.Error()+"."
 		case action == "preview":
 			preview := s.eventView(event)
-			if data.Preview != nil {
-				preview.ImageURL = data.Preview.ImageURL
-			}
 			data.Preview = &preview
 		default:
 			event.Published = action == "publish"
 			err := s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
-				return s.saveEvent(tx, session.Subject, data.Revision, &event)
+				return s.saveEvent(tx, session.Subject, data.Revision, data.Input, &event)
 			})
+			if errors.Is(err, errEventImageMissing) {
+				status, data.Error = http.StatusBadRequest, "Please "+err.Error()+"."
+				break
+			}
 			if err != nil {
 				s.eventError(w, err)
 				return
@@ -185,6 +187,12 @@ func (input *eventInput) readForm(form url.Values) {
 		} else {
 			input.pinText = raw
 		}
+	}
+	input.Image = strings.TrimSpace(form.Get("image"))
+	input.ImageFocus, input.ImageAuthor = "", ""
+	if input.Image != "" {
+		input.ImageFocus = strings.TrimSpace(form.Get("image_focus"))
+		input.ImageAuthor = strings.TrimSpace(form.Get("image_author"))
 	}
 }
 
@@ -342,6 +350,14 @@ func (input eventInput) event(zone *time.Location) (model.Event, error) {
 	if input.Latitude.Valid && input.Longitude.Valid {
 		event.Latitude, event.Longitude = input.Latitude, input.Longitude
 	}
+	if event.ImageAuthor, event.ImageFocus, err = input.eventImageFields(); err != nil {
+		return event, err
+	}
+	if input.Image != "" {
+		// Previews show the image from its path; attachEventImage resolves the row before saving.
+		dir, name := path.Split(input.Image)
+		event.File = &model.File{Path: dir, Name: name, Downloaded: null.BoolFrom(true)}
+	}
 	if input.EndTime != "" || input.EndDate != "" {
 		if event.DateOnly || input.EndTime == "" {
 			return event, errors.New("include both a start time and an end time, or leave the end blank")
@@ -379,18 +395,22 @@ var errStaleEvent = errors.New("event has changed, reload the editor before savi
 var editableEventColumns = []string{
 	"title", "description", "organizer", "location", "link",
 	"title_en", "description_en", "organizer_en", "location_en", "link_en",
-	"starts_at", "ends_at", "date_only", "latitude", "longitude", "published",
+	"starts_at", "ends_at", "date_only", "latitude", "longitude",
+	"file", "image_author", "image_focus", "published",
 }
 
-func (s *server) saveEvent(tx *gorm.DB, subject, revision string, event *model.Event) error {
+func (s *server) saveEvent(tx *gorm.DB, subject, revision string, input eventInput, event *model.Event) error {
 	if event.ID == 0 {
+		if err := attachEventImage(tx, input, nil, event); err != nil {
+			return err
+		}
 		if err := tx.Omit(clause.Associations).Create(event).Error; err != nil {
 			return err
 		}
 		return recordChange(tx, subject, eventCreated, eventChange{After: s.eventInput(*event)})
 	}
 	var current model.Event
-	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, event.ID).Error; err != nil {
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Preload("File").First(&current, event.ID).Error; err != nil {
 		return err
 	}
 	if current.SourceID.Valid {
@@ -400,7 +420,10 @@ func (s *server) saveEvent(tx *gorm.DB, subject, revision string, event *model.E
 	if before.revision() != revision {
 		return errStaleEvent
 	}
-	if err := tx.Model(&current).Select(editableEventColumns).Updates(event).Error; err != nil {
+	if err := attachEventImage(tx, input, current.File, event); err != nil {
+		return err
+	}
+	if err := tx.Model(&current).Select(editableEventColumns).Omit(clause.Associations).Updates(event).Error; err != nil {
 		return err
 	}
 	return recordChange(tx, subject, eventUpdated, eventChange{Before: before, After: s.eventInput(*event)})

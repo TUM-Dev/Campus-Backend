@@ -1111,4 +1111,10 @@ message Event {
   optional uint64 club_id = 13;
   // Map pin of the venue (WGS 84). Unset unless the organizer placed one.
   Coordinate coordinate = 14;
+  // Square crop of image_url for map markers, at most 512 px wide. Empty
+  // unless the image was uploaded by the organizer.
+  string thumbnail_url = 15;
+  // Credit for an uploaded image_url, published under CC BY 4.0. Empty for
+  // images imported from feeds.
+  string image_author = 16;
 }

@@ -6733,7 +6733,13 @@ type Event struct {
 	// Linked club workspace ID, either directly on the event or via its linked feed.
 	ClubId *uint64 `protobuf:"varint,13,opt,name=club_id,json=clubId,proto3,oneof" json:"club_id,omitempty"`
 	// Map pin of the venue (WGS 84). Unset unless the organizer placed one.
-	Coordinate    *Coordinate `protobuf:"bytes,14,opt,name=coordinate,proto3" json:"coordinate,omitempty"`
+	Coordinate *Coordinate `protobuf:"bytes,14,opt,name=coordinate,proto3" json:"coordinate,omitempty"`
+	// Square crop of image_url for map markers, at most 512 px wide. Empty
+	// unless the image was uploaded by the organizer.
+	ThumbnailUrl string `protobuf:"bytes,15,opt,name=thumbnail_url,json=thumbnailUrl,proto3" json:"thumbnail_url,omitempty"`
+	// Credit for an uploaded image_url, published under CC BY 4.0. Empty for
+	// images imported from feeds.
+	ImageAuthor   string `protobuf:"bytes,16,opt,name=image_author,json=imageAuthor,proto3" json:"image_author,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6864,6 +6870,20 @@ func (x *Event) GetCoordinate() *Coordinate {
 		return x.Coordinate
 	}
 	return nil
+}
+
+func (x *Event) GetThumbnailUrl() string {
+	if x != nil {
+		return x.ThumbnailUrl
+	}
+	return ""
+}
+
+func (x *Event) GetImageAuthor() string {
+	if x != nil {
+		return x.ImageAuthor
+	}
+	return ""
 }
 
 var File_tumdev_campus_backend_proto protoreflect.FileDescriptor
@@ -7407,7 +7427,7 @@ const file_tumdev_campus_backend_proto_rawDesc = "" +
 	"\b_club_id\"5\n" +
 	"\x0fListEventsReply\x12\"\n" +
 	"\x06events\x18\x01 \x03(\v2\n" +
-	".api.EventR\x06events\"\xe0\x03\n" +
+	".api.EventR\x06events\"\xa8\x04\n" +
 	"\x05Event\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12 \n" +
@@ -7425,7 +7445,9 @@ const file_tumdev_campus_backend_proto_rawDesc = "" +
 	"\aclub_id\x18\r \x01(\x04H\x00R\x06clubId\x88\x01\x01\x12/\n" +
 	"\n" +
 	"coordinate\x18\x0e \x01(\v2\x0f.api.CoordinateR\n" +
-	"coordinateB\n" +
+	"coordinate\x12#\n" +
+	"\rthumbnail_url\x18\x0f \x01(\tR\fthumbnailUrl\x12!\n" +
+	"\fimage_author\x18\x10 \x01(\tR\vimageAuthorB\n" +
 	"\n" +
 	"\b_club_id*/\n" +
 	"\n" +
