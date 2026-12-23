@@ -161,6 +161,9 @@ func (s *CampusServer) ListEvents(ctx context.Context, req *pb.ListEventsRequest
 		if event.EndsAt.Valid {
 			item.EndsAt = timestamppb.New(event.EndsAt.Time)
 		}
+		if event.Latitude.Valid && event.Longitude.Valid {
+			item.Coordinate = &pb.Coordinate{Latitude: event.Latitude.Float64, Longitude: event.Longitude.Float64}
+		}
 		if event.Source != nil {
 			item.SourceId = strconv.FormatInt(event.Source.Source, 10)
 			item.SourceTitle = event.Source.Title

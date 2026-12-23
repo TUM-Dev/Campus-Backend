@@ -34,6 +34,7 @@
       <div class="form-field"><label for="organizer">Organizer</label><input id="organizer" name="organizer" maxlength="255" value="{{.SharedOrganizer}}"></div>
       <div class="form-field"><label for="location">Location</label><input id="location" name="location" list="locations" maxlength="512" value="{{.SharedLocation}}"></div>
     </div>
+    {{template "event-pin" .}}
     <div class="form-field"><label for="link">Event or registration link</label><input type="url" name="link" id="link" value="{{.SharedLink}}" placeholder="https://…" maxlength="512"></div>
   </fieldset>
   {{template "event-schedule" .}}
@@ -55,4 +56,5 @@
 </aside>
 </div>
 <script src="/event-editor.js" defer></script>
+<script type="module" src="/event-map.js" data-maplibre="{{mapLibre}}"></script>
 {{template "club-footer"}}{{end}}

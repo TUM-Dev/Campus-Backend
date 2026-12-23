@@ -1,3 +1,14 @@
+{{define "event-pin"}}<div class="form-field event-pin">
+      <label for="pin">Map pin</label>
+      <div class="event-pin-map" data-pin-map="pin" hidden><p class="event-pin-hint" data-pin-hint>Click the map to place the pin</p></div>
+      <div class="event-pin-row">
+        <input id="pin" name="pin" value="{{.Pin}}" placeholder="48.149030, 11.567350" inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="64" aria-describedby="pin-help">
+        <button type="button" class="button button-secondary" data-pin-clear hidden>Remove pin</button>
+      </div>
+      <p class="notice notice-warning event-pin-status" data-pin-status role="status" hidden></p>
+      <small id="pin-help" class="muted">Optional. Marks the venue on campus maps. Click the map or drag the pin, or paste coordinates as latitude, longitude.</small>
+    </div>{{end}}
+
 {{define "event-schedule"}}<fieldset class="event-dates">
     <legend>Schedule · Europe/Berlin</legend>
     <datalist id="event-times"><option value="08:00"></option><option value="08:30"></option><option value="09:00"></option><option value="09:30"></option><option value="10:00"></option><option value="10:30"></option><option value="11:00"></option><option value="11:30"></option><option value="12:00"></option><option value="12:30"></option><option value="13:00"></option><option value="13:30"></option><option value="14:00"></option><option value="14:30"></option><option value="15:00"></option><option value="15:30"></option><option value="16:00"></option><option value="16:30"></option><option value="17:00"></option><option value="17:30"></option><option value="18:00"></option><option value="18:30"></option><option value="19:00"></option><option value="19:30"></option><option value="20:00"></option><option value="20:30"></option><option value="21:00"></option><option value="21:30"></option><option value="22:00"></option><option value="22:30"></option><option value="23:00"></option><option value="23:30"></option><option value="00:00"></option><option value="00:30"></option><option value="01:00"></option><option value="01:30"></option><option value="02:00"></option><option value="02:30"></option><option value="03:00"></option><option value="03:30"></option><option value="04:00"></option><option value="04:30"></option><option value="05:00"></option><option value="05:30"></option><option value="06:00"></option><option value="06:30"></option><option value="07:00"></option><option value="07:30"></option></datalist>
@@ -68,6 +79,7 @@
         <input id="location" name="location" list="locations" value="{{.SharedLocation}}" maxlength="512">
       </div>
     </div>
+    {{template "event-pin" .}}
     <div class="form-field"><label for="link">Event or registration link</label>
       <input type="url" name="link" id="link" value="{{.SharedLink}}" placeholder="https://…" maxlength="512">
     </div>
@@ -106,4 +118,5 @@
 </aside>
 </div>
 <script src="/event-editor.js" defer></script>
+<script type="module" src="/event-map.js" data-maplibre="{{mapLibre}}"></script>
 {{template "footer"}}{{end}}

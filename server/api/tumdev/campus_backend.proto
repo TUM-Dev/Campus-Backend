@@ -1109,4 +1109,6 @@ message Event {
   string source_title = 12;
   // Linked club workspace ID, either directly on the event or via its linked feed.
   optional uint64 club_id = 13;
+  // Map pin of the venue (WGS 84). Unset unless the organizer placed one.
+  Coordinate coordinate = 14;
 }

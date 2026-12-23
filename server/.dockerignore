@@ -4,3 +4,4 @@
 **/*.md
 Dockerfile
 .dockerignore
+admin/node_modules/

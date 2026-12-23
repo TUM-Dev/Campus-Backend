@@ -30,6 +30,9 @@ jobs:
           go-version: '1.27'
           cache-dependency-path: |
             server/go.sum
+      - name: install the admin dashboard's npm packages
+        run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: ./server/admin
       - name: run tests
         run: go test -v ./...
         working-directory: ./server

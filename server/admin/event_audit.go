@@ -4,6 +4,7 @@ import (
 	"cmp"
 
 	"github.com/TUM-Dev/Campus-Backend/server/model"
+	"github.com/guregu/null"
 )
 
 // Store only the editable fields and publication state in history. Calendar
@@ -19,6 +20,10 @@ type eventInput struct {
 	EndDate   string          `json:"end_date"`
 	EndTime   string          `json:"end_time"`
 	Published bool            `json:"published"`
+	// omitzero keeps the revision hash of events without a pin.
+	Latitude  null.Float `json:"latitude,omitzero"`
+	Longitude null.Float `json:"longitude,omitzero"`
+	pinText   string
 }
 
 // eventChange records an event before and after a change. Entries written
@@ -61,6 +66,7 @@ func (change eventChange) describe(view *auditEntry) bool {
 		{"Start time", before.StartTime, after.StartTime},
 		{"End date", before.EndDate, after.EndDate},
 		{"End time", before.EndTime, after.EndTime},
+		{"Map pin", before.Pin(), after.Pin()},
 	})
 	for _, text := range []struct {
 		language      string

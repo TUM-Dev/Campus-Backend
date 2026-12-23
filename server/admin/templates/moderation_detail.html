@@ -9,7 +9,14 @@
   <div class="panel-heading"><h2>Proposed event</h2></div>
   <p class="event-when">{{.When}}</p>
   {{range .Languages}}<div class="event-info"><span class="event-language-label">{{.Label}}</span><div lang="{{.Lang}}"><h2>{{.Title}}</h2>{{if .Organizer}}<div>{{.Organizer}}</div>{{end}}{{if .Location}}<div class="muted">{{.Location}}</div>{{end}}{{if .Description}}<p class="event-copy">{{.Description}}</p>{{end}}{{if .Link}}<a href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{.Link}} ↗</a>{{end}}</div></div>{{end}}
+  {{if .Pin}}<div class="event-pin event-info">
+    <span class="event-language-label">Map pin</span>
+    <div class="event-pin-map" data-pin-map data-pin="{{.Pin}}" hidden></div>
+    <p class="notice notice-warning event-pin-status" data-pin-status role="status" hidden></p>
+    <code>{{.Pin}}</code>
+  </div>{{end}}
 </section>
+<script type="module" src="/event-map.js" data-maplibre="{{mapLibre}}"></script>
 {{end}}
 {{with .FeedProposal}}
 <section class="panel">

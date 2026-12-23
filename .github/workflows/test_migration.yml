@@ -43,6 +43,9 @@ jobs:
           cache-dependency-path: |
             server/go.sum
             server/tools/atlasloader/go.sum
+      - name: install the admin dashboard's npm packages
+        run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: ./server/admin
       - uses: ariga/setup-atlas@v0
       # same default collation as campus_db after migration 20240317000000, otherwise
       # `atlas schema diff` sees a database-level change it cannot express

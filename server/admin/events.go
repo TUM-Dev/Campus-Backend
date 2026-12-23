@@ -38,6 +38,9 @@ func (s *server) eventInput(event model.Event) eventInput {
 		end := event.EndsAt.Time.In(s.eventZone)
 		input.EndDate, input.EndTime = end.Format(time.DateOnly), end.Format("15:04")
 	}
+	if event.Latitude.Valid && event.Longitude.Valid {
+		input.Latitude, input.Longitude = event.Latitude, event.Longitude
+	}
 	return input
 }
 

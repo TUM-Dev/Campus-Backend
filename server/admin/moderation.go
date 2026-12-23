@@ -286,11 +286,7 @@ func (s *server) approveModeration(w http.ResponseWriter, r *http.Request, sessi
 				return err
 			}
 			ev.ID, ev.Published = current.ID, true
-			if err := tx.Model(&current).Select(
-				"title", "description", "organizer", "location", "link",
-				"title_en", "description_en", "organizer_en", "location_en", "link_en",
-				"starts_at", "ends_at", "date_only", "published",
-			).Updates(&ev).Error; err != nil {
+			if err := tx.Model(&current).Select(editableEventColumns).Updates(&ev).Error; err != nil {
 				return err
 			}
 			if err := recordChange(tx, session.Subject, eventUpdated, eventChange{Before: before, After: s.eventInput(ev)}); err != nil {
