@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"strings"
@@ -292,4 +293,72 @@ func TestMapLibre(t *testing.T) {
 	t.Run("does not serve the rest of the package", func(t *testing.T) {
 		require.Equal(t, http.StatusNotFound, adminRequest(handler, http.MethodGet, mapLibrePath+"package.json", nil, nil).Code)
 	})
+}
+
+func locationSuggestions(t *testing.T, editor *httptest.ResponseRecorder) map[string]string {
+	t.Helper()
+	require.Equal(t, http.StatusOK, editor.Code)
+	page, err := goquery.NewDocumentFromReader(editor.Body)
+	require.NoError(t, err)
+	suggestions := map[string]string{}
+	page.Find("#locations option").Each(func(_ int, option *goquery.Selection) {
+		suggestions[option.AttrOr("value", "")] = option.AttrOr("data-pin", "")
+	})
+	return suggestions
+}
+
+func TestLocationSuggestionCarriesTheLatestPin(t *testing.T) {
+	db := utils.SetupTestContainer(t.Context(), t)
+	handler, sessions := samlModeHandler(t, db, "admin@tum.de")
+	club := model.ClubAccount{Name: "Fachschaft Maschinenbau", AddedBy: "admin@tum.de"}
+	require.NoError(t, db.Create(&club).Error)
+	require.NoError(t, db.Create(&model.ClubMember{ClubID: club.ID, Subject: "rep@tum.de"}).Error)
+	repCookie, _ := startSession(t, db, sessions, "rep@tum.de", "Rep")
+	meadow := null.StringFrom("Maschinenwesen, Wiese vor dem Gebäude")
+	require.NoError(t, db.Create(&[]model.Event{
+		{Title: "GARNIX Open Air", Location: meadow, StartsAt: time.Date(2025, 6, 12, 16, 0, 0, 0, time.UTC), ClubID: null.IntFrom(int64(club.ID)),
+			Latitude: null.FloatFrom(48.265120), Longitude: null.FloatFrom(11.670410)},
+		{Title: "GARNIX Open Air", Location: meadow, StartsAt: time.Date(2026, 6, 11, 16, 0, 0, 0, time.UTC), ClubID: null.IntFrom(int64(club.ID)),
+			Latitude: null.FloatFrom(48.265290), Longitude: null.FloatFrom(11.670770)},
+		{Title: "Sommerfest", Location: meadow, StartsAt: time.Date(2026, 7, 3, 16, 0, 0, 0, time.UTC), ClubID: null.IntFrom(int64(club.ID))},
+	}).Error)
+
+	suggestions := locationSuggestions(t, clubsRequest(handler, http.MethodGet, fmt.Sprintf("/%d/events/new", club.ID), nil, repCookie))
+
+	require.Equal(t, map[string]string{"Maschinenwesen, Wiese vor dem Gebäude": "48.265290, 11.670770"}, suggestions)
+}
+
+func TestLocationSuggestionWithoutPin(t *testing.T) {
+	db := utils.SetupTestContainer(t.Context(), t)
+	handler, sessions := samlModeHandler(t, db, "admin@tum.de")
+	club := model.ClubAccount{Name: "Fachschaft Maschinenbau", AddedBy: "admin@tum.de"}
+	require.NoError(t, db.Create(&club).Error)
+	require.NoError(t, db.Create(&model.ClubMember{ClubID: club.ID, Subject: "rep@tum.de"}).Error)
+	repCookie, _ := startSession(t, db, sessions, "rep@tum.de", "Rep")
+	require.NoError(t, db.Create(&model.Event{
+		Title: "Firmenvortrag", Location: null.StringFrom("MW 0001"), StartsAt: time.Date(2026, 5, 6, 16, 0, 0, 0, time.UTC), ClubID: null.IntFrom(int64(club.ID)),
+	}).Error)
+
+	suggestions := locationSuggestions(t, clubsRequest(handler, http.MethodGet, fmt.Sprintf("/%d/events/new", club.ID), nil, repCookie))
+
+	require.Equal(t, map[string]string{"MW 0001": ""}, suggestions)
+}
+
+func TestOtherClubsLocationsAreSuggestedToAdminsOnly(t *testing.T) {
+	db := utils.SetupTestContainer(t.Context(), t)
+	handler, sessions := samlModeHandler(t, db, "admin@tum.de")
+	adminCookie, _ := startSession(t, db, sessions, "admin@tum.de", "Admin")
+	club := model.ClubAccount{Name: "Fachschaft Maschinenbau", AddedBy: "admin@tum.de"}
+	other := model.ClubAccount{Name: "Fachschaft Mathematik/Physik/Informatik", AddedBy: "admin@tum.de"}
+	require.NoError(t, db.Create(&club).Error)
+	require.NoError(t, db.Create(&other).Error)
+	require.NoError(t, db.Create(&model.ClubMember{ClubID: club.ID, Subject: "rep@tum.de"}).Error)
+	repCookie, _ := startSession(t, db, sessions, "rep@tum.de", "Rep")
+	require.NoError(t, db.Create(&model.Event{
+		Title: "Spieleabend", Location: null.StringFrom("Audimax"), StartsAt: time.Date(2026, 4, 22, 16, 0, 0, 0, time.UTC), ClubID: null.IntFrom(int64(other.ID)),
+		Latitude: null.FloatFrom(48.148920), Longitude: null.FloatFrom(11.567290),
+	}).Error)
+
+	require.Empty(t, locationSuggestions(t, clubsRequest(handler, http.MethodGet, fmt.Sprintf("/%d/events/new", club.ID), nil, repCookie)))
+	require.Equal(t, map[string]string{"Audimax": "48.148920, 11.567290"}, locationSuggestions(t, adminRequest(handler, http.MethodGet, "/events/new", nil, adminCookie)))
 }

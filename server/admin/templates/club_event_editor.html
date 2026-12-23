@@ -9,11 +9,11 @@
 {{if .IsLiveEdit}}<p class="notice event-message">Changes stay hidden from students until an admin approves them.</p>{{end}}
 {{if .Error}}<p class="notice notice-warning event-message" role="alert">{{.Error}}</p>{{end}}
 <div class="feeds-layout event-editor">
-<form method="post" class="panel source-form" action="{{.ActionURL}}" data-image-upload="/{{.Club.ID}}/event-images">
+<form method="post" class="panel source-form" action="{{.ActionURL}}" data-image-upload="/{{.Club.ID}}/event-images"{{if not .ClonedFrom}} data-duplicates="/{{.Club.ID}}/events/duplicates?exclude={{.Input.ID}}"{{end}}>
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   {{with .Input}}
   <p class="muted event-language-help">Enter a title in at least one language. Blank fields use the other language when available.</p>
-  <datalist id="locations">{{range $.Locations}}<option value="{{.}}"></option>{{end}}</datalist>
+  <datalist id="locations">{{range $.Locations}}<option value="{{.Name}}"{{with .Pin}} data-pin="{{.}}"{{end}}></option>{{end}}</datalist>
   <div class="form-row">
     {{range .Languages}}
     <fieldset class="event-language">
@@ -23,6 +23,7 @@
     </fieldset>
     {{end}}
   </div>
+  <p class="notice notice-warning event-duplicate" data-duplicate role="status" hidden></p>
   <div class="event-translate" data-translate-bar hidden>
     <button type="button" class="button button-secondary" data-translate-from="de" data-translate-to="en" hidden>Translate DE → EN</button>
     <button type="button" class="button button-secondary" data-translate-from="en" data-translate-to="de" hidden>Translate EN → DE</button>
@@ -40,6 +41,7 @@
   {{template "event-image" .}}
   {{template "event-schedule" .}}
   {{end}}
+  <div class="notice notice-warning event-blockers" data-blockers role="status" hidden><p>Before you can save or submit:</p><ul></ul></div>
   <div class="form-actions">
     <button class="button button-secondary" name="action" value="preview" data-fallback-preview>Preview</button>
     {{if .AllowDraft}}<button class="button button-secondary" name="action" value="draft">Save draft</button>{{end}}
@@ -55,6 +57,11 @@
     {{range .Languages}}<div class="event-info"><span class="event-language-label">{{.Label}}</span><div lang="{{.Lang}}"><h2>{{.Title}}</h2>{{if .Organizer}}<div>{{.Organizer}}</div>{{end}}{{if .Location}}<div class="muted">{{.Location}}</div>{{end}}{{if .Description}}<p class="event-copy">{{.Description}}</p>{{end}}{{if .Link}}<a href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{.Link}} ↗</a>{{end}}</div></div>{{end}}
   {{else}}<p class="muted">Select Preview to review your event before submitting.</p>{{end}}
   </div>
+  <details class="event-map-preview" data-map-preview>
+    <summary>On campus maps</summary>
+    <p class="muted" data-map-readiness>Campus maps show events that have a map pin, an image and an end time.</p>
+    <div class="event-map-preview-frame" data-map-preview-frame hidden><div class="event-map-preview-map" data-map-preview-map></div></div>
+  </details>
 </aside>
 </div>
 <script src="/event-editor.js" defer></script>

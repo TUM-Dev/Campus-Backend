@@ -343,6 +343,12 @@
     preview.replaceChildren(fragment);
   }
 
+  // Values set from script fire no event, so the preview, the save check and
+  // the campus map listen for this one on the form.
+  function refresh() {
+    form.dispatchEvent(new Event('input'));
+  }
+
   const startDateEl = document.getElementById('start_date');
   const startTimeEl = document.getElementById('start_time');
   const endDateEl = document.getElementById('end_date');
@@ -400,7 +406,7 @@
       if (!endTouched) {
         applyAutoEnd();
       }
-      renderPreview();
+      refresh();
     }
 
     function commitEndTime() {
@@ -408,7 +414,7 @@
       if (endTimeEl.value !== normalized) {
         endTimeEl.value = normalized;
       }
-      renderPreview();
+      refresh();
     }
 
     syncEndDateMin();
@@ -465,7 +471,7 @@
             startDateEl.value = addDays(base, 7);
           }
           handleStartDateChange();
-          renderPreview();
+          refresh();
         });
       }
       for (const btn of shortcutsBar.querySelectorAll('[data-duration-hours]')) {
@@ -482,7 +488,7 @@
           }
           if (CANONICAL_TIME.test(normalized)) {
             applyAutoEnd();
-            renderPreview();
+            refresh();
           } else {
             startTimeEl.focus();
           }
@@ -500,7 +506,7 @@
           endTouched = false;
           autoDurationMinutes = 120;
           handleStartDateChange();
-          renderPreview();
+          refresh();
         });
       }
     }
@@ -512,7 +518,7 @@
       if (linkEl.value !== normalized) {
         linkEl.value = normalized;
       }
-      renderPreview();
+      refresh();
     }
     linkEl.addEventListener('blur', commitLink);
     linkEl.addEventListener('change', commitLink);
@@ -526,6 +532,118 @@
   form.addEventListener('input', renderPreview);
   form.addEventListener('change', renderPreview);
   renderPreview();
+
+  // Disable the actions while the server would reject the form, and say why.
+  // Mirrors eventInput.event; the pin and image scripts use setCustomValidity.
+  const blockers = form.querySelector('[data-blockers]');
+  const actions = Array.from(form.querySelectorAll('button[name="action"]'));
+
+  function blockingReasons() {
+    const reasons = [];
+    if (!fieldValue('title') && !fieldValue('title_en')) {
+      reasons.push('Enter an event title in German or English.');
+    }
+    // The link gains https:// when the field is left, so check it as it will be sent.
+    const link = normalizeLink(fieldValue('link'));
+    if (link && !safeHTTPS(link)) {
+      reasons.push('Enter the link as an HTTPS address, for example https://example.org.');
+    }
+    const startDate = fieldValue('start_date');
+    const startTime = normalizeClock(fieldValue('start_time'));
+    const endDate = fieldValue('end_date');
+    const endTime = normalizeClock(fieldValue('end_time'));
+    if (!parseDate(startDate)) {
+      reasons.push('Choose a start date.');
+    }
+    if ((startTime && !CANONICAL_TIME.test(startTime)) || (endTime && !CANONICAL_TIME.test(endTime))) {
+      reasons.push('Enter times in 24-hour format, for example 18:30.');
+    } else if ((endDate || endTime) && (!startTime || !endTime)) {
+      reasons.push('Include both a start time and an end time, or leave the end blank.');
+    } else if (endTime && parseDate(startDate) && `${endDate || startDate}T${endTime}` <= `${startDate}T${startTime}`) {
+      reasons.push('Choose an end after the start.');
+    }
+    for (const el of form.elements) {
+      if (el.validity && el.validity.customError && !el.closest('[hidden]')) {
+        reasons.push(el.validationMessage);
+      }
+    }
+    if (form.dataset.uploading) {
+      reasons.push('Wait for the image upload to finish.');
+    }
+    return reasons;
+  }
+
+  function updateBlockers() {
+    const reasons = blockingReasons();
+    blockers.querySelector('ul').replaceChildren(...reasons.map((reason) => makeElement('li', '', reason)));
+    blockers.hidden = reasons.length === 0;
+    for (const button of actions) {
+      button.disabled = reasons.length > 0;
+    }
+  }
+
+  if (blockers) {
+    form.addEventListener('input', updateBlockers);
+    form.addEventListener('change', updateBlockers);
+    updateBlockers();
+  }
+
+  // Warn, like NavigaTUM, when an event with the same name already exists.
+  // It never blocks: recurring events may share a name.
+  const duplicateNote = form.querySelector('[data-duplicate]');
+  let duplicateQuery = '';
+  let duplicateTimer = 0;
+
+  async function fetchDuplicate(titles, query) {
+    const url = new URL(form.dataset.duplicates, window.location.href);
+    for (const title of titles) {
+      url.searchParams.append('title', title);
+    }
+    try {
+      const response = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+      const { duplicate } = response.ok ? await response.json() : {};
+      if (query !== duplicateQuery) {
+        return;
+      }
+      duplicateNote.hidden = !duplicate;
+      if (duplicate) {
+        duplicateNote.replaceChildren(`An event named “${duplicate.title}” already exists: ${duplicate.when}.`);
+        let separator = ' ';
+        for (const [href, label] of [[duplicate.url, 'Edit it instead'], [duplicate.copy_url, 'Start from a copy']]) {
+          if (href) {
+            const link = makeElement('a', '', label);
+            link.href = href;
+            duplicateNote.append(separator, link);
+            separator = ' · ';
+          }
+        }
+      }
+    } catch {
+      // The warning is a hint; a failed check changes nothing.
+    }
+  }
+
+  function checkDuplicate() {
+    const titles = [fieldValue('title'), fieldValue('title_en')].filter((title) => title.length >= 2);
+    const query = titles.join('\n');
+    if (query === duplicateQuery) {
+      return;
+    }
+    duplicateQuery = query;
+    window.clearTimeout(duplicateTimer);
+    if (!titles.length) {
+      duplicateNote.hidden = true;
+      return;
+    }
+    duplicateTimer = window.setTimeout(() => fetchDuplicate(titles, query), 250);
+  }
+
+  if (duplicateNote && form.dataset.duplicates) {
+    for (const id of ['title', 'title_en']) {
+      document.getElementById(id)?.addEventListener('input', checkDuplicate);
+    }
+    checkDuplicate();
+  }
 
   // Browser-native translation (Chrome / Edge Translator API).
   const translateBar = document.querySelector('[data-translate-bar]');
@@ -614,7 +732,7 @@
         if (descText) {
           dstDesc.value = (await translator.translate(descText)).trim();
         }
-        renderPreview();
+        dstTitle.dispatchEvent(new Event('input', { bubbles: true }));
         setStatus(`Translated ${langNames[from]} → ${langNames[to]}.`);
       } catch {
         setStatus('Translation failed in this browser.');

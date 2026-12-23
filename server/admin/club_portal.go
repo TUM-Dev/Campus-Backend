@@ -98,7 +98,7 @@ type clubEventsPage struct {
 type clubEventEditorPage struct {
 	clubPage
 	Input       eventInput
-	Locations   []string
+	Locations   []eventLocation
 	Preview     *eventView
 	ActionURL   string
 	BackURL     string

@@ -10,7 +10,7 @@ const MAX_BYTES = 3.5 * 1024 * 1024;
 const MARKER_PX = 64;
 
 // drawMarker draws the crop like NavigaTUM's markers: a circle with a white ring.
-function drawMarker(canvas, img, focus) {
+export function drawMarker(canvas, img, focus) {
   const ratio = window.devicePixelRatio || 1;
   canvas.width = canvas.height = Math.round(MARKER_PX * ratio);
   const ctx = canvas.getContext('2d');
@@ -37,7 +37,7 @@ function drawMarker(canvas, img, focus) {
   ctx.stroke();
 }
 
-function focusValue(raw) {
+export function focusValue(raw) {
   const value = Number.parseInt(raw, 10);
   return Number.isFinite(value) ? Math.min(Math.max(value, 0), FOCUS_MAX) : FOCUS_MAX / 2;
 }
@@ -104,6 +104,21 @@ function setupEditor(root) {
   const details = root.querySelectorAll('[data-image-details]');
   let uploading = false;
 
+  // The editor lists this message while the credit is missing.
+  function checkAuthor() {
+    author.setCustomValidity(ref.value && !uploading && !author.value.trim()
+      ? 'Credit the author of the image, for example the club or photographer.' : '');
+  }
+
+  function setUploading(value) {
+    uploading = value;
+    if (value) {
+      form.dataset.uploading = '1';
+    } else {
+      delete form.dataset.uploading;
+    }
+  }
+
   function showStatus(message, warning) {
     status.textContent = message;
     status.classList.toggle('notice-warning', Boolean(warning));
@@ -141,6 +156,7 @@ function setupEditor(root) {
       el.hidden = !uploaded;
     }
     author.required = uploaded;
+    checkAuthor();
     // A square image has nothing to crop. The hidden slider still submits.
     if (uploaded && full.naturalWidth && full.naturalWidth === full.naturalHeight) {
       focusField.hidden = true;
@@ -162,10 +178,11 @@ function setupEditor(root) {
     }
     const previous = full.getAttribute('src');
     const local = URL.createObjectURL(blob);
-    uploading = true;
+    setUploading(true);
     // encodeURI keeps a blob: URL as is and tells code scanning it is a URL.
     full.src = encodeURI(local);
     sync();
+    changed();
     showStatus('Uploading image…', false);
     const body = new FormData();
     body.append('csrf', form.elements.csrf.value);
@@ -183,7 +200,7 @@ function setupEditor(root) {
         throw new Error(result.error || 'The upload failed. Try again.');
       }
     } catch (err) {
-      uploading = false;
+      setUploading(false);
       URL.revokeObjectURL(local);
       if (previous) {
         full.src = previous;
@@ -191,10 +208,11 @@ function setupEditor(root) {
         full.removeAttribute('src');
       }
       sync();
+      changed();
       showStatus(err instanceof TypeError ? 'The upload failed. Check your connection and try again.' : err.message, true);
       return;
     }
-    uploading = false;
+    setUploading(false);
     ref.value = result.image;
     focusInput.value = String(FOCUS_MAX / 2);
     full.addEventListener('load', () => URL.revokeObjectURL(local), { once: true });
@@ -205,6 +223,7 @@ function setupEditor(root) {
   }
 
   author.addEventListener('input', () => {
+    checkAuthor();
     if (!status.classList.contains('notice-warning')) {
       showStatus('', false);
     }
@@ -282,14 +301,8 @@ function setupEditor(root) {
   full.addEventListener('load', sync);
   new ResizeObserver(layout).observe(full);
 
-  form.addEventListener('submit', (event) => {
-    if (uploading) {
-      event.preventDefault();
-      showStatus('Wait for the image upload to finish, then submit again.', true);
-    }
-  });
-
   sync();
+  changed();
 }
 
 for (const root of document.querySelectorAll('[data-event-image]')) {

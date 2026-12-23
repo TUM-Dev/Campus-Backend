@@ -62,6 +62,7 @@ main { padding-top: 1.5rem; padding-bottom: 3rem; }
 .button:hover { text-decoration: none; filter: brightness(.96); }
 .button-primary { color: #fff; background: var(--primary); }
 .button-secondary { color: var(--text); background: var(--surface); border-color: var(--border); }
+.button:disabled, .button:disabled:hover { color: var(--muted); background: var(--surface-soft); border-color: var(--border); cursor: not-allowed; }
 .button-quiet { color: var(--muted); background: var(--surface); border-color: var(--border); }
 .button-wide { width: 100%; }
 .badge { display: inline-flex; align-items: center; gap: .45rem; padding: .15rem .6rem; border: 1px solid var(--border); border-radius: 0; font-size: .75rem; font-weight: 600; line-height: 1.8; white-space: nowrap; color: var(--text); background: var(--surface-soft); }
@@ -319,7 +320,12 @@ tr:target td { background: var(--surface-soft); }
 .event-pin-hint { position: absolute; z-index: 2; left: 50%; bottom: 2.25rem; transform: translateX(-50%); margin: 0; padding: .3rem .7rem; color: var(--text); background: var(--surface); border: 1px solid var(--field-border); font-size: .85rem; font-weight: 600; white-space: nowrap; pointer-events: none; }
 .event-pin-row { display: flex; gap: .5rem; }
 .event-pin-row input { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
-.event-pin-status { margin: 0; }
+.event-pin-status, .event-pin-note { margin: 0; }
+.event-pin-note[hidden], .event-blockers[hidden], .event-duplicate[hidden] { display: none; }
+.event-duplicate { margin: .75rem 0 0; }
+.event-blockers { margin: 1rem 0 0; }
+.event-blockers p { margin: 0; font-weight: 600; }
+.event-blockers ul { margin: .35rem 0 0; padding-left: 1.2rem; }
 .event-pin small { margin: 0; }
 /* MapLibre's stylesheet loads later, so these selectors outrank its rounded corners. */
 .event-pin .maplibregl-ctrl.maplibregl-ctrl-group, .event-pin .maplibregl-ctrl.maplibregl-ctrl-attrib, .event-pin .maplibregl-ctrl .maplibregl-ctrl-attrib-button, .event-pin .maplibregl-ctrl.maplibregl-ctrl-group button.maplibregl-ctrl-icon { border-radius: 0; }
@@ -346,6 +352,27 @@ tr:target td { background: var(--surface-soft); }
 .event-preview .event-preview-image img { display: block; margin: 0; }
 .event-preview-image figcaption { margin-top: .35rem; font-size: .8rem; }
 .event-image-review .event-image-editor { margin-bottom: .5rem; }
+.event-map-preview { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.event-map-preview summary { color: var(--primary); font-size: .85rem; font-weight: 600; }
+.event-map-preview[open] > summary { margin-bottom: .35rem; }
+.event-map-preview p { margin: 0; font-size: .82rem; }
+.event-map-preview-frame { position: relative; height: 480px; margin-top: .75rem; overflow: hidden; border: 1px solid var(--field-border); }
+.event-map-preview-frame[hidden], .event-map-card[hidden] { display: none; }
+/* MapLibre makes its container position: relative, so size it by height. */
+.event-map-preview-map { height: 100%; }
+.event-map-marker { display: block; width: 64px; height: 64px; }
+/* Sits above the 64px marker, like NavigaTUM's popup. */
+.event-map-card { position: absolute; z-index: 2; width: 288px; max-width: calc(100% - 16px); transform: translate(-50%, calc(-100% - 40px)); color: var(--text); background: var(--surface); border: 1px solid var(--border); pointer-events: none; }
+.event-map-card figure { margin: 0; }
+.event-preview .event-map-card img { display: block; width: 100%; max-width: none; aspect-ratio: 16 / 9; margin: 0; object-fit: cover; border-radius: 0; }
+.event-map-card figcaption { padding: .35rem .6rem 0; color: var(--muted); font-size: .72rem; }
+.event-map-card-body { padding: .6rem; }
+.event-map-card header { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; }
+.event-map-card h4 { margin: 0; font-size: .95rem; line-height: 1.25; overflow-wrap: anywhere; }
+.event-map-card .badge { color: var(--warning); background: var(--warning-soft); border-color: var(--warning-soft); }
+.event-map-card time { display: block; margin: .4rem 0; text-align: left; color: var(--muted); font-size: .8rem; }
+.event-map-preview .event-map-card p { display: -webkit-box; margin: 0 0 .4rem; overflow: hidden; font-size: .8rem; white-space: pre-line; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.event-map-preview .event-map-card .event-map-card-org { display: block; margin: 0; color: var(--primary); }
 .moderation-diff td { overflow-wrap: anywhere; }
 .moderation-diff-image { display: block; max-width: 160px; max-height: 120px; border-radius: 0; }
 @media (max-width: 900px) {

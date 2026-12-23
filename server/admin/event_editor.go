@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -27,7 +28,7 @@ type eventEditorPage struct {
 	page
 	Input           eventInput
 	Organizers      []string
-	Locations       []string
+	Locations       []eventLocation
 	Preview         *eventView
 	Revision, Error string
 	Saved           bool
@@ -123,21 +124,48 @@ func (s *server) editEvent(w http.ResponseWriter, r *http.Request, session model
 	s.renderStatus(w, status, "event-editor", data)
 }
 
-func (s *server) eventLocations(ctx context.Context, clubID uint64) ([]string, error) {
-	var locations []string
-	var err error
-	if clubID > 0 {
-		err = s.db.WithContext(ctx).Raw(`
-			SELECT location FROM events WHERE club_id = ? AND source_id IS NULL AND location IS NOT NULL AND location <> ''
-			UNION SELECT location_en FROM events WHERE club_id = ? AND source_id IS NULL AND location_en IS NOT NULL AND location_en <> ''
-			ORDER BY location LIMIT 200`, clubID, clubID).Scan(&locations).Error
-	} else {
-		err = s.db.WithContext(ctx).Raw(`
-			SELECT location FROM events WHERE source_id IS NULL AND location IS NOT NULL AND location <> ''
-			UNION SELECT location_en FROM events WHERE source_id IS NULL AND location_en IS NOT NULL AND location_en <> ''
-			ORDER BY location LIMIT 200`).Scan(&locations).Error
+type eventLocation struct {
+	Name, Pin string
+}
+
+// eventLocations suggests the locations of earlier manual events, of one
+// club's events when clubID is set, so clubs never see each other's.
+func (s *server) eventLocations(ctx context.Context, clubID uint64) ([]eventLocation, error) {
+	var rows []struct {
+		Location, LocationEN null.String
+		Latitude, Longitude  null.Float
 	}
-	return locations, err
+	query := s.db.WithContext(ctx).Model(&model.Event{}).
+		Select("location, location_en, latitude, longitude").
+		Where("source_id IS NULL").Order("starts_at DESC").Order("id DESC").Limit(2000)
+	if clubID > 0 {
+		query = query.Where("club_id = ?", clubID)
+	}
+	if err := query.Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	// Rows come newest first, so the first pin seen for a name is the latest.
+	pins := map[string]string{}
+	for _, row := range rows {
+		pin := ""
+		if row.Latitude.Valid && row.Longitude.Valid {
+			pin = formatPin(row.Latitude.Float64, row.Longitude.Float64)
+		}
+		for _, name := range []null.String{row.Location, row.LocationEN} {
+			if name.String == "" {
+				continue
+			}
+			if known, ok := pins[name.String]; !ok || known == "" {
+				pins[name.String] = pin
+			}
+		}
+	}
+	locations := make([]eventLocation, 0, len(pins))
+	for name, pin := range pins {
+		locations = append(locations, eventLocation{Name: name, Pin: pin})
+	}
+	slices.SortFunc(locations, func(a, b eventLocation) int { return strings.Compare(a.Name, b.Name) })
+	return locations[:min(len(locations), 200)], nil
 }
 
 type eventTextFields struct {
