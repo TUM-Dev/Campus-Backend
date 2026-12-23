@@ -91,6 +91,31 @@ func TestTUMOnlineStatusCollapsiblePastNotices(t *testing.T) {
 	require.Equal(t, model.ServiceStatusMaintenance, statuses[0].Status)
 }
 
+func TestTUMOnlineStatusNoCurrentNotices(t *testing.T) {
+	// Reduced from the 23 December 2026 status page: an empty section has no table.
+	for _, tc := range []struct{ name, current, empty, future, past string }{
+		{"German", "Aktuelle Meldungen", "Keine Meldungen f&#xFC;r diesen Zeitraum", "Angek&#xFC;ndigte  Meldungen", "Beendete Meldungen"},
+		{"English", "Current notifications", "No Notifications for this time period", "Future notifications", "Past notifications"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			page := "<h2>" + tc.current + "</h2>\n<p>" + tc.empty + "</p>\n<h2>" + tc.future + "</h2>" +
+				`<div class="outer-grid"><div class="table-headers"></div>` + statusEntry("TUMonline", "Wartung") + "</div>" +
+				"<h2>" + tc.past + "</h2><p></p>"
+
+			state, err := parseTUMOnlineStatus(strings.NewReader(page))
+			require.NoError(t, err)
+			require.Equal(t, tumonlineStatus{}, state)
+
+			statuses, err := parseTrackedServiceStatuses(strings.NewReader(page))
+			require.NoError(t, err)
+			require.Len(t, statuses, len(trackedITServices))
+			for _, status := range statuses {
+				require.Equal(t, model.ServiceStatusOK, status.Status, status.Key)
+			}
+		})
+	}
+}
+
 func TestStatusHeadingDecorations(t *testing.T) {
 	for _, tc := range []struct {
 		name, current, future, past string
@@ -154,6 +179,8 @@ func TestParseTUMOnlineStatusRejectsChangedMarkup(t *testing.T) {
 	for _, body := range []string{
 		"<html>Sign in</html>",
 		"<h2>Aktuelle Meldungen</h2>",
+		"<h2>Aktuelle Meldungen</h2><p></p><h2>Angekündigte Meldungen</h2><h2>Beendete Meldungen</h2>",
+		"<h2>Aktuelle Meldungen</h2><p>Meldungen konnten nicht geladen werden</p><h2>Angekündigte Meldungen</h2><h2>Beendete Meldungen</h2>",
 		statusPage(`<a class="table-entry">changed markup</a>`, ""),
 		strings.ReplaceAll(statusPage("", ""), "Aktuelle Meldungen", "Keine aktuellen Meldungen"),
 		strings.ReplaceAll(statusPage("", ""), "Beendete Meldungen ↑", "Noch nicht Beendete Meldungen"),

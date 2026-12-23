@@ -63,10 +63,20 @@ func currentStatusEntries(r io.Reader) (*goquery.Selection, error) {
 		}
 	})
 	// A login/error page or changed markup must never clear an active warning.
-	if current == nil || !future || !past || current.Find(".table-headers").Length() != 1 {
+	if current == nil || !future || !past || (current.Find(".table-headers").Length() != 1 && !isEmptyStatusSection(current)) {
 		return nil, fmt.Errorf("unrecognized TUM status page structure")
 	}
 	return current.Find("a.table-entry"), nil
+}
+
+// isEmptyStatusSection reports whether the section consists solely of the
+// message that TUM shows instead of the table when there are no notices.
+func isEmptyStatusSection(section *goquery.Selection) bool {
+	switch strings.TrimSpace(section.Text()) {
+	case "Keine Meldungen für diesen Zeitraum", "No Notifications for this time period":
+		return true
+	}
+	return false
 }
 
 func parseTUMOnlineStatusAt(r io.Reader, now time.Time) (tumonlineStatus, error) {
