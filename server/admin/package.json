@@ -3,6 +3,6 @@
   "private": true,
   "description": "Browser dependencies of the admin dashboard. The Go build embeds them from node_modules, so run `npm ci` here first.",
   "dependencies": {
-    "maplibre-gl": "6.22.0"
+    "maplibre-gl": "6.23.1"
   }
 }
