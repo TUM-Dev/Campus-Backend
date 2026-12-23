@@ -11,8 +11,12 @@
     el.hidden = true;
   }
 
-  const existingImage = preview.querySelector('img[data-preview-image]');
-  const imageSrc = existingImage ? existingImage.getAttribute('src') : '';
+  const imageRef = form.querySelector('[data-image-ref]');
+
+  function imageSrc() {
+    const ref = imageRef ? imageRef.value : '';
+    return ref ? '/files/' + ref.split('/').map(encodeURIComponent).join('/') : '';
+  }
 
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -302,12 +306,19 @@
     if (when) {
       fragment.appendChild(makeElement('p', 'event-when', when));
     }
-    if (imageSrc) {
+    const src = imageSrc();
+    if (src) {
+      const figure = makeElement('figure', 'event-preview-image', '');
       const img = document.createElement('img');
-      img.src = imageSrc;
+      img.src = src;
       img.alt = '';
       img.setAttribute('data-preview-image', '');
-      fragment.appendChild(img);
+      figure.appendChild(img);
+      const credit = fieldValue('image_author');
+      if (credit) {
+        figure.appendChild(makeElement('figcaption', 'muted', `Image: ${credit} · CC BY 4.0`));
+      }
+      fragment.appendChild(figure);
     }
 
     fragment.appendChild(renderLanguageBlock(

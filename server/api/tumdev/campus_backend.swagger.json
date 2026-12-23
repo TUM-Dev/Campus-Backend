@@ -1972,6 +1972,14 @@
         "coordinate": {
           "$ref": "#/definitions/apiCoordinate",
           "description": "Map pin of the venue (WGS 84). Unset unless the organizer placed one."
+        },
+        "thumbnailUrl": {
+          "type": "string",
+          "description": "Square crop of image_url for map markers, at most 512 px wide. Empty\nunless the image was uploaded by the organizer."
+        },
+        "imageAuthor": {
+          "type": "string",
+          "description": "Credit for an uploaded image_url, published under CC BY 4.0. Empty for\nimages imported from feeds."
         }
       }
     },

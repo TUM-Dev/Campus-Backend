@@ -1,3 +1,39 @@
+{{define "event-image"}}<fieldset class="event-dates event-image" data-event-image>
+    <legend>Image</legend>
+    <input type="hidden" name="image" value="{{.Image}}" data-image-ref>
+    <input type="file" id="image-file" accept="image/jpeg,image/png,image/gif,image/webp" data-image-file hidden>
+    <button type="button" class="event-image-drop" data-image-drop aria-describedby="image-help" hidden>
+      <strong>Drop an image here or choose a file</strong>
+      <span class="muted">JPEG, PNG, GIF or WebP, at least 256 × 256 pixels</span>
+    </button>
+    <div class="event-image-editor" data-image-editor{{if not .Image}} hidden{{end}}>
+      <div class="event-image-crop" data-image-crop>
+        <img src="{{.ImageSrc}}" alt="Event image" data-image-full>
+        <div class="event-image-frame" data-image-frame hidden></div>
+      </div>
+      <figure class="event-image-marker" data-image-details{{if not .Image}} hidden{{end}}>
+        <canvas width="64" height="64" role="img" aria-label="Map marker preview" data-image-marker></canvas>
+        <figcaption class="muted">Map marker</figcaption>
+      </figure>
+    </div>
+    <div class="form-field" data-image-details{{if not .Image}} hidden{{end}}>
+      <label for="image_focus">Marker crop</label>
+      <input type="range" id="image_focus" name="image_focus" min="0" max="1000" step="10" value="{{or .ImageFocus "500"}}" aria-describedby="image-focus-help">
+      <small id="image-focus-help" class="muted">Drag the square on the image, or use this slider, to choose what the round map marker shows.</small>
+    </div>
+    <div class="form-field" data-image-details{{if not .Image}} hidden{{end}}>
+      <label for="image_author">Image credit</label>
+      <input id="image_author" name="image_author" value="{{.ImageAuthor}}" maxlength="255" placeholder="Photographer or club" autocomplete="off" aria-describedby="image-author-help"{{if .Image}} required{{end}}>
+      <small id="image-author-help" class="muted">Images are published under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> with this credit. Upload only photos you took or may share under that license.</small>
+    </div>
+    <div class="event-image-actions" data-image-actions hidden>
+      <button type="button" class="button button-secondary" data-image-replace>Replace image</button>
+      <button type="button" class="button button-secondary" data-image-remove>Remove image</button>
+    </div>
+    <p class="notice notice-warning event-image-status" data-image-status role="status" hidden></p>
+    <small id="image-help" class="muted">Optional. Shown with the event in the apps and as its marker on campus maps.</small>
+  </fieldset>{{end}}
+
 {{define "event-pin"}}<div class="form-field event-pin">
       <label for="pin">Map pin</label>
       <div class="event-pin-map" data-pin-map="pin" hidden><p class="event-pin-hint" data-pin-hint>Click the map to place the pin</p></div>
@@ -44,7 +80,7 @@
 {{if .Saved}}<p class="notice event-message" role="status">{{if .Input.Published}}Changes saved. The event is published.{{else}}Draft saved. Only admins can see this event.{{end}}</p>{{end}}
 {{if .Error}}<p class="notice notice-warning event-message" role="alert">{{.Error}}</p>{{end}}
 <div class="feeds-layout event-editor">
-<form method="post" class="panel source-form" action="/events/{{if .Input.ID}}{{.Input.ID}}{{else}}new{{end}}">
+<form method="post" class="panel source-form" action="/events/{{if .Input.ID}}{{.Input.ID}}{{else}}new{{end}}" data-image-upload="/event-images">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <input type="hidden" name="revision" value="{{.Revision}}">
   {{with .Input}}
@@ -84,6 +120,7 @@
       <input type="url" name="link" id="link" value="{{.SharedLink}}" placeholder="https://…" maxlength="512">
     </div>
   </fieldset>
+  {{template "event-image" .}}
   {{template "event-schedule" .}}
   <div class="form-actions">
     <button class="button button-secondary" name="action" value="preview" data-fallback-preview>Preview</button>
@@ -97,7 +134,7 @@
   <div data-live-preview>
   {{with .Preview}}
     <p class="event-when">{{.When}}</p>
-    {{if .ImageURL}}<img src="{{.ImageURL}}" alt="" data-preview-image>{{end}}
+    {{if .ImageURL}}<figure class="event-preview-image"><img src="{{.ImageURL}}" alt="" data-preview-image>{{if .ImageAuthor}}<figcaption class="muted">Image: {{.ImageAuthor}} · CC BY 4.0</figcaption>{{end}}</figure>{{end}}
     {{range .Languages}}
     <div class="event-info">
       <span class="event-language-label">{{.Label}}</span>
@@ -118,5 +155,6 @@
 </aside>
 </div>
 <script src="/event-editor.js" defer></script>
+<script type="module" src="/event-image.js"></script>
 <script type="module" src="/event-map.js" data-maplibre="{{mapLibre}}"></script>
 {{template "footer"}}{{end}}

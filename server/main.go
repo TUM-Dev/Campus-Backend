@@ -88,7 +88,7 @@ func main() {
 	apiMux.HandleFunc("/health", healthHandler(db))
 	apiMux.Handle("/metrics", promhttp.Handler())
 
-	filesHandler := http.StripPrefix("/files/", utils.PublicFileServer("/Storage"))
+	filesHandler := publicFilesHandler("/Storage")
 	apiMux.Handle("/{$}", http.RedirectHandler("/swagger/", http.StatusTemporaryRedirect))
 	apiMux.Handle("/files/", filesHandler)
 	apiMux.Handle("/rating-images/", http.StripPrefix("/rating-images/", campusService.RatingImageHandler()))
@@ -202,6 +202,12 @@ func main() {
 	if err := g.Wait(); err != nil {
 		log.WithError(err).Error("encountered issue while running the server")
 	}
+}
+
+// publicFilesHandler serves the storage root under /files/. NavigaTUM draws
+// event thumbnails onto its map canvas, which needs CORS.
+func publicFilesHandler(root string) http.Handler {
+	return utils.PublicReadCORS(http.StripPrefix("/files/", utils.PublicFileServer(root)))
 }
 
 func newRootHandler(apiHandler, filesHandler http.Handler, adminCfg admin.Config, adminHandler http.Handler) http.Handler {

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
@@ -96,6 +98,34 @@ func TestStreamRequestLoggerLevels(t *testing.T) {
 	require.Equal(t, expectedErr, err)
 	require.NotNil(t, hook.LastEntry())
 	require.Equal(t, log.WarnLevel, hook.LastEntry().Level)
+}
+
+func TestPublicFilesHandler(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "events", "3f2a9c41d0b84e6f9a17c25e8b0d4f63"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "events", "3f2a9c41d0b84e6f9a17c25e8b0d4f63", "thumb-500.jpg"), []byte("jpeg"), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "rating"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "rating", "photo.jpg"), []byte("private"), 0o644))
+	files := publicFilesHandler(root)
+
+	t.Run("serves event thumbnails to NavigaTUM", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "https://api.tum.app/files/events/3f2a9c41d0b84e6f9a17c25e8b0d4f63/thumb-500.jpg", nil)
+		req.Header.Set("Origin", "https://nav.tum.de")
+		rec := httptest.NewRecorder()
+
+		files.ServeHTTP(rec, req)
+
+		require.Equal(t, http.StatusOK, rec.Code)
+		require.Equal(t, "jpeg", rec.Body.String())
+		require.Equal(t, "*", rec.Header().Get("Access-Control-Allow-Origin"))
+	})
+	t.Run("hides rating photos", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+
+		files.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "https://api.tum.app/files/rating/photo.jpg", nil))
+
+		require.Equal(t, http.StatusNotFound, rec.Code)
+	})
 }
 
 func TestRootHandlerHostRouting(t *testing.T) {

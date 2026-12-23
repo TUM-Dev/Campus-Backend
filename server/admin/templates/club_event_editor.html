@@ -9,7 +9,7 @@
 {{if .IsLiveEdit}}<p class="notice event-message">Changes stay hidden from students until an admin approves them.</p>{{end}}
 {{if .Error}}<p class="notice notice-warning event-message" role="alert">{{.Error}}</p>{{end}}
 <div class="feeds-layout event-editor">
-<form method="post" class="panel source-form" action="{{.ActionURL}}">
+<form method="post" class="panel source-form" action="{{.ActionURL}}" data-image-upload="/{{.Club.ID}}/event-images">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   {{with .Input}}
   <p class="muted event-language-help">Enter a title in at least one language. Blank fields use the other language when available.</p>
@@ -37,6 +37,7 @@
     {{template "event-pin" .}}
     <div class="form-field"><label for="link">Event or registration link</label><input type="url" name="link" id="link" value="{{.SharedLink}}" placeholder="https://…" maxlength="512"></div>
   </fieldset>
+  {{template "event-image" .}}
   {{template "event-schedule" .}}
   {{end}}
   <div class="form-actions">
@@ -50,11 +51,13 @@
   <div data-live-preview>
   {{with .Preview}}
     <p class="event-when">{{.When}}</p>
+    {{if .ImageURL}}<figure class="event-preview-image"><img src="{{.ImageURL}}" alt="" data-preview-image>{{if .ImageAuthor}}<figcaption class="muted">Image: {{.ImageAuthor}} · CC BY 4.0</figcaption>{{end}}</figure>{{end}}
     {{range .Languages}}<div class="event-info"><span class="event-language-label">{{.Label}}</span><div lang="{{.Lang}}"><h2>{{.Title}}</h2>{{if .Organizer}}<div>{{.Organizer}}</div>{{end}}{{if .Location}}<div class="muted">{{.Location}}</div>{{end}}{{if .Description}}<p class="event-copy">{{.Description}}</p>{{end}}{{if .Link}}<a href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{.Link}} ↗</a>{{end}}</div></div>{{end}}
   {{else}}<p class="muted">Select Preview to review your event before submitting.</p>{{end}}
   </div>
 </aside>
 </div>
 <script src="/event-editor.js" defer></script>
+<script type="module" src="/event-image.js"></script>
 <script type="module" src="/event-map.js" data-maplibre="{{mapLibre}}"></script>
 {{template "club-footer"}}{{end}}

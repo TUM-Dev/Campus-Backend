@@ -2,6 +2,8 @@ package model
 
 import (
 	"cmp"
+	"fmt"
+	"regexp"
 	"time"
 
 	"github.com/guregu/null"
@@ -10,6 +12,8 @@ import (
 // Event can be published independently of a feed. Only imported events have a
 // source, so feed refreshes cannot overwrite manual events sharing the same link.
 // Latitude and Longitude pin the venue on a map: both are set, or neither.
+// Images uploaded in the editors carry an author credit (CC BY 4.0) and the
+// focus of their square map-marker crop; imported images have neither.
 type Event struct {
 	ID            int64        `gorm:"column:id;type:bigint;primaryKey;autoIncrement"`
 	Title         string       `gorm:"column:title;type:text;not null"`
@@ -34,6 +38,8 @@ type Event struct {
 	LinkEN        null.String  `gorm:"column:link_en;type:varchar(512)"`
 	FileID        null.Int     `gorm:"column:file;type:bigint;index:idx_events_file"`
 	File          *File        `gorm:"foreignKey:FileID;references:File;constraint:OnUpdate:CASCADE,OnDelete:SET NULL"`
+	ImageAuthor   null.String  `gorm:"column:image_author;type:text"`
+	ImageFocus    null.Int     `gorm:"column:image_focus;type:smallint"`
 	Created       time.Time    `gorm:"column:created;type:timestamp;not null;default:current_timestamp()"`
 }
 
@@ -62,4 +68,27 @@ func (text EventText) WithFallback(other EventText) EventText {
 		Organizer:   cmp.Or(text.Organizer, other.Organizer),
 		Link:        cmp.Or(text.Link, other.Link),
 	}
+}
+
+// EventImageDir matches the storage directory of an image uploaded in the
+// event editors. Each upload gets its own unguessable directory.
+var EventImageDir = regexp.MustCompile(`^events/[0-9a-f]{32}/$`)
+
+// EventImageFocusMax is the focus at the right or bottom edge. The focus
+// places the square crop along the longer side of the image.
+const EventImageFocusMax = 1000
+
+// EventThumbnailName is the file name of the square crop at focus, stored
+// next to the uploaded image.
+func EventThumbnailName(focus int64) string {
+	return fmt.Sprintf("thumb-%d.jpg", focus)
+}
+
+// Thumbnail is the square crop of an uploaded image used for map markers, or
+// nil for events without an uploaded image.
+func (e Event) Thumbnail() *File {
+	if e.File == nil || !EventImageDir.MatchString(e.File.Path) || !e.ImageFocus.Valid {
+		return nil
+	}
+	return &File{Path: e.File.Path, Name: EventThumbnailName(e.ImageFocus.Int64), Downloaded: e.File.Downloaded}
 }

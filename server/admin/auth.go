@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"mime"
 	"net/http"
 	"time"
 
@@ -18,14 +19,15 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-//go:embed templates/*.html style.css event_editor.js event_map.js
+//go:embed templates/*.html style.css event_editor.js event_image.js event_map.js
 var assets embed.FS
 
 const defaultCSP = "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
-// eventMapCSP relaxes defaultCSP for MapLibre: NavigaTUM's basemap, a
-// same-origin worker, and the data: icons in its stylesheet.
-const eventMapCSP = "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data: blob:; connect-src https://nav.tum.de; worker-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+// eventMapCSP relaxes defaultCSP for the event editors and reviews: MapLibre
+// needs NavigaTUM's basemap, a same-origin worker and the data: icons in its
+// stylesheet, and the image picker uploads to 'self' and previews a blob: URL.
+const eventMapCSP = "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://nav.tum.de; worker-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 func withEventMap(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -157,6 +159,7 @@ func (s *server) adminMux() *http.ServeMux {
 	})
 	mux.HandleFunc("GET /style.css", s.serveAsset("style.css", "text/css; charset=utf-8"))
 	mux.HandleFunc("GET /event-editor.js", s.serveAsset("event_editor.js", "text/javascript; charset=utf-8"))
+	mux.HandleFunc("GET /event-image.js", s.serveAsset("event_image.js", "text/javascript; charset=utf-8"))
 	mux.HandleFunc("GET /event-map.js", s.serveAsset("event_map.js", "text/javascript; charset=utf-8"))
 	mux.HandleFunc("GET "+mapLibrePath+"{file}", s.serveMapLibre)
 	mux.HandleFunc("GET /{$}", s.protected(s.dashboard))
@@ -168,6 +171,7 @@ func (s *server) adminMux() *http.ServeMux {
 	// Two 10,000-character descriptions can expand to 240 KB when URL-encoded.
 	mux.HandleFunc("POST /events/{id}", withEventMap(s.protectedWithLimit(s.editEvent, 320<<10)))
 	mux.HandleFunc("POST /events/{id}/visibility", s.protected(s.eventVisibility))
+	mux.HandleFunc("POST /event-images", s.protectedWithLimit(s.uploadEventImage, eventImageUploadLimit))
 	mux.HandleFunc("GET /groups", s.protected(s.groups))
 	mux.HandleFunc("GET /councils", s.protected(s.councils))
 	mux.HandleFunc("GET /clubs", s.protected(s.clubs))
@@ -208,6 +212,7 @@ func (s *server) clubsMux() *http.ServeMux {
 	})
 	mux.HandleFunc("GET /style.css", s.serveAsset("style.css", "text/css; charset=utf-8"))
 	mux.HandleFunc("GET /event-editor.js", s.serveAsset("event_editor.js", "text/javascript; charset=utf-8"))
+	mux.HandleFunc("GET /event-image.js", s.serveAsset("event_image.js", "text/javascript; charset=utf-8"))
 	mux.HandleFunc("GET /event-map.js", s.serveAsset("event_map.js", "text/javascript; charset=utf-8"))
 	mux.HandleFunc("GET "+mapLibrePath+"{file}", s.serveMapLibre)
 	mux.HandleFunc("GET /{$}", s.protectedClub(s.clubHome))
@@ -221,6 +226,7 @@ func (s *server) clubsMux() *http.ServeMux {
 	mux.HandleFunc("GET /{clubID}/events/{eventID}", withEventMap(s.protectedClub(s.clubProposeEventEdit)))
 	mux.HandleFunc("POST /{clubID}/events/{eventID}", withEventMap(s.protectedClubWithLimit(s.clubProposeEventEdit, 320<<10)))
 	mux.HandleFunc("POST /{clubID}/events/{eventID}/unpublish", s.protectedClub(s.clubUnpublishEvent))
+	mux.HandleFunc("POST /{clubID}/event-images", s.protectedClubWithLimit(s.clubUploadEventImage, eventImageUploadLimit))
 	mux.HandleFunc("GET /{clubID}/feeds", s.protectedClub(s.clubFeeds))
 	mux.HandleFunc("POST /{clubID}/feeds/request", s.protectedClub(s.clubRequestFeed))
 	mux.HandleFunc("POST /{clubID}/feed-submissions/{reqID}/withdraw", s.protectedClub(s.clubWithdrawFeedSubmission))
@@ -350,7 +356,12 @@ func (s *server) protectedRole(next adminHandler, limit int64, clubPortal bool) 
 		session.DisplayName = displayName
 		if r.Method == http.MethodPost {
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
-			if err := r.ParseForm(); err != nil {
+			parse := r.ParseForm
+			if mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mediaType == "multipart/form-data" {
+				// Keep uploads in memory: the limit bounds them, and the container may lack a temp directory.
+				parse = func() error { return r.ParseMultipartForm(limit) }
+			}
+			if err := parse(); err != nil {
 				http.Error(w, "Invalid or oversized form.", http.StatusBadRequest)
 				return
 			}

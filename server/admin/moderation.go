@@ -143,7 +143,7 @@ func (s *server) moderationDetail(w http.ResponseWriter, r *http.Request, sessio
 	}
 	db := s.db.WithContext(r.Context())
 	var req model.ModerationRequest
-	if err := db.Preload("Club").Preload("TargetEvent").Preload("TargetSource").First(&req, id).Error; err != nil {
+	if err := db.Preload("Club").Preload("TargetEvent.File").Preload("TargetSource").First(&req, id).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			http.Error(w, "Moderation request not found.", http.StatusNotFound)
 			return
@@ -260,6 +260,9 @@ func (s *server) approveModeration(w http.ResponseWriter, r *http.Request, sessi
 				return err
 			}
 			ev.ID, ev.Published, ev.ClubID = 0, true, null.IntFrom(int64(req.ClubID))
+			if err := attachEventImage(tx, in, nil, &ev); err != nil {
+				return err
+			}
 			if err := tx.Omit(clause.Associations).Create(&ev).Error; err != nil {
 				return err
 			}
@@ -273,7 +276,7 @@ func (s *server) approveModeration(w http.ResponseWriter, r *http.Request, sessi
 				return err
 			}
 			var current model.Event
-			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Preload("File").
 				Where("id = ? AND club_id = ? AND source_id IS NULL", req.TargetEventID.Int64, req.ClubID).First(&current).Error; err != nil {
 				return err
 			}
@@ -286,7 +289,10 @@ func (s *server) approveModeration(w http.ResponseWriter, r *http.Request, sessi
 				return err
 			}
 			ev.ID, ev.Published = current.ID, true
-			if err := tx.Model(&current).Select(editableEventColumns).Updates(&ev).Error; err != nil {
+			if err := attachEventImage(tx, in, current.File, &ev); err != nil {
+				return err
+			}
+			if err := tx.Model(&current).Select(editableEventColumns).Omit(clause.Associations).Updates(&ev).Error; err != nil {
 				return err
 			}
 			if err := recordChange(tx, session.Subject, eventUpdated, eventChange{Before: before, After: s.eventInput(ev)}); err != nil {

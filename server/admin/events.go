@@ -41,6 +41,12 @@ func (s *server) eventInput(event model.Event) eventInput {
 	if event.Latitude.Valid && event.Longitude.Valid {
 		input.Latitude, input.Longitude = event.Latitude, event.Longitude
 	}
+	// Callers preload File, or the image would read as removed.
+	input.Image = imageReference(event.File)
+	if event.ImageFocus.Valid {
+		input.ImageFocus = strconv.FormatInt(event.ImageFocus.Int64, 10)
+	}
+	input.ImageAuthor = event.ImageAuthor.String
 	return input
 }
 
@@ -157,7 +163,7 @@ func (s *server) eventVisibility(w http.ResponseWriter, r *http.Request, session
 	}
 	err = s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
 		var event model.Event
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&event, id).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Preload("File").First(&event, id).Error; err != nil {
 			return err
 		}
 		if !event.SourceID.Valid {
@@ -168,7 +174,7 @@ func (s *server) eventVisibility(w http.ResponseWriter, r *http.Request, session
 			return nil
 		}
 		before := s.eventInput(event)
-		if err := tx.Model(&event).Update("published", publish).Error; err != nil {
+		if err := tx.Model(&event).Omit(clause.Associations).Update("published", publish).Error; err != nil {
 			return err
 		}
 		change := eventHidden
