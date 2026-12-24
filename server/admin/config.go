@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/TUM-Dev/Campus-Backend/server/internal/newsspread"
 	"github.com/crewjam/saml"
 )
 
@@ -32,6 +33,7 @@ type Config struct {
 	// An unsalted digest is only safe for a long, randomly generated password.
 	PasswordSHA256  string
 	SAML            SAMLConfig
+	NewsSpread      newsspread.Config
 	AllowedSubjects []string
 	// httpClient overrides the client used for SAML metadata requests in tests.
 	httpClient *http.Client
@@ -57,6 +59,7 @@ func ConfigFromEnv() (Config, error) {
 			KeyPEM:           keyPEM,
 			SubjectAttribute: strings.TrimSpace(os.Getenv("ADMIN_SAML_SUBJECT_ATTRIBUTE")),
 		},
+		NewsSpread: newsspread.ConfigFromEnv(),
 	}
 	for subject := range strings.SplitSeq(os.Getenv("ADMIN_ALLOWED_SUBJECTS"), ",") {
 		if subject = strings.TrimSpace(subject); subject != "" {
@@ -148,6 +151,9 @@ func (c Config) configured() bool {
 }
 
 func (c Config) validate() error {
+	if err := c.NewsSpread.Validate(); err != nil {
+		return err
+	}
 	if !c.configured() {
 		return nil
 	}
