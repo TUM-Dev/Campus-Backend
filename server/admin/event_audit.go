@@ -29,6 +29,8 @@ type eventInput struct {
 	ImageFocus  string `json:"image_focus,omitempty"`
 	ImageAuthor string `json:"image_author,omitempty"`
 	pinText     string
+
+	Infoscreen *infoscreenInput `json:"infoscreen,omitempty"`
 }
 
 // eventChange records an event before and after a change. Entries written
@@ -51,6 +53,8 @@ var (
 	eventUpdated  = eventChanges.action("event.update", "Event edited", "edited").withEditorLink()
 	eventHidden   = eventChanges.action("event.hide", "Imported event hidden", "hidden")
 	eventRestored = eventChanges.action("event.restore", "Imported event restored", "restored")
+
+	eventNewsSpreadPublished = eventChanges.action("event.newsspread", "Event sent to Infoscreens", "published to Infoscreens").withEditorLink()
 )
 
 func (change eventChange) describe(view *auditEntry) bool {
@@ -93,6 +97,19 @@ func (change eventChange) describe(view *auditEntry) bool {
 			{"Location" + suffix, text.before.Location, text.after.Location},
 			{"Description" + suffix, text.before.Description, text.after.Description},
 			{"Link" + suffix, text.before.Link, text.after.Link},
+		})
+	}
+	if after.Infoscreen != nil && after.Infoscreen.Enabled {
+		dates := ""
+		if after.Infoscreen.ShowFrom != "" || after.Infoscreen.ShowUntil != "" {
+			dates = after.Infoscreen.ShowFrom + " – " + after.Infoscreen.ShowUntil
+		}
+		view.addChanges([]auditChange{
+			{"Infoscreen campuses", "", after.Infoscreen.CampusesLabel()},
+			{"Infoscreen template", "", after.Infoscreen.TemplateLabel()},
+			{"Infoscreen dates", "", dates},
+			{"Infoscreen copyright", "", after.Infoscreen.Copyright},
+			{"Infoscreen link", "", after.Infoscreen.Link},
 		})
 	}
 	return true

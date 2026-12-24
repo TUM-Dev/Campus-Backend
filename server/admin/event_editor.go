@@ -26,12 +26,17 @@ import (
 
 type eventEditorPage struct {
 	page
-	Input           eventInput
-	Organizers      []string
-	Locations       []eventLocation
-	Preview         *eventView
-	Revision, Error string
-	Saved           bool
+	Input             eventInput
+	Organizers        []string
+	Locations         []eventLocation
+	Preview           *eventView
+	Revision, Error   string
+	Saved             bool
+	NewsSpreadEnabled bool
+	NewsSpreadID      int64
+	NewsSpreadURL     string
+	NewsSpreadSaved   bool
+	NewsSpreadError   bool
 }
 
 // Compare the editable snapshot under a row lock so an older browser tab
@@ -62,6 +67,11 @@ func (s *server) editEvent(w http.ResponseWriter, r *http.Request, session model
 		data.Input = s.eventInput(event)
 		data.Revision = data.Input.revision()
 		data.Saved = r.Method == http.MethodGet && r.URL.Query().Get("saved") == "1"
+		data.NewsSpreadEnabled = s.newsSpreadEnabled()
+		data.NewsSpreadID = event.NewsSpreadID.Int64
+		data.NewsSpreadURL = event.NewsSpreadURL.String
+		data.NewsSpreadSaved = r.Method == http.MethodGet && r.URL.Query().Get("newsspread") == "1"
+		data.NewsSpreadError = r.Method == http.MethodGet && r.URL.Query().Get("newsspread_error") == "1"
 		preview := s.eventView(event)
 		data.Preview = &preview
 	} else if r.Method == http.MethodGet {

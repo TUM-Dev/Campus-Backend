@@ -32,6 +32,18 @@
 <script type="module" src="/event-image.js"></script>
 <script type="module" src="/event-map.js" data-maplibre="{{mapLibre}}"></script>
 {{end}}
+{{with .Infoscreen}}
+<section class="panel">
+  <div class="panel-heading"><h2>Infoscreen request</h2><span class="badge">{{.TemplateLabel}}</span></div>
+  <dl>
+    <dt>Campuses</dt><dd>{{.CampusesLabel}}</dd>
+    {{if or .ShowFrom .ShowUntil}}<dt>Display dates</dt><dd>{{if .ShowFrom}}{{.ShowFrom}}{{else}}Immediately{{end}} – {{if .ShowUntil}}{{.ShowUntil}}{{else}}No end date{{end}}</dd>{{end}}
+    {{if .Copyright}}<dt>Copyright</dt><dd>{{.Copyright}}</dd>{{end}}
+    {{if .Link}}<dt>Short link</dt><dd>{{.Link}}</dd>{{end}}
+  </dl>
+  {{if $.InfoscreenImageURL}}<img class="infoscreen-thumb" src="{{$.InfoscreenImageURL}}" alt="Requested Infoscreen slide">{{end}}
+</section>
+{{end}}
 {{with .FeedProposal}}
 <section class="panel">
   <div class="panel-heading"><h2>Proposed feed</h2></div>
@@ -58,6 +70,18 @@
     {{if .IsFeed}}
     <div class="form-field"><label for="approve-icon">Feed icon</label><select id="approve-icon" name="icon" required>{{range .Icons}}<option value="{{.FileID}}" {{if eq .FileID $.DefaultIcon}}selected{{end}}>{{.Title}} (file {{.FileID}})</option>{{end}}</select></div>
     <div class="form-field"><label for="approve-interval">Import interval (seconds)</label><input id="approve-interval" name="interval" type="number" min="60" max="31536000" required value="{{.DefaultInterval}}"></div>
+    {{end}}
+    {{if and .IsEvent .NewsSpreadEnabled}}
+    <fieldset class="event-dates event-details">
+      <legend>TUM Infoscreens</legend>
+      <label class="checkbox"><input type="checkbox" name="publish_newsspread" {{if .Infoscreen}}checked{{end}}> Publish to TUM Infoscreens (active)</label>
+      {{template "infoscreen-campuses" .Infoscreen}}
+      <div class="form-row">
+        <div class="form-field"><label for="mod-show-from">Show from</label><input id="mod-show-from" type="date" name="infoscreen_show_from" value="{{with .Infoscreen}}{{.ShowFrom}}{{end}}"></div>
+        <div class="form-field"><label for="mod-show-until">Show until</label><input id="mod-show-until" type="date" name="infoscreen_show_until" value="{{with .Infoscreen}}{{.ShowUntil}}{{end}}"></div>
+      </div>
+      <div class="form-field"><label for="mod-link">Short link (&lt; 40 chars)</label><input id="mod-link" name="infoscreen_link" maxlength="39" placeholder="go.tum.de/event" value="{{with .Infoscreen}}{{.Link}}{{end}}"></div>
+    </fieldset>
     {{end}}
     <div class="form-field"><label for="approve-note">Approval note (optional)</label><input id="approve-note" name="review_note" maxlength="2000"></div>
     <button class="button button-primary button-wide">Approve &amp; publish</button>

@@ -9,7 +9,7 @@
 {{if .IsLiveEdit}}<p class="notice event-message">Changes stay hidden from students until an admin approves them.</p>{{end}}
 {{if .Error}}<p class="notice notice-warning event-message" role="alert">{{.Error}}</p>{{end}}
 <div class="feeds-layout event-editor">
-<form method="post" class="panel source-form" action="{{.ActionURL}}" data-image-upload="/{{.Club.ID}}/event-images"{{if not .ClonedFrom}} data-duplicates="/{{.Club.ID}}/events/duplicates?exclude={{.Input.ID}}"{{end}}>
+<form method="post" class="panel source-form" action="{{.ActionURL}}" enctype="multipart/form-data" data-image-upload="/{{.Club.ID}}/event-images"{{if not .ClonedFrom}} data-duplicates="/{{.Club.ID}}/events/duplicates?exclude={{.Input.ID}}"{{end}}>
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   {{with .Input}}
   <p class="muted event-language-help">Enter a title in at least one language. Blank fields use the other language when available.</p>
@@ -40,6 +40,36 @@
   </fieldset>
   {{template "event-image" .}}
   {{template "event-schedule" .}}
+  {{if $.NewsSpreadEnabled}}
+  <fieldset class="event-dates event-details">
+    <legend>TUM Infoscreens (optional)</legend>
+    <label class="checkbox"><input type="checkbox" name="infoscreen_enabled" {{if and .Infoscreen .Infoscreen.Enabled}}checked{{end}}> Request display on TUM Infoscreens</label>
+    <div class="form-field">
+      <span class="field-label">Campuses</span>
+      {{template "infoscreen-campuses" .Infoscreen}}
+      <small class="muted">Leave all unchecked to display on all 24 screens.</small>
+    </div>
+    <div class="form-row">
+      <div class="form-field"><label for="infoscreen_show_from">Show from (optional)</label><input type="date" id="infoscreen_show_from" name="infoscreen_show_from" value="{{with .Infoscreen}}{{.ShowFrom}}{{end}}"></div>
+      <div class="form-field"><label for="infoscreen_show_until">Show until (optional)</label><input type="date" id="infoscreen_show_until" name="infoscreen_show_until" value="{{with .Infoscreen}}{{.ShowUntil}}{{end}}"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-field">
+        <label for="infoscreen_image">Slide image (PNG/JPEG, max 10 MiB)</label>
+        <input type="file" id="infoscreen_image" name="infoscreen_image" accept="image/png,image/jpeg">
+        <small class="muted">Must be exactly 922×1080 (large) or 384×1080 (small) px.</small>
+        {{with .Infoscreen}}{{if .ImageFile}}
+        <div class="infoscreen-existing">
+          <img class="infoscreen-thumb" src="/{{$.Club.ID}}/infoscreen-images/{{.ImageFile}}" alt="Uploaded Infoscreen slide">
+          <label class="checkbox"><input type="checkbox" name="infoscreen_remove_image"> Remove current image</label>
+        </div>
+        {{end}}{{end}}
+      </div>
+      <div class="form-field"><label for="infoscreen_copyright">Image copyright (optional)</label><input id="infoscreen_copyright" name="infoscreen_copyright" maxlength="255" value="{{with .Infoscreen}}{{.Copyright}}{{end}}"></div>
+    </div>
+    <div class="form-field"><label for="infoscreen_link">Short Infoscreen link (&lt; 40 chars, optional)</label><input id="infoscreen_link" name="infoscreen_link" maxlength="39" placeholder="go.tum.de/event" value="{{with .Infoscreen}}{{.Link}}{{end}}"><small class="muted">Leave blank to reuse the event link if under 40 characters.</small></div>
+  </fieldset>
+  {{end}}
   {{end}}
   <div class="notice notice-warning event-blockers" data-blockers role="status" hidden><p>Before you can save or submit:</p><ul></ul></div>
   <div class="form-actions">
