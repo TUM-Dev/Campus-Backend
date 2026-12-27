@@ -27,6 +27,7 @@ import (
 type eventEditorPage struct {
 	page
 	Input             eventInput
+	SavedInput        eventInput // what the Infoscreens form publishes
 	Organizers        []string
 	Locations         []eventLocation
 	Preview           *eventView
@@ -65,6 +66,7 @@ func (s *server) editEvent(w http.ResponseWriter, r *http.Request, session model
 		}
 		data.Title = "Edit event"
 		data.Input = s.eventInput(event)
+		data.SavedInput = data.Input
 		data.Revision = data.Input.revision()
 		data.Saved = r.Method == http.MethodGet && r.URL.Query().Get("saved") == "1"
 		data.NewsSpreadEnabled = s.newsSpreadEnabled()

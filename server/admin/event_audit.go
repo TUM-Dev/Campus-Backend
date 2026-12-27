@@ -108,7 +108,6 @@ func (change eventChange) describe(view *auditEntry) bool {
 			{"Infoscreen campuses", "", after.Infoscreen.CampusesLabel()},
 			{"Infoscreen template", "", after.Infoscreen.TemplateLabel()},
 			{"Infoscreen dates", "", dates},
-			{"Infoscreen copyright", "", after.Infoscreen.Copyright},
 			{"Infoscreen link", "", after.Infoscreen.Link},
 		})
 	}

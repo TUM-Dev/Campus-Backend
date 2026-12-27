@@ -131,11 +131,14 @@ func (s *server) clubEventFromInput(ctx context.Context, input eventInput, curre
 	return event, err
 }
 
-func (s *server) clubReadEventForm(r *http.Request, in *eventInput, prev *infoscreenInput, nsEnabled bool, current *model.File) (model.Event, error) {
+func (s *server) clubReadEventForm(r *http.Request, in *eventInput, nsEnabled bool, current *model.File) (model.Event, error) {
 	in.readForm(r.PostForm)
 	var infoErr error
 	if nsEnabled {
-		in.Infoscreen, infoErr = readInfoscreenForm(r, prev, false)
+		in.Infoscreen, infoErr = readInfoscreenOptions(r, false)
+	}
+	if in.Infoscreen != nil && in.Image == "" {
+		in.Infoscreen.Slide = ""
 	}
 	ev, err := s.clubEventFromInput(r.Context(), *in, current)
 	if err == nil {
@@ -285,7 +288,7 @@ func (s *server) clubNewEvent(w http.ResponseWriter, r *http.Request, session mo
 			http.Error(w, "Choose an event action.", http.StatusBadRequest)
 			return
 		}
-		event, err := s.clubReadEventForm(r, &data.Input, nil, data.NewsSpreadEnabled, nil)
+		event, err := s.clubReadEventForm(r, &data.Input, data.NewsSpreadEnabled, nil)
 		switch {
 		case err != nil:
 			status, data.Error = http.StatusBadRequest, "Please "+err.Error()+"."
@@ -453,7 +456,7 @@ func (s *server) clubEditSubmission(w http.ResponseWriter, r *http.Request, sess
 				current = target.File
 			}
 		}
-		event, err := s.clubReadEventForm(r, &data.Input, data.Input.Infoscreen, data.NewsSpreadEnabled, current)
+		event, err := s.clubReadEventForm(r, &data.Input, data.NewsSpreadEnabled, current)
 		switch {
 		case err != nil:
 			data.Preview = nil
@@ -580,7 +583,7 @@ func (s *server) clubProposeEventEdit(w http.ResponseWriter, r *http.Request, se
 			http.Error(w, "Choose an event action.", http.StatusBadRequest)
 			return
 		}
-		updated, err := s.clubReadEventForm(r, &data.Input, data.Input.Infoscreen, data.NewsSpreadEnabled, event.File)
+		updated, err := s.clubReadEventForm(r, &data.Input, data.NewsSpreadEnabled, event.File)
 		switch {
 		case err != nil:
 			data.Preview = nil
