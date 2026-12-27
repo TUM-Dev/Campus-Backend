@@ -21,12 +21,13 @@
       </div>
     </div>
     <p class="notice notice-warning event-image-status" data-image-status role="status" hidden></p>
-    <small id="image-help" class="muted">Optional. NavigaTUM and the TUM Infoscreens both use this image, each with its own crop.</small>
+    <small id="image-help" class="muted">Optional, but NavigaTUM needs one. The TUM Infoscreens use the same image with their own crop.</small>
   </fieldset>{{end}}
 
 {{define "event-map"}}<fieldset class="event-dates event-section event-publish">
     <legend><label class="checkbox"><input type="checkbox" name="navigatum" data-publish-toggle{{if .NavigaTUM}} checked{{end}}> Publish to NavigaTUM</label></legend>
     <small class="muted">Shows the event on the campus maps of nav.tum.de. Needs a map pin, an image and an end time.</small>
+    {{if .Pin}}<p class="notice notice-warning event-publish-off">Saving this takes the event off NavigaTUM and removes its map pin.</p>{{end}}
     <fieldset class="event-publish-options" data-publish-options>
     <p class="notice notice-warning event-image-status" data-navigatum-missing role="status" hidden></p>
     {{template "event-pin" .}}
@@ -82,7 +83,6 @@
       <div class="event-pin-map" data-pin-map="pin" hidden><p class="event-pin-hint" data-pin-hint>Click the map to place the pin</p></div>
       <div class="event-pin-row">
         <input id="pin" name="pin" value="{{.Pin}}" placeholder="48.149030, 11.567350" inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="64" aria-describedby="pin-help">
-        <button type="button" class="button button-secondary" data-pin-clear hidden>Remove pin</button>
       </div>
       <p class="notice event-pin-note" data-pin-note role="status" hidden></p>
       <p class="notice notice-warning event-pin-status" data-pin-status role="status" hidden></p>
@@ -113,7 +113,7 @@
       <button type="button" class="button button-secondary button-compact" data-duration-hours="3">+3h</button>
       <button type="button" class="button button-secondary button-compact" data-all-day>All day</button>
     </div>
-    <small class="muted">Only the start date is required. Use 24-hour times (e.g. 18:30); leave the end date blank for a same-day event.</small>
+    <small class="muted">Only the start date is required. Use 24-hour times (e.g. 18:30); leave the end date blank for a same-day event. NavigaTUM also needs an end time.</small>
   </fieldset>{{end}}
 
 {{define "event-editor"}}{{template "header" .}}
@@ -217,20 +217,21 @@
     <p>This event has been submitted to TUM NewsSpread.{{if .NewsSpreadURL}} <a href="{{.NewsSpreadURL}}" target="_blank" rel="noopener noreferrer">Open in NewsSpread ↗</a>{{end}}</p>
   {{else if .Input.Published}}
     <h2><label class="checkbox"><input type="checkbox" data-publish-toggle{{if .NewsSpreadError}} checked{{end}}> Publish to TUM Infoscreens</label></h2>
-    <small class="muted">Shows a slide with the event on the screens on campus. Sends the saved event, so save any changes above first.</small>
+    <small class="muted">Shows a slide with the event on the screens on campus.</small>
     <form method="post" class="source-form" action="/events/{{.Input.ID}}/newsspread">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <fieldset class="event-publish-options" data-publish-options>
       {{template "infoscreen-slide" .SavedInput}}
       <div class="form-field">
         <span class="field-label">Campuses</span>
-        {{template "infoscreen-campuses-all"}}
+        {{template "infoscreen-campuses" .SavedInput.Infoscreen}}
       </div>
       <div class="form-row">
         <div class="form-field"><label for="ns_show_from">Show from (optional)</label><input type="date" id="ns_show_from" name="infoscreen_show_from"></div>
         <div class="form-field"><label for="ns_show_until">Show until (optional)</label><input type="date" id="ns_show_until" name="infoscreen_show_until"></div>
       </div>
       <div class="form-field"><label for="ns_link">Short Infoscreen link (&lt; 40 chars, optional)</label><input id="ns_link" name="infoscreen_link" maxlength="39" placeholder="go.tum.de/event"><small class="muted">Leave blank to reuse the event link if under 40 characters.</small></div>
+      <p class="notice notice-warning">This sends the saved event right away, so save any changes above first. You cannot change or withdraw the slide from this page afterwards.</p>
       <div class="form-actions">
         <button class="button button-primary">Send to TUM Infoscreens</button>
       </div>
@@ -246,5 +247,4 @@
 <script type="module" src="/event-image.js"></script>
 <script type="module" src="/event-map.js" data-maplibre="{{mapLibre}}"></script>
 {{template "footer"}}{{end}}
-{{define "infoscreen-campuses"}}<div class="checkbox-group"><label class="checkbox"><input type="checkbox" name="infoscreen_campuses" value="mu" {{if and . (.HasCampus "mu")}}checked{{end}}> Munich</label><label class="checkbox"><input type="checkbox" name="infoscreen_campuses" value="ga" {{if and . (.HasCampus "ga")}}checked{{end}}> Garching</label><label class="checkbox"><input type="checkbox" name="infoscreen_campuses" value="fs" {{if and . (.HasCampus "fs")}}checked{{end}}> Weihenstephan</label><label class="checkbox"><input type="checkbox" name="infoscreen_campuses" value="hn" {{if and . (.HasCampus "hn")}}checked{{end}}> Heilbronn</label></div>{{end}}
-{{define "infoscreen-campuses-all"}}<div class="checkbox-group"><label class="checkbox"><input type="checkbox" name="infoscreen_campuses" value="mu" checked> Munich</label><label class="checkbox"><input type="checkbox" name="infoscreen_campuses" value="ga" checked> Garching</label><label class="checkbox"><input type="checkbox" name="infoscreen_campuses" value="fs" checked> Weihenstephan</label><label class="checkbox"><input type="checkbox" name="infoscreen_campuses" value="hn" checked> Heilbronn</label></div>{{end}}
+{{define "infoscreen-campuses"}}<div class="checkbox-group"><label class="checkbox"><input type="checkbox" name="infoscreen_campuses" value="mu" {{if .HasCampus "mu"}}checked{{end}}> Munich</label><label class="checkbox"><input type="checkbox" name="infoscreen_campuses" value="ga" {{if .HasCampus "ga"}}checked{{end}}> Garching</label><label class="checkbox"><input type="checkbox" name="infoscreen_campuses" value="fs" {{if .HasCampus "fs"}}checked{{end}}> Weihenstephan</label><label class="checkbox"><input type="checkbox" name="infoscreen_campuses" value="hn" {{if .HasCampus "hn"}}checked{{end}}> Heilbronn</label></div>{{end}}

@@ -22,6 +22,15 @@
     sync();
   }
 
+  for (const group of document.querySelectorAll('.event-publish .checkbox-group')) {
+    const campuses = Array.from(group.querySelectorAll('input'));
+    const check = () => {
+      campuses[0].setCustomValidity(campuses.some((el) => el.checked) ? '' : 'Choose at least one Infoscreen campus.');
+    };
+    group.addEventListener('input', check);
+    check();
+  }
+
   const imageRef = form.querySelector('[data-image-ref]');
 
   function imageSrc() {

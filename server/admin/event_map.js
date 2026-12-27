@@ -45,9 +45,7 @@ function fail(container, message) {
 }
 
 function setup(maplibregl, container) {
-  const field = container.closest('.event-pin');
   const input = container.dataset.pinMap ? document.getElementById(container.dataset.pinMap) : null;
-  const clear = field && field.querySelector('[data-pin-clear]');
   const hint = container.querySelector('[data-pin-hint]');
   const initial = parsePin(input ? input.value : container.dataset.pin || '');
 
@@ -99,9 +97,6 @@ function setup(maplibregl, container) {
     if (hint) {
       hint.hidden = placed;
     }
-    if (clear) {
-      clear.hidden = !placed && !(input && input.value.trim());
-    }
   }
   if (initial) {
     show(initial);
@@ -130,7 +125,6 @@ function setup(maplibregl, container) {
     const { lng, lat } = marker.getLngLat();
     write([lng, lat]);
   });
-  input.addEventListener('input', sync);
   input.addEventListener('change', () => {
     const pin = parsePin(input.value);
     if (pin) {
@@ -141,14 +135,6 @@ function setup(maplibregl, container) {
       hide();
     }
   });
-  if (clear) {
-    clear.addEventListener('click', () => {
-      input.value = '';
-      hide();
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      input.focus();
-    });
-  }
 }
 
 // The editor lists this message while the coordinates cannot be read.
@@ -182,7 +168,7 @@ function setupPinSuggestion(input) {
     suggested = input.value;
     input.dispatchEvent(new Event('change', { bubbles: true }));
     input.dispatchEvent(new Event('input', { bubbles: true }));
-    note.textContent = `Placed the pin where the last event at “${name}” was. Move or remove it if this event is elsewhere.`;
+    note.textContent = `Placed the pin where the last event at “${name}” was. Move it if this event is elsewhere.`;
     note.hidden = false;
   }
   location.addEventListener('input', suggest);

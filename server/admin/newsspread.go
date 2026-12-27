@@ -163,6 +163,12 @@ func readInfoscreenOptions(r *http.Request, forceEnabled bool) (*infoscreenInput
 	if err != nil {
 		return nil, err
 	}
+	switch len(campuses) {
+	case 0:
+		return nil, errors.New("choose at least one Infoscreen campus")
+	case len(newsspread.CampusMixes):
+		campuses = nil // all campuses
+	}
 	showFrom, err := validateOptionalDate(r.PostForm.Get("infoscreen_show_from"), "Infoscreen start")
 	if err != nil {
 		return nil, err

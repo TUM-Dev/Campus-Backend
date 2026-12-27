@@ -49,7 +49,6 @@
     <div class="form-field">
       <span class="field-label">Campuses</span>
       {{template "infoscreen-campuses" .Infoscreen}}
-      <small class="muted">Leave all unchecked to display on all 24 screens.</small>
     </div>
     <div class="form-row">
       <div class="form-field"><label for="infoscreen_show_from">Show from (optional)</label><input type="date" id="infoscreen_show_from" name="infoscreen_show_from" value="{{with .Infoscreen}}{{.ShowFrom}}{{end}}"></div>

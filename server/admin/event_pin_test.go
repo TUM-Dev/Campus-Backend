@@ -191,6 +191,7 @@ func TestAdminUnticksNavigaTUM(t *testing.T) {
 	editor, err := goquery.NewDocumentFromReader(adminRequest(handler, http.MethodGet, fmt.Sprintf("/events/%d", event.ID), nil, cookie).Body)
 	require.NoError(t, err)
 	require.Equal(t, 1, editor.Find("input[name=navigatum][checked]").Length())
+	require.Contains(t, editor.Find(".event-publish-off").Text(), "removes its map pin")
 
 	saved := adminRequest(handler, http.MethodPost, fmt.Sprintf("/events/%d", event.ID), url.Values{
 		"csrf": {session.CSRFToken}, "action": {"publish"}, "title": {"GARNIX Open Air"},

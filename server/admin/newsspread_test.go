@@ -127,19 +127,19 @@ func TestNewsSpreadEventWorkflow(t *testing.T) {
 	newEvent := fmt.Sprintf("/%d/events/new", clubA.ID)
 	badLayout := clubsRequest(handler, http.MethodPost, newEvent, url.Values{
 		"csrf": {alphaSess.CSRFToken}, "action": {"submit"}, "title": {"Bad Layout"},
-		"start_date": {"2027-06-10"}, "infoscreen_enabled": {"on"}, "infoscreen_slide": {"huge"},
+		"start_date": {"2027-06-10"}, "infoscreen_enabled": {"on"}, "infoscreen_campuses": {"mu", "ga", "fs", "hn"}, "infoscreen_slide": {"huge"},
 	}, alphaCookie)
 	require.Equal(t, http.StatusBadRequest, badLayout.Code)
 	require.Contains(t, badLayout.Body.String(), "choose an Infoscreen slide layout")
 	badCrop := clubsRequest(handler, http.MethodPost, newEvent, url.Values{
 		"csrf": {alphaSess.CSRFToken}, "action": {"submit"}, "title": {"Bad Crop"},
-		"start_date": {"2027-06-10"}, "infoscreen_enabled": {"on"}, "infoscreen_slide": {"large"}, "infoscreen_slide_focus": {"1001"},
+		"start_date": {"2027-06-10"}, "infoscreen_enabled": {"on"}, "infoscreen_campuses": {"mu", "ga", "fs", "hn"}, "infoscreen_slide": {"large"}, "infoscreen_slide_focus": {"1001"},
 	}, alphaCookie)
 	require.Equal(t, http.StatusBadRequest, badCrop.Code)
 	require.Contains(t, badCrop.Body.String(), "choose the Infoscreen slide crop again")
 	badLink := clubsRequest(handler, http.MethodPost, newEvent, url.Values{
 		"csrf": {alphaSess.CSRFToken}, "action": {"submit"}, "title": {"Bad Link"},
-		"start_date": {"2027-06-10"}, "infoscreen_enabled": {"on"}, "infoscreen_link": {"https://" + strings.Repeat("x", 40)},
+		"start_date": {"2027-06-10"}, "infoscreen_enabled": {"on"}, "infoscreen_campuses": {"mu", "ga", "fs", "hn"}, "infoscreen_link": {"https://" + strings.Repeat("x", 40)},
 	}, alphaCookie)
 	require.Equal(t, http.StatusBadRequest, badLink.Code)
 	require.Contains(t, badLink.Body.String(), "40 characters")
@@ -171,9 +171,11 @@ func TestNewsSpreadEventWorkflow(t *testing.T) {
 	detail := adminRequest(handler, http.MethodGet, fmt.Sprintf("/moderation/%d", modReq.ID), nil, adminCookie)
 	require.Equal(t, http.StatusOK, detail.Code)
 	require.Contains(t, detail.Body.String(), "Large image (922×1080)")
-	require.Contains(t, detail.Body.String(), "Garching, Munich")
 	detailPage, err := goquery.NewDocumentFromReader(detail.Body)
 	require.NoError(t, err)
+	require.Equal(t, []string{"mu", "ga"}, detailPage.Find("input[name=infoscreen_campuses][checked]").Map(func(_ int, campus *goquery.Selection) string {
+		return campus.AttrOr("value", "")
+	}))
 	require.Equal(t, photo.URL, detailPage.Find(".infoscreen-slide-large").AttrOr("src", ""))
 	require.Equal(t, "1000", detailPage.Find(".infoscreen-slide-large").AttrOr("data-slide-focus", ""))
 
@@ -208,11 +210,11 @@ func TestNewsSpreadEventWorkflow(t *testing.T) {
 	require.Contains(t, form0, "data%5BNewsitem%5D%5Bpublishon%5D=2027-06-02+00%3A00%3A00")
 
 	// Duplicate and draft publishes return 409 Conflict.
-	dup := adminRequest(handler, http.MethodPost, fmt.Sprintf("/events/%d/newsspread", ev.ID), url.Values{"csrf": {adminSess.CSRFToken}}, adminCookie)
+	dup := adminRequest(handler, http.MethodPost, fmt.Sprintf("/events/%d/newsspread", ev.ID), url.Values{"csrf": {adminSess.CSRFToken}, "infoscreen_campuses": {"mu", "ga", "fs", "hn"}}, adminCookie)
 	require.Equal(t, http.StatusConflict, dup.Code)
 	draft := model.Event{Title: "Draft Event", StartsAt: time.Date(2027, 7, 1, 18, 0, 0, 0, time.UTC)}
 	require.NoError(t, db.Create(&draft).Error)
-	require.Equal(t, http.StatusConflict, adminRequest(handler, http.MethodPost, fmt.Sprintf("/events/%d/newsspread", draft.ID), url.Values{"csrf": {adminSess.CSRFToken}}, adminCookie).Code)
+	require.Equal(t, http.StatusConflict, adminRequest(handler, http.MethodPost, fmt.Sprintf("/events/%d/newsspread", draft.ID), url.Values{"csrf": {adminSess.CSRFToken}, "infoscreen_campuses": {"mu", "ga", "fs", "hn"}}, adminCookie).Code)
 
 	// Direct publish: text-only with long event link omitted (1276) and the narrow layout with short override (1277).
 	longURL := "https://tum.app/events/" + strings.Repeat("very-long-slug-", 3)
@@ -223,7 +225,7 @@ func TestNewsSpreadEventWorkflow(t *testing.T) {
 	require.NoError(t, db.Create(&smallEv).Error)
 	textResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/events/%d/newsspread", textEv.ID), url.Values{"csrf": {adminSess.CSRFToken}, "infoscreen_campuses": {"fs"}}, adminCookie)
 	require.Equal(t, "/events/"+strconv.FormatInt(textEv.ID, 10)+"?newsspread=1", textResp.Header().Get("Location"))
-	smallResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/events/%d/newsspread", smallEv.ID), url.Values{"csrf": {adminSess.CSRFToken}, "infoscreen_link": {"https://go.tum.de/demo/"}, "infoscreen_slide": {"small"}, "infoscreen_slide_focus": {"500"}}, adminCookie)
+	smallResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/events/%d/newsspread", smallEv.ID), url.Values{"csrf": {adminSess.CSRFToken}, "infoscreen_campuses": {"mu", "ga", "fs", "hn"}, "infoscreen_link": {"https://go.tum.de/demo/"}, "infoscreen_slide": {"small"}, "infoscreen_slide_focus": {"500"}}, adminCookie)
 	require.Equal(t, "/events/"+strconv.FormatInt(smallEv.ID, 10)+"?newsspread=1", smallResp.Header().Get("Location"))
 
 	fake.mu.Lock()
@@ -241,10 +243,41 @@ func TestNewsSpreadEventWorkflow(t *testing.T) {
 	// Upstream NewsSpread failure redirects with error flag and leaves DB column null.
 	failEv := model.Event{Title: "Fail Event", StartsAt: time.Date(2027, 7, 4, 18, 0, 0, 0, time.UTC), Published: true}
 	require.NoError(t, db.Create(&failEv).Error)
-	failResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/events/%d/newsspread", failEv.ID), url.Values{"csrf": {adminSess.CSRFToken}}, adminCookie)
+	failResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/events/%d/newsspread", failEv.ID), url.Values{"csrf": {adminSess.CSRFToken}, "infoscreen_campuses": {"mu", "ga", "fs", "hn"}}, adminCookie)
 	require.Equal(t, "/events/"+strconv.FormatInt(failEv.ID, 10)+"?newsspread_error=1", failResp.Header().Get("Location"))
 	require.NoError(t, db.First(&failEv, failEv.ID).Error)
 	require.False(t, failEv.NewsSpreadID.Valid)
+}
+
+func TestClubChoosesInfoscreenCampuses(t *testing.T) {
+	db := utils.SetupTestContainer(t.Context(), t)
+	handler := newsSpreadHandler(t, db, newFakeNewsSpread(t))
+	club := model.ClubAccount{Name: "Fachschaft Maschinenbau", AddedBy: "admin@tum.de"}
+	require.NoError(t, db.Create(&club).Error)
+	require.NoError(t, db.Create(&model.ClubMember{ClubID: club.ID, Subject: "rep@tum.de"}).Error)
+	cookie, session := startSession(t, db, newSAMLSessions(db, testIdPEntityID), "rep@tum.de", "Rep")
+	newEvent := fmt.Sprintf("/%d/events/new", club.ID)
+
+	editor, err := goquery.NewDocumentFromReader(clubsRequest(handler, http.MethodGet, newEvent, nil, cookie).Body)
+	require.NoError(t, err)
+	require.Equal(t, 4, editor.Find("input[name=infoscreen_campuses][checked]").Length())
+
+	none := clubsRequest(handler, http.MethodPost, newEvent, url.Values{
+		"csrf": {session.CSRFToken}, "action": {"submit"}, "title": {"GARNIX Open Air"},
+		"start_date": {"2027-06-15"}, "infoscreen_enabled": {"on"},
+	}, cookie)
+	require.Equal(t, http.StatusBadRequest, none.Code)
+	require.Contains(t, none.Body.String(), "choose at least one Infoscreen campus")
+
+	all := clubsRequest(handler, http.MethodPost, newEvent, url.Values{
+		"csrf": {session.CSRFToken}, "action": {"submit"}, "title": {"GARNIX Open Air"},
+		"start_date": {"2027-06-15"}, "infoscreen_enabled": {"on"}, "infoscreen_campuses": {"mu", "ga", "fs", "hn"},
+	}, cookie)
+	require.Equal(t, http.StatusSeeOther, all.Code, all.Body.String())
+	var request model.ModerationRequest
+	require.NoError(t, db.First(&request, "club_id = ?", club.ID).Error)
+	require.Contains(t, request.Payload, `"infoscreen":{"enabled":true`)
+	require.NotContains(t, request.Payload, "campuses")
 }
 
 func TestInfoscreenSlideNeedsAnEventImage(t *testing.T) {
@@ -259,7 +292,7 @@ func TestInfoscreenSlideNeedsAnEventImage(t *testing.T) {
 	editor, err := goquery.NewDocumentFromReader(adminRequest(handler, http.MethodGet, fmt.Sprintf("/events/%d", event.ID), nil, cookie).Body)
 	require.NoError(t, err)
 	published := adminRequest(handler, http.MethodPost, fmt.Sprintf("/events/%d/newsspread", event.ID), url.Values{
-		"csrf": {session.CSRFToken}, "infoscreen_slide": {"large"}, "infoscreen_slide_focus": {"500"},
+		"csrf": {session.CSRFToken}, "infoscreen_campuses": {"mu", "ga", "fs", "hn"}, "infoscreen_slide": {"large"}, "infoscreen_slide_focus": {"500"},
 	}, cookie)
 
 	require.Contains(t, editor.Find("[data-crop-empty]:not([hidden])").Text(), "the slide shows text only")
