@@ -820,6 +820,7 @@ func integrations(smtp, push bool) []integration {
 		{Name: "Movie metadata", Enabled: env("OMDB_API_KEY"), Effect: "OMDB_API_KEY: TU Film ratings and covers"},
 		{Name: "Error reporting", Enabled: env("SENTRY_DSN"), Effect: "SENTRY_DSN: errors reach Sentry"},
 		{Name: "IT status sync", Enabled: env("FIREBASE_PROJECT_ID") && os.Getenv("TUMONLINE_STATUS_SYNC_ENABLED") == "true", Effect: "TUMONLINE_STATUS_SYNC_ENABLED: optional app banner for TUMonline outages"},
+		{Name: "TUM NewsSpread", Enabled: env("TUM_NEWS_USER") && env("TUM_NEWS_PASS") && env("TUM_NEWS_CHANNEL_ID") && env("TUM_NEWS_MANDANT_ID") && env("TUM_NEWS_ABSENDER_ID"), Effect: "TUM_NEWS_USER, TUM_NEWS_PASS, TUM_NEWS_CHANNEL_ID, TUM_NEWS_MANDANT_ID, TUM_NEWS_ABSENDER_ID: publish approved events to campus Infoscreens"},
 	}
 }
 

@@ -76,6 +76,12 @@ services:
       - SMTP_USERNAME=${SMTP_USERNAME:-bot@tum.app}
       - SMTP_FROM=${SMTP_FROM:-bot@tum.app}
       - SMTP_PORT=${SMTP_PORT:-587}
+      - TUM_NEWS_BASE_URL=${TUM_NEWS_BASE_URL:-}
+      - TUM_NEWS_USER=${TUM_NEWS_USER:-}
+      - TUM_NEWS_PASS=${TUM_NEWS_PASS:-}
+      - TUM_NEWS_CHANNEL_ID=${TUM_NEWS_CHANNEL_ID:-}
+      - TUM_NEWS_MANDANT_ID=${TUM_NEWS_MANDANT_ID:-}
+      - TUM_NEWS_ABSENDER_ID=${TUM_NEWS_ABSENDER_ID:-}
     volumes:
       - backend-storage:/Storage
       # Short syntax lets the backend start with an empty directory if the key is missing.

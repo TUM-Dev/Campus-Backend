@@ -66,6 +66,21 @@ func TestClubSelfServiceMigrationReplay(t *testing.T) {
 	require.EqualValues(t, 1, fkCount)
 }
 
+func TestEventNewsSpreadMigrationReplay(t *testing.T) {
+	t.Parallel()
+	db := newTestDatabase(t, migration.Migrate)
+
+	require.NoError(t, db.Exec("DELETE FROM migrations WHERE id = '20261223200000'").Error)
+	require.NoError(t, migration.Migrate(db))
+
+	require.NoError(t, db.Exec("ALTER TABLE events DROP COLUMN newsspread_url").Error)
+	require.NoError(t, db.Exec("DELETE FROM migrations WHERE id = '20261223200000'").Error)
+	require.NoError(t, migration.Migrate(db))
+
+	require.True(t, db.Migrator().HasColumn(&model.Event{}, "newsspread_id"))
+	require.True(t, db.Migrator().HasColumn(&model.Event{}, "newsspread_url"))
+}
+
 func TestStudentCouncilMigration(t *testing.T) {
 	t.Parallel()
 	for name, migrate := range map[string]func(*gorm.DB) error{

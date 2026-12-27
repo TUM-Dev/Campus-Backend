@@ -40,6 +40,8 @@ type Event struct {
 	File          *File        `gorm:"foreignKey:FileID;references:File;constraint:OnUpdate:CASCADE,OnDelete:SET NULL"`
 	ImageAuthor   null.String  `gorm:"column:image_author;type:text"`
 	ImageFocus    null.Int     `gorm:"column:image_focus;type:smallint"`
+	NewsSpreadID  null.Int     `gorm:"column:newsspread_id;type:bigint"`
+	NewsSpreadURL null.String  `gorm:"column:newsspread_url;type:varchar(512)"`
 	Created       time.Time    `gorm:"column:created;type:timestamp;not null;default:current_timestamp()"`
 }
 
