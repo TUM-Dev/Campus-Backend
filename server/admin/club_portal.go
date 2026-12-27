@@ -111,6 +111,8 @@ type clubEventEditorPage struct {
 	AllowDraft  bool
 	IsLiveEdit  bool
 	ClonedFrom  string
+
+	NewsSpreadEnabled bool
 }
 
 // clubEventFromInput validates a club's form like approval will, so a stale
@@ -127,6 +129,19 @@ func (s *server) clubEventFromInput(ctx context.Context, input eventInput, curre
 		err = errors.New("submit again; the image could not be checked")
 	}
 	return event, err
+}
+
+func (s *server) clubReadEventForm(r *http.Request, in *eventInput, prev *infoscreenInput, nsEnabled bool, current *model.File) (model.Event, error) {
+	in.readForm(r.PostForm)
+	var infoErr error
+	if nsEnabled {
+		in.Infoscreen, infoErr = readInfoscreenForm(r, prev, false)
+	}
+	ev, err := s.clubEventFromInput(r.Context(), *in, current)
+	if err == nil {
+		err = infoErr
+	}
+	return ev, err
 }
 
 func (s *server) clubLoginPage(w http.ResponseWriter, _ *http.Request) {
@@ -248,6 +263,8 @@ func (s *server) clubNewEvent(w http.ResponseWriter, r *http.Request, session mo
 		ActionURL:  fmt.Sprintf("/%d/events/new", club.ID),
 		BackURL:    fmt.Sprintf("/%d/events", club.ID),
 		AllowDraft: true,
+
+		NewsSpreadEnabled: s.newsSpreadEnabled(),
 	}
 	data.Input.Organizer = club.Name
 	data.Input.English.Organizer = club.Name
@@ -268,8 +285,7 @@ func (s *server) clubNewEvent(w http.ResponseWriter, r *http.Request, session mo
 			http.Error(w, "Choose an event action.", http.StatusBadRequest)
 			return
 		}
-		data.Input.readForm(r.PostForm)
-		event, err := s.clubEventFromInput(r.Context(), data.Input, nil)
+		event, err := s.clubReadEventForm(r, &data.Input, nil, data.NewsSpreadEnabled, nil)
 		switch {
 		case err != nil:
 			status, data.Error = http.StatusBadRequest, "Please "+err.Error()+"."
@@ -369,6 +385,7 @@ func (s *server) loadClonedClubEvent(w http.ResponseWriter, r *http.Request, clu
 	cloned.Published = false
 	cloned.StartDate = ""
 	cloned.EndDate = ""
+	cloned.Infoscreen = nil
 	data.Input = cloned
 	return true
 }
@@ -411,6 +428,8 @@ func (s *server) clubEditSubmission(w http.ResponseWriter, r *http.Request, sess
 		Saved:       r.Method == http.MethodGet && r.URL.Query().Get("saved") == "1",
 		AllowDraft:  req.Kind == model.ModerationKindEventCreate,
 		IsLiveEdit:  req.Kind == model.ModerationKindEventUpdate,
+
+		NewsSpreadEnabled: s.newsSpreadEnabled(),
 	}
 	if event, err := input.event(s.eventZone); err == nil {
 		preview := s.eventView(event)
@@ -427,7 +446,6 @@ func (s *server) clubEditSubmission(w http.ResponseWriter, r *http.Request, sess
 			http.Error(w, "Choose an event action.", http.StatusBadRequest)
 			return
 		}
-		data.Input.readForm(r.PostForm)
 		var current *model.File
 		if req.TargetEventID.Valid {
 			var target model.Event
@@ -435,7 +453,7 @@ func (s *server) clubEditSubmission(w http.ResponseWriter, r *http.Request, sess
 				current = target.File
 			}
 		}
-		event, err := s.clubEventFromInput(r.Context(), data.Input, current)
+		event, err := s.clubReadEventForm(r, &data.Input, data.Input.Infoscreen, data.NewsSpreadEnabled, current)
 		switch {
 		case err != nil:
 			data.Preview = nil
@@ -552,6 +570,8 @@ func (s *server) clubProposeEventEdit(w http.ResponseWriter, r *http.Request, se
 		ActionURL:  fmt.Sprintf("/%d/events/%d", club.ID, event.ID),
 		BackURL:    fmt.Sprintf("/%d/events", club.ID),
 		IsLiveEdit: true,
+
+		NewsSpreadEnabled: s.newsSpreadEnabled(),
 	}
 	status := http.StatusOK
 	if r.Method == http.MethodPost {
@@ -560,8 +580,7 @@ func (s *server) clubProposeEventEdit(w http.ResponseWriter, r *http.Request, se
 			http.Error(w, "Choose an event action.", http.StatusBadRequest)
 			return
 		}
-		data.Input.readForm(r.PostForm)
-		updated, err := s.clubEventFromInput(r.Context(), data.Input, event.File)
+		updated, err := s.clubReadEventForm(r, &data.Input, data.Input.Infoscreen, data.NewsSpreadEnabled, event.File)
 		switch {
 		case err != nil:
 			data.Preview = nil

@@ -79,6 +79,8 @@
   {{if .Input.ID}}<span class="badge {{if .Input.Published}}event-published{{end}}">{{if .Input.Published}}Published{{else}}Draft{{end}}</span>{{end}}
 </div>
 {{if .Saved}}<p class="notice event-message" role="status">{{if .Input.Published}}Changes saved. The event is published.{{else}}Draft saved. Only admins can see this event.{{end}}</p>{{end}}
+{{if .NewsSpreadSaved}}<p class="notice event-message" role="status">Published to TUM Infoscreens (#{{.NewsSpreadID}}).</p>{{end}}
+{{if .NewsSpreadError}}<p class="notice notice-warning event-message" role="alert">Event saved, but publishing to TUM Infoscreens failed. Check server logs and retry below.</p>{{end}}
 {{if .Error}}<p class="notice notice-warning event-message" role="alert">{{.Error}}</p>{{end}}
 <div class="feeds-layout event-editor">
 <form method="post" class="panel source-form" action="/events/{{if .Input.ID}}{{.Input.ID}}{{else}}new{{end}}" data-image-upload="/event-images" data-duplicates="/events/duplicates?exclude={{.Input.ID}}">
@@ -162,7 +164,46 @@
   </details>
 </aside>
 </div>
+{{if and .Input.ID (or .NewsSpreadID .NewsSpreadEnabled)}}
+<section class="panel">
+  <div class="panel-heading">
+    <h2>TUM Infoscreens</h2>
+    {{if .NewsSpreadID}}<span class="badge badge-added">Published (#{{.NewsSpreadID}})</span>{{end}}
+  </div>
+  {{if .NewsSpreadID}}
+    <p>This event has been submitted to TUM NewsSpread.{{if .NewsSpreadURL}} <a href="{{.NewsSpreadURL}}" target="_blank" rel="noopener noreferrer">Open in NewsSpread ↗</a>{{end}}</p>
+  {{else if .Input.Published}}
+    <form method="post" class="source-form" action="/events/{{.Input.ID}}/newsspread" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <div class="form-field">
+        <span class="field-label">Campuses</span>
+        {{template "infoscreen-campuses-all"}}
+      </div>
+      <div class="form-row">
+        <div class="form-field"><label for="ns_show_from">Show from (optional)</label><input type="date" id="ns_show_from" name="infoscreen_show_from"></div>
+        <div class="form-field"><label for="ns_show_until">Show until (optional)</label><input type="date" id="ns_show_until" name="infoscreen_show_until"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-field">
+          <label for="ns_image">Slide image (optional PNG/JPEG, max 10 MiB)</label>
+          <input type="file" id="ns_image" name="infoscreen_image" accept="image/png,image/jpeg">
+          <small class="muted">Must be exactly 922×1080 (large) or 384×1080 (small) px.</small>
+        </div>
+        <div class="form-field"><label for="ns_copyright">Image copyright (optional)</label><input id="ns_copyright" name="infoscreen_copyright" maxlength="255"></div>
+      </div>
+      <div class="form-field"><label for="ns_link">Short Infoscreen link (&lt; 40 chars, optional)</label><input id="ns_link" name="infoscreen_link" maxlength="39" placeholder="go.tum.de/event"><small class="muted">Leave blank to reuse the event link if under 40 characters.</small></div>
+      <div class="form-actions">
+        <button class="button button-primary">Publish to TUM Infoscreens</button>
+      </div>
+    </form>
+  {{else}}
+    <p class="muted">Publish this event before sending it to TUM Infoscreens.</p>
+  {{end}}
+</section>
+{{end}}
 <script src="/event-editor.js" defer></script>
 <script type="module" src="/event-image.js"></script>
 <script type="module" src="/event-map.js" data-maplibre="{{mapLibre}}"></script>
 {{template "footer"}}{{end}}
+{{define "infoscreen-campuses"}}<div class="checkbox-group"><label class="checkbox"><input type="checkbox" name="infoscreen_campuses" value="mu" {{if and . (.HasCampus "mu")}}checked{{end}}> Munich</label><label class="checkbox"><input type="checkbox" name="infoscreen_campuses" value="ga" {{if and . (.HasCampus "ga")}}checked{{end}}> Garching</label><label class="checkbox"><input type="checkbox" name="infoscreen_campuses" value="fs" {{if and . (.HasCampus "fs")}}checked{{end}}> Weihenstephan</label><label class="checkbox"><input type="checkbox" name="infoscreen_campuses" value="hn" {{if and . (.HasCampus "hn")}}checked{{end}}> Heilbronn</label></div>{{end}}
+{{define "infoscreen-campuses-all"}}<div class="checkbox-group"><label class="checkbox"><input type="checkbox" name="infoscreen_campuses" value="mu" checked> Munich</label><label class="checkbox"><input type="checkbox" name="infoscreen_campuses" value="ga" checked> Garching</label><label class="checkbox"><input type="checkbox" name="infoscreen_campuses" value="fs" checked> Weihenstephan</label><label class="checkbox"><input type="checkbox" name="infoscreen_campuses" value="hn" checked> Heilbronn</label></div>{{end}}

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/TUM-Dev/Campus-Backend/server/backend/cron"
 	"github.com/TUM-Dev/Campus-Backend/server/model"
 	"github.com/guregu/null"
+	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -49,6 +51,10 @@ type moderationDetailPage struct {
 	IsEvent         bool
 	IsFeed          bool
 	CanModerate     bool
+
+	NewsSpreadEnabled  bool
+	Infoscreen         *infoscreenInput
+	InfoscreenImageURL string
 }
 
 func moderationSummaryTitle(req model.ModerationRequest) string {
@@ -161,12 +167,20 @@ func (s *server) moderationDetail(w http.ResponseWriter, r *http.Request, sessio
 		IsEvent:         req.Kind == model.ModerationKindEventCreate || req.Kind == model.ModerationKindEventUpdate,
 		IsFeed:          req.Kind == model.ModerationKindFeedCreate || req.Kind == model.ModerationKindFeedUpdate,
 		CanModerate:     req.Status == model.ModerationStatusPending,
+
+		NewsSpreadEnabled: s.newsSpreadEnabled(),
 	}
 	if data.IsEvent {
 		var in eventInput
 		if err := json.Unmarshal([]byte(req.Payload), &in); err != nil {
 			s.internalError(w, err)
 			return
+		}
+		if in.Infoscreen != nil && in.Infoscreen.Enabled {
+			data.Infoscreen = in.Infoscreen
+			if in.Infoscreen.ImageFile != "" {
+				data.InfoscreenImageURL = "/infoscreen-images/" + in.Infoscreen.ImageFile
+			}
 		}
 		if ev, err := in.event(s.eventZone); err == nil {
 			preview := s.eventView(ev)
@@ -235,6 +249,10 @@ func (s *server) approveModeration(w http.ResponseWriter, r *http.Request, sessi
 		http.Error(w, "Review note must be at most 2000 bytes.", http.StatusBadRequest)
 		return
 	}
+	var (
+		approvedEventID    int64
+		approvedInfoscreen *infoscreenInput
+	)
 	err = s.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
 		var req model.ModerationRequest
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Preload("Club").First(&req, id).Error; err != nil {
@@ -266,6 +284,8 @@ func (s *server) approveModeration(w http.ResponseWriter, r *http.Request, sessi
 			if err := tx.Omit(clause.Associations).Create(&ev).Error; err != nil {
 				return err
 			}
+			approvedEventID = ev.ID
+			approvedInfoscreen = in.Infoscreen
 			updates["target_event_id"] = null.IntFrom(ev.ID)
 			if err := recordChange(tx, session.Subject, eventCreated, eventChange{After: s.eventInput(ev)}); err != nil {
 				return err
@@ -289,6 +309,8 @@ func (s *server) approveModeration(w http.ResponseWriter, r *http.Request, sessi
 				return err
 			}
 			ev.ID, ev.Published = current.ID, true
+			approvedEventID = current.ID
+			approvedInfoscreen = in.Infoscreen
 			if err := attachEventImage(tx, in, current.File, &ev); err != nil {
 				return err
 			}
@@ -356,6 +378,32 @@ func (s *server) approveModeration(w http.ResponseWriter, r *http.Request, sessi
 	case err != nil:
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	default:
+		if s.newsSpreadEnabled() && approvedEventID > 0 && r.PostForm.Get("publish_newsspread") == "on" {
+			opts, optErr := readInfoscreenOptions(r, true)
+			if optErr != nil {
+				log.WithError(optErr).WithField("event_id", approvedEventID).Warn("invalid NewsSpread override on moderation approval")
+				http.Redirect(w, r, fmt.Sprintf("/events/%d?newsspread_error=1", approvedEventID), http.StatusSeeOther)
+				return
+			}
+			if approvedInfoscreen != nil {
+				opts.ImageFile = approvedInfoscreen.ImageFile
+				opts.ImageWidth = approvedInfoscreen.ImageWidth
+				opts.ImageHeight = approvedInfoscreen.ImageHeight
+				if opts.Copyright == "" {
+					opts.Copyright = approvedInfoscreen.Copyright
+				}
+				if opts.Link == "" {
+					opts.Link = approvedInfoscreen.Link
+				}
+			}
+			if _, pubErr := s.publishEventToNewsSpread(r.Context(), session.Subject, approvedEventID, opts); pubErr != nil {
+				log.WithError(pubErr).WithField("event_id", approvedEventID).Error("publish approved event to TUM NewsSpread failed")
+				http.Redirect(w, r, fmt.Sprintf("/events/%d?newsspread_error=1", approvedEventID), http.StatusSeeOther)
+				return
+			}
+			http.Redirect(w, r, fmt.Sprintf("/events/%d?newsspread=1", approvedEventID), http.StatusSeeOther)
+			return
+		}
 		http.Redirect(w, r, "/moderation", http.StatusSeeOther)
 	}
 }

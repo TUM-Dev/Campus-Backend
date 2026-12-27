@@ -10,6 +10,7 @@ import (
 	"html/template"
 	"mime"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/TUM-Dev/Campus-Backend/server/backend/cron"
@@ -47,6 +48,7 @@ type server struct {
 	// passwordDigest is set when the shared password is the sign-in method, saml when SAML is.
 	passwordDigest []byte
 	saml           *samlProvider
+	newsSpread     newsSpreadPublisher
 	eventZone      *time.Location
 }
 
@@ -73,7 +75,16 @@ func newHandler(db *gorm.DB, jobs *cron.CronService, version string, cfg Config)
 	if err != nil {
 		return nil, fmt.Errorf("parse admin templates: %w", err)
 	}
-	s := &server{db: db, cfg: cfg, cron: jobs, version: version, started: time.Now(), eventZone: eventZone, templates: templates}
+	s := &server{
+		db:         db,
+		cfg:        cfg,
+		cron:       jobs,
+		version:    version,
+		started:    time.Now(),
+		eventZone:  eventZone,
+		templates:  templates,
+		newsSpread: defaultNewsSpreadPublisher{cfg: cfg.NewsSpread},
+	}
 	if cfg.samlEnabled() {
 		client := cfg.httpClient
 		if client == nil {
@@ -168,17 +179,18 @@ func (s *server) adminMux() *http.ServeMux {
 	mux.HandleFunc("POST /feeds/{id}/archive", s.protected(s.archiveFeed))
 	mux.HandleFunc("GET /events", s.protected(s.events))
 	mux.HandleFunc("GET /events/{id}", withEventMap(s.protected(s.editEvent)))
-	// Two 10,000-character descriptions can expand to 240 KB when URL-encoded.
-	mux.HandleFunc("POST /events/{id}", withEventMap(s.protectedWithLimit(s.editEvent, 320<<10)))
+	mux.HandleFunc("POST /events/{id}", withEventMap(s.protectedWithLimit(s.editEvent, maxInfoscreenFormBytes)))
+	mux.HandleFunc("POST /events/{id}/newsspread", s.protectedWithLimit(s.publishEventNewsSpread, maxInfoscreenFormBytes))
 	mux.HandleFunc("POST /events/{id}/visibility", s.protected(s.eventVisibility))
 	mux.HandleFunc("POST /event-images", s.protectedWithLimit(s.uploadEventImage, eventImageUploadLimit))
 	mux.HandleFunc("GET /events/duplicates", s.protected(s.eventDuplicates))
+	mux.HandleFunc("GET /infoscreen-images/{file}", s.protected(s.adminInfoscreenImage))
 	mux.HandleFunc("GET /groups", s.protected(s.groups))
 	mux.HandleFunc("GET /councils", s.protected(s.councils))
 	mux.HandleFunc("GET /clubs", s.protected(s.clubs))
 	mux.HandleFunc("GET /moderation", s.protected(s.moderationList))
 	mux.HandleFunc("GET /moderation/{id}", withEventMap(s.protected(s.moderationDetail)))
-	mux.HandleFunc("POST /moderation/{id}/approve", s.protectedWithLimit(s.approveModeration, 320<<10))
+	mux.HandleFunc("POST /moderation/{id}/approve", s.protectedWithLimit(s.approveModeration, maxInfoscreenFormBytes))
 	mux.HandleFunc("POST /moderation/{id}/reject", s.protected(s.rejectModeration))
 	mux.HandleFunc("POST /clubs", s.protected(s.createClub))
 	mux.HandleFunc("GET /clubs/{id}", s.protected(s.clubDetail))
@@ -220,15 +232,16 @@ func (s *server) clubsMux() *http.ServeMux {
 	mux.HandleFunc("POST /logout", s.protectedClub(s.logout))
 	mux.HandleFunc("GET /{clubID}/events", s.protectedClub(s.clubEvents))
 	mux.HandleFunc("GET /{clubID}/events/new", withEventMap(s.protectedClub(s.clubNewEvent)))
-	mux.HandleFunc("POST /{clubID}/events/new", withEventMap(s.protectedClubWithLimit(s.clubNewEvent, 320<<10)))
+	mux.HandleFunc("POST /{clubID}/events/new", withEventMap(s.protectedClubWithLimit(s.clubNewEvent, maxInfoscreenFormBytes)))
 	mux.HandleFunc("GET /{clubID}/event-submissions/{reqID}", withEventMap(s.protectedClub(s.clubEditSubmission)))
-	mux.HandleFunc("POST /{clubID}/event-submissions/{reqID}", withEventMap(s.protectedClubWithLimit(s.clubEditSubmission, 320<<10)))
+	mux.HandleFunc("POST /{clubID}/event-submissions/{reqID}", withEventMap(s.protectedClubWithLimit(s.clubEditSubmission, maxInfoscreenFormBytes)))
 	mux.HandleFunc("POST /{clubID}/event-submissions/{reqID}/withdraw", s.protectedClub(s.clubWithdrawSubmission))
 	mux.HandleFunc("GET /{clubID}/events/{eventID}", withEventMap(s.protectedClub(s.clubProposeEventEdit)))
-	mux.HandleFunc("POST /{clubID}/events/{eventID}", withEventMap(s.protectedClubWithLimit(s.clubProposeEventEdit, 320<<10)))
+	mux.HandleFunc("POST /{clubID}/events/{eventID}", withEventMap(s.protectedClubWithLimit(s.clubProposeEventEdit, maxInfoscreenFormBytes)))
 	mux.HandleFunc("POST /{clubID}/events/{eventID}/unpublish", s.protectedClub(s.clubUnpublishEvent))
 	mux.HandleFunc("POST /{clubID}/event-images", s.protectedClubWithLimit(s.clubUploadEventImage, eventImageUploadLimit))
 	mux.HandleFunc("GET /{clubID}/events/duplicates", s.protectedClub(s.clubEventDuplicates))
+	mux.HandleFunc("GET /{clubID}/infoscreen-images/{file}", s.protectedClub(s.clubInfoscreenImage))
 	mux.HandleFunc("GET /{clubID}/feeds", s.protectedClub(s.clubFeeds))
 	mux.HandleFunc("POST /{clubID}/feeds/request", s.protectedClub(s.clubRequestFeed))
 	mux.HandleFunc("POST /{clubID}/feed-submissions/{reqID}/withdraw", s.protectedClub(s.clubWithdrawFeedSubmission))
@@ -263,7 +276,11 @@ func (s *server) handler() http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "same-origin")
-		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		timeout := 15 * time.Second
+		if r.Method == http.MethodPost && (strings.HasSuffix(r.URL.Path, "/newsspread") || strings.HasSuffix(r.URL.Path, "/approve")) {
+			timeout = 60 * time.Second
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), timeout)
 		defer cancel()
 		target.ServeHTTP(w, r.WithContext(ctx))
 	})
