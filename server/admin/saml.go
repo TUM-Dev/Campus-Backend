@@ -130,6 +130,11 @@ func newSAMLProvider(cfg Config, client *http.Client) (*samlProvider, error) {
 		IDPMetadata:                      idpMetadata,
 		AllowIDPInitiated:                false,
 		AssertionConsumerServiceBindings: []string{saml.HTTPPostBinding},
+		// The server runs behind a reverse proxy (Traefik), so r.RemoteAddr is the proxy's
+		// IP rather than the browser's, and dual-stack or VPN clients can legitimately reach
+		// the IdP and SP over different IPs. Disable SubjectConfirmationData/@Address matching;
+		// the flow is already bound by the encrypted __Host- cookie, RelayState, and InResponseTo.
+		ClientAddress: func(*http.Request) string { return "" },
 	}
 	if adminSP.GetSSOBindingLocation(saml.HTTPRedirectBinding) == "" {
 		return nil, fmt.Errorf("SAML IdP metadata does not advertise an HTTP-Redirect SSO endpoint")
@@ -379,7 +384,7 @@ func (s *server) samlACS(portal portalKind) http.HandlerFunc {
 		}
 		assertion, err := sp.ParseResponse(r, []string{flow.RequestID})
 		if err != nil {
-			log.WithError(err).Warn("admin SAML response validation failed")
+			log.WithField("portal", portal).WithError(samlValidationError(err)).Warn("admin SAML response validation failed")
 			http.Error(w, "SAML login failed.", http.StatusUnauthorized)
 			return
 		}
@@ -420,6 +425,14 @@ func (s *server) samlACS(portal portalKind) http.HandlerFunc {
 		}
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	}
+}
+
+func samlValidationError(err error) error {
+	var invalidResp *saml.InvalidResponseError
+	if errors.As(err, &invalidResp) && invalidResp.PrivateErr != nil {
+		return invalidResp.PrivateErr
+	}
+	return err
 }
 
 func findSAMLAttr(assertion *saml.Assertion, names ...string) string {
