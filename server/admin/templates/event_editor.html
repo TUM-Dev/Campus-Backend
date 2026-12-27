@@ -1,4 +1,4 @@
-{{define "event-image"}}<fieldset class="event-dates event-image" data-event-image>
+{{define "event-image"}}<fieldset class="event-dates event-section event-image" data-event-image>
     <legend>Image</legend>
     <input type="hidden" name="image" value="{{.Image}}" data-image-ref>
     <input type="file" id="image-file" accept="image/jpeg,image/png,image/gif,image/webp" data-image-file hidden>
@@ -6,52 +6,71 @@
       <strong>Drop an image here or choose a file</strong>
       <span class="muted">JPEG, PNG, GIF or WebP, at least 256 × 256 pixels</span>
     </button>
-    <div class="event-image-editor" data-image-editor{{if not .Image}} hidden{{end}}>
-      <div class="event-image-crop" data-image-crop>
-        <img src="{{.ImageSrc}}" alt="Event image" data-image-full>
-        <div class="event-image-frame" data-image-frame hidden></div>
+    <div class="event-media" data-image-editor{{if not .Image}} hidden{{end}}>
+      <img class="event-image-full" src="{{.ImageSrc}}" alt="Event image" data-image-full>
+      <div class="event-media-controls" data-image-details{{if not .Image}} hidden{{end}}>
+        <div class="form-field">
+          <label for="image_author">Image credit</label>
+          <input id="image_author" name="image_author" value="{{.ImageAuthor}}" maxlength="255" placeholder="Photographer or club" autocomplete="off" aria-describedby="image-author-help"{{if .Image}} required{{end}}>
+          <small id="image-author-help" class="muted">Images are published under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> with this credit. Upload only photos you took or may share under that license.</small>
+        </div>
+        <div class="event-image-actions" data-image-actions hidden>
+          <button type="button" class="button button-secondary" data-image-replace>Replace image</button>
+          <button type="button" class="button button-secondary" data-image-remove>Remove image</button>
+        </div>
       </div>
-      <figure class="event-image-marker" data-image-details{{if not .Image}} hidden{{end}}>
-        <canvas width="64" height="64" role="img" aria-label="Map marker preview" data-image-marker></canvas>
-        <figcaption class="muted">Map marker</figcaption>
-      </figure>
-    </div>
-    <div class="form-field" data-image-details{{if not .Image}} hidden{{end}}>
-      <label for="image_focus">Marker crop</label>
-      <input type="range" id="image_focus" name="image_focus" min="0" max="1000" step="10" value="{{or .ImageFocus "500"}}" aria-describedby="image-focus-help">
-      <small id="image-focus-help" class="muted">Drag the square on the image, or use this slider, to choose what the round map marker shows.</small>
-    </div>
-    <div class="form-field" data-image-details{{if not .Image}} hidden{{end}}>
-      <label for="image_author">Image credit</label>
-      <input id="image_author" name="image_author" value="{{.ImageAuthor}}" maxlength="255" placeholder="Photographer or club" autocomplete="off" aria-describedby="image-author-help"{{if .Image}} required{{end}}>
-      <small id="image-author-help" class="muted">Images are published under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> with this credit. Upload only photos you took or may share under that license.</small>
-    </div>
-    <div class="event-image-actions" data-image-actions hidden>
-      <button type="button" class="button button-secondary" data-image-replace>Replace image</button>
-      <button type="button" class="button button-secondary" data-image-remove>Remove image</button>
     </div>
     <p class="notice notice-warning event-image-status" data-image-status role="status" hidden></p>
-    <small id="image-help" class="muted">Optional. Shown with the event in the apps and as its marker on campus maps.</small>
+    <small id="image-help" class="muted">Optional. One image for every place the event appears. Choose what each place shows of it below.</small>
   </fieldset>{{end}}
 
-{{define "infoscreen-slide"}}<div class="event-image" data-slide>
-      <p class="notice event-image-status" data-slide-empty{{if .Image}} hidden{{end}}>Without an event image, the slide shows text only. Add an image to the event above to use it here.</p>
-      <div class="form-field"{{if not .Image}} hidden{{end}}>
-        <label for="infoscreen_slide">Slide layout</label>
-        <select id="infoscreen_slide" name="infoscreen_slide">
-          <option value="large"{{if eq .SlideLayout "large"}} selected{{end}}>Large image and text</option>
-          <option value="small"{{if eq .SlideLayout "small"}} selected{{end}}>Narrow image and text</option>
-          <option value=""{{if eq .SlideLayout ""}} selected{{end}}>Text only</option>
-        </select>
+{{define "event-map"}}<fieldset class="event-dates event-section">
+    <legend>Campus map</legend>
+    {{template "event-pin" .}}
+    <div data-crop>
+      <p class="notice event-image-status" data-crop-empty{{if .Image}} hidden{{end}}>Add an image above to use it as the map marker.</p>
+      <div class="event-media" data-crop-editor{{if not .Image}} hidden{{end}}>
+        <div class="event-image-crop" data-crop-stage>
+          <img src="{{.ImageSrc}}" alt="Event image, cropped for the map marker">
+          <div class="event-image-frame" data-crop-frame hidden></div>
+        </div>
+        <div class="event-media-controls">
+          <figure class="event-image-marker">
+            <canvas width="64" height="64" role="img" aria-label="Map marker preview" data-image-marker></canvas>
+            <figcaption class="muted">Map marker</figcaption>
+          </figure>
+          <div class="form-field" data-crop-field>
+            <label for="image_focus">Marker crop</label>
+            <input type="range" id="image_focus" name="image_focus" min="0" max="1000" step="10" value="{{or .ImageFocus "500"}}" aria-describedby="image-focus-help" data-crop-focus>
+            <small id="image-focus-help" class="muted">Drag the square on the image, or use this slider.</small>
+          </div>
+        </div>
       </div>
-      <div class="event-image-crop" data-image-crop{{if or (not .Image) (eq .SlideLayout "")}} hidden{{end}}>
-        <img src="{{.ImageSrc}}" alt="Event image on the slide" data-image-full>
-        <div class="event-image-frame" data-image-frame hidden></div>
-      </div>
-      <div class="form-field"{{if or (not .Image) (eq .SlideLayout "")}} hidden{{end}}>
-        <label for="infoscreen_slide_focus">Slide crop</label>
-        <input type="range" id="infoscreen_slide_focus" name="infoscreen_slide_focus" min="0" max="1000" step="10" value="{{.SlideFocus}}" aria-describedby="slide-focus-help">
-        <small id="slide-focus-help" class="muted">The slide uses the event image and its credit. Drag the frame, or use this slider, to choose what it shows. Images at least 1080 pixels tall look sharpest.</small>
+    </div>
+  </fieldset>{{end}}
+
+{{define "infoscreen-slide"}}<div data-crop>
+      <p class="notice event-image-status" data-crop-empty{{if .Image}} hidden{{end}}>Without an event image, the slide shows text only. Add an image above to use it here.</p>
+      <div class="event-media" data-crop-editor{{if not .Image}} hidden{{end}}>
+        <div class="event-image-crop" data-crop-stage>
+          <img src="{{.ImageSrc}}" alt="Event image, cropped for the Infoscreen slide">
+          <div class="event-image-frame" data-crop-frame hidden></div>
+        </div>
+        <div class="event-media-controls">
+          <div class="form-field">
+            <label for="infoscreen_slide">Slide layout</label>
+            <select id="infoscreen_slide" name="infoscreen_slide" data-crop-layout>
+              <option value="large"{{if eq .SlideLayout "large"}} selected{{end}}>Large image and text</option>
+              <option value="small"{{if eq .SlideLayout "small"}} selected{{end}}>Narrow image and text</option>
+              <option value=""{{if eq .SlideLayout ""}} selected{{end}}>Text only</option>
+            </select>
+          </div>
+          <div class="form-field" data-crop-field>
+            <label for="infoscreen_slide_focus">Slide crop</label>
+            <input type="range" id="infoscreen_slide_focus" name="infoscreen_slide_focus" min="0" max="1000" step="10" value="{{.SlideFocus}}" aria-describedby="slide-focus-help" data-crop-focus>
+            <small id="slide-focus-help" class="muted">Drag the frame on the image, or use this slider. Images at least 1080 pixels tall look sharpest.</small>
+          </div>
+        </div>
       </div>
     </div>{{end}}
 
@@ -140,13 +159,13 @@
         <input id="location" name="location" list="locations" value="{{.SharedLocation}}" maxlength="512">
       </div>
     </div>
-    {{template "event-pin" .}}
     <div class="form-field"><label for="link">Event or registration link</label>
       <input type="url" name="link" id="link" value="{{.SharedLink}}" placeholder="https://…" maxlength="512">
     </div>
   </fieldset>
-  {{template "event-image" .}}
   {{template "event-schedule" .}}
+  {{template "event-image" .}}
+  {{template "event-map" .}}
   <div class="notice notice-warning event-blockers" data-blockers role="status" hidden><p>Before you can save:</p><ul></ul></div>
   <div class="form-actions">
     <button class="button button-secondary" name="action" value="preview" data-fallback-preview>Preview</button>
@@ -194,9 +213,10 @@
   {{if .NewsSpreadID}}
     <p>This event has been submitted to TUM NewsSpread.{{if .NewsSpreadURL}} <a href="{{.NewsSpreadURL}}" target="_blank" rel="noopener noreferrer">Open in NewsSpread ↗</a>{{end}}</p>
   {{else if .Input.Published}}
+    <p class="muted">Publishes the saved event. Save any changes above first.</p>
     <form method="post" class="source-form" action="/events/{{.Input.ID}}/newsspread">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
-      <p class="muted">Publishes the saved event. Save any changes above first.</p>
+      {{template "infoscreen-slide" .SavedInput}}
       <div class="form-field">
         <span class="field-label">Campuses</span>
         {{template "infoscreen-campuses-all"}}
@@ -205,7 +225,6 @@
         <div class="form-field"><label for="ns_show_from">Show from (optional)</label><input type="date" id="ns_show_from" name="infoscreen_show_from"></div>
         <div class="form-field"><label for="ns_show_until">Show until (optional)</label><input type="date" id="ns_show_until" name="infoscreen_show_until"></div>
       </div>
-      {{template "infoscreen-slide" .SavedInput}}
       <div class="form-field"><label for="ns_link">Short Infoscreen link (&lt; 40 chars, optional)</label><input id="ns_link" name="infoscreen_link" maxlength="39" placeholder="go.tum.de/event"><small class="muted">Leave blank to reuse the event link if under 40 characters.</small></div>
       <div class="form-actions">
         <button class="button button-primary">Publish to TUM Infoscreens</button>

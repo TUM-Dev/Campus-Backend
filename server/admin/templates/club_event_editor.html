@@ -35,15 +35,17 @@
       <div class="form-field"><label for="organizer">Organizer</label><input id="organizer" name="organizer" maxlength="255" value="{{.SharedOrganizer}}"></div>
       <div class="form-field"><label for="location">Location</label><input id="location" name="location" list="locations" maxlength="512" value="{{.SharedLocation}}"></div>
     </div>
-    {{template "event-pin" .}}
     <div class="form-field"><label for="link">Event or registration link</label><input type="url" name="link" id="link" value="{{.SharedLink}}" placeholder="https://…" maxlength="512"></div>
   </fieldset>
-  {{template "event-image" .}}
   {{template "event-schedule" .}}
+  {{template "event-image" .}}
+  {{template "event-map" .}}
   {{if $.NewsSpreadEnabled}}
-  <fieldset class="event-dates event-details">
-    <legend>TUM Infoscreens (optional)</legend>
+  <fieldset class="event-dates event-section event-infoscreens">
+    <legend>TUM Infoscreens</legend>
     <label class="checkbox"><input type="checkbox" name="infoscreen_enabled" {{if and .Infoscreen .Infoscreen.Enabled}}checked{{end}}> Request display on TUM Infoscreens</label>
+    <div class="event-infoscreen-options">
+    {{template "infoscreen-slide" .}}
     <div class="form-field">
       <span class="field-label">Campuses</span>
       {{template "infoscreen-campuses" .Infoscreen}}
@@ -53,8 +55,8 @@
       <div class="form-field"><label for="infoscreen_show_from">Show from (optional)</label><input type="date" id="infoscreen_show_from" name="infoscreen_show_from" value="{{with .Infoscreen}}{{.ShowFrom}}{{end}}"></div>
       <div class="form-field"><label for="infoscreen_show_until">Show until (optional)</label><input type="date" id="infoscreen_show_until" name="infoscreen_show_until" value="{{with .Infoscreen}}{{.ShowUntil}}{{end}}"></div>
     </div>
-    {{template "infoscreen-slide" .}}
     <div class="form-field"><label for="infoscreen_link">Short Infoscreen link (&lt; 40 chars, optional)</label><input id="infoscreen_link" name="infoscreen_link" maxlength="39" placeholder="go.tum.de/event" value="{{with .Infoscreen}}{{.Link}}{{end}}"><small class="muted">Leave blank to reuse the event link if under 40 characters.</small></div>
+    </div>
   </fieldset>
   {{end}}
   {{end}}

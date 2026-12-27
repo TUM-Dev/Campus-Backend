@@ -161,7 +161,7 @@ func TestNewsSpreadEventWorkflow(t *testing.T) {
 	require.NoError(t, db.Order("id DESC").First(&modReq).Error)
 	reopened, err := goquery.NewDocumentFromReader(clubsRequest(handler, http.MethodGet, resp.Header().Get("Location"), nil, alphaCookie).Body)
 	require.NoError(t, err)
-	require.Equal(t, photo.URL, reopened.Find("[data-slide] img").AttrOr("src", ""))
+	require.Equal(t, photo.URL, reopened.Find("[data-crop]:has(#infoscreen_slide) img").AttrOr("src", ""))
 	require.Equal(t, "large", reopened.Find("#infoscreen_slide option[selected]").AttrOr("value", ""))
 	require.Equal(t, "1000", reopened.Find("#infoscreen_slide_focus").AttrOr("value", ""))
 	require.Equal(t, "0", reopened.Find("#image_focus").AttrOr("value", ""))
@@ -262,7 +262,7 @@ func TestInfoscreenSlideNeedsAnEventImage(t *testing.T) {
 		"csrf": {session.CSRFToken}, "infoscreen_slide": {"large"}, "infoscreen_slide_focus": {"500"},
 	}, cookie)
 
-	require.Contains(t, editor.Find("[data-slide-empty]:not([hidden])").Text(), "the slide shows text only")
+	require.Contains(t, editor.Find("[data-crop-empty]:not([hidden])").Text(), "the slide shows text only")
 	require.Equal(t, fmt.Sprintf("/events/%d?newsspread=1", event.ID), published.Header().Get("Location"))
 	require.Equal(t, newsspread.TemplateMeldungTextOnly, fake.lastForm(t).Get("data[Newsitem][template_id]"))
 	require.Empty(t, fake.images)

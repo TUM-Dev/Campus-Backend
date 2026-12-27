@@ -92,23 +92,29 @@ async function prepareUpload(file) {
   return blob;
 }
 
-// setupCropper keeps a frame over the image in step with its focus slider and
-// lets people drag it. aspect returns the frame's width / height, or 0 to hide it.
-function setupCropper(crop, focusInput, aspect, onLayout) {
-  const full = crop.querySelector('[data-image-full]');
-  const frame = crop.querySelector('[data-image-frame]');
+// setupCrop lets people choose what a map marker or an Infoscreen slide shows
+// of the event image: a frame over the image, in step with a slider.
+function setupCrop(root) {
+  const form = root.closest('form');
+  const stage = root.querySelector('[data-crop-stage]');
+  const img = stage.querySelector('img');
+  const frame = root.querySelector('[data-crop-frame]');
+  const focusInput = root.querySelector('[data-crop-focus]');
+  const layoutSelect = root.querySelector('[data-crop-layout]');
+  const marker = root.querySelector('[data-image-marker]');
 
   // The largest frame that fits, and how far it can move in each direction.
   function fit(w, h) {
-    const width = Math.min(w, h * aspect());
-    const height = width / aspect();
+    const aspect = layoutSelect ? SLIDE_ASPECT[layoutSelect.value] : 1;
+    const width = Math.min(w, h * aspect);
+    const height = width / aspect;
     return { width, height, spareX: w - width, spareY: h - height };
   }
 
   function layout() {
-    const w = full.clientWidth;
-    const h = full.clientHeight;
-    frame.hidden = !w || !aspect();
+    const w = img.clientWidth;
+    const h = img.clientHeight;
+    frame.hidden = !w;
     if (frame.hidden) {
       return;
     }
@@ -118,12 +124,27 @@ function setupCropper(crop, focusInput, aspect, onLayout) {
     frame.style.height = `${height}px`;
     frame.style.left = `${(spareX * focus) / FOCUS_MAX}px`;
     frame.style.top = `${(spareY * focus) / FOCUS_MAX}px`;
-    onLayout?.(focus);
+    if (marker) {
+      drawMarker(marker, img, focus);
+    }
+  }
+
+  function sync() {
+    const hasImage = Boolean(img.getAttribute('src'));
+    root.querySelector('[data-crop-empty]').hidden = hasImage;
+    root.querySelector('[data-crop-editor]').hidden = !hasImage;
+    const textOnly = Boolean(layoutSelect) && !layoutSelect.value;
+    stage.hidden = textOnly;
+    // An image that already has the frame's shape has nothing to crop. The
+    // hidden slider still submits.
+    const { spareX, spareY } = fit(img.naturalWidth, img.naturalHeight);
+    root.querySelector('[data-crop-field]').hidden = textOnly || (img.naturalWidth > 0 && Math.max(spareX, spareY) < 1);
+    layout();
   }
 
   // Drag the frame, or click where it should be centred.
   function moveFrame(event) {
-    const rect = full.getBoundingClientRect();
+    const rect = img.getBoundingClientRect();
     const { width, height, spareX, spareY } = fit(rect.width, rect.height);
     const horizontal = spareX > spareY;
     const spare = horizontal ? spareX : spareY;
@@ -132,33 +153,44 @@ function setupCropper(crop, focusInput, aspect, onLayout) {
     }
     const start = horizontal ? event.clientX - rect.left - width / 2 : event.clientY - rect.top - height / 2;
     focusInput.value = String(Math.round(Math.min(Math.max(start / spare, 0), 1) * FOCUS_MAX));
-    layout();
     focusInput.dispatchEvent(new Event('input', { bubbles: true }));
   }
-  crop.addEventListener('pointerdown', (event) => {
+  stage.addEventListener('pointerdown', (event) => {
     if (frame.hidden || event.button !== 0) {
       return;
     }
     event.preventDefault();
-    crop.setPointerCapture(event.pointerId);
+    stage.setPointerCapture(event.pointerId);
     moveFrame(event);
   });
-  crop.addEventListener('pointermove', (event) => {
-    if (crop.hasPointerCapture(event.pointerId)) {
+  stage.addEventListener('pointermove', (event) => {
+    if (stage.hasPointerCapture(event.pointerId)) {
       moveFrame(event);
     }
   });
-  focusInput.addEventListener('input', layout);
-  new ResizeObserver(layout).observe(full);
 
-  return {
-    layout,
-    // An image that already has the frame's shape has nothing to crop.
-    croppable() {
-      const { spareX, spareY } = fit(full.naturalWidth, full.naturalHeight);
-      return Math.max(spareX, spareY) >= 1;
-    },
-  };
+  // Follow the image picker. The admin's Infoscreen form has none: it sends the saved event.
+  const ref = form.querySelector('[data-image-ref]');
+  if (ref) {
+    form.addEventListener('input', () => {
+      const src = ref.value ? encodeURI(`/files/${ref.value}`) : '';
+      if (src === (img.getAttribute('src') || '')) {
+        return;
+      }
+      if (src) {
+        img.src = src;
+      } else {
+        img.removeAttribute('src');
+      }
+      focusInput.value = String(FOCUS_MAX / 2);
+      sync();
+    });
+  }
+  focusInput.addEventListener('input', layout);
+  layoutSelect?.addEventListener('change', sync);
+  img.addEventListener('load', sync);
+  new ResizeObserver(layout).observe(img);
+  sync();
 }
 
 function setupEditor(root) {
@@ -168,20 +200,11 @@ function setupEditor(root) {
   const drop = root.querySelector('[data-image-drop]');
   const editor = root.querySelector('[data-image-editor]');
   const full = root.querySelector('[data-image-full]');
-  const marker = root.querySelector('[data-image-marker]');
   const actions = root.querySelector('[data-image-actions]');
   const status = root.querySelector('[data-image-status]');
-  const focusInput = form.querySelector('#image_focus');
-  const focusField = focusInput.closest('.form-field');
   const author = form.querySelector('#image_author');
-  const details = root.querySelectorAll('[data-image-details]');
+  const details = root.querySelector('[data-image-details]');
   let uploading = false;
-  const cropper = setupCropper(
-    root.querySelector('[data-image-crop]'),
-    focusInput,
-    () => (ref.value && !uploading ? 1 : 0),
-    (focus) => drawMarker(marker, full, focus),
-  );
 
   // The editor lists this message while the credit is missing.
   function checkAuthor() {
@@ -215,16 +238,9 @@ function setupEditor(root) {
     drop.hidden = hasImage;
     editor.hidden = !hasImage;
     actions.hidden = !hasImage || uploading;
-    for (const el of details) {
-      el.hidden = !uploaded;
-    }
+    details.hidden = !uploaded;
     author.required = uploaded;
     checkAuthor();
-    // The hidden slider still submits.
-    if (uploaded && full.naturalWidth && !cropper.croppable()) {
-      focusField.hidden = true;
-    }
-    cropper.layout();
   }
 
   async function upload(file) {
@@ -277,12 +293,11 @@ function setupEditor(root) {
     }
     setUploading(false);
     ref.value = result.image;
-    focusInput.value = String(FOCUS_MAX / 2);
     full.addEventListener('load', () => URL.revokeObjectURL(local), { once: true });
     full.src = result.url;
     sync();
     changed();
-    showStatus(author.value.trim() ? 'Image uploaded.' : 'Image uploaded. Add the image credit below.', false);
+    showStatus(author.value.trim() ? 'Image uploaded.' : 'Image uploaded. Add the image credit.', false);
   }
 
   author.addEventListener('input', () => {
@@ -331,55 +346,13 @@ function setupEditor(root) {
     }
   });
 
-  full.addEventListener('load', sync);
-
   sync();
   changed();
-}
-
-// setupSlide crops the event image for the Infoscreen slide.
-function setupSlide(root) {
-  const form = root.closest('form');
-  const layoutSelect = form.querySelector('#infoscreen_slide');
-  const focusInput = form.querySelector('#infoscreen_slide_focus');
-  const crop = root.querySelector('[data-image-crop]');
-  const full = root.querySelector('[data-image-full]');
-  const cropper = setupCropper(crop, focusInput, () => SLIDE_ASPECT[layoutSelect.value] || 0);
-
-  function sync() {
-    const hasImage = Boolean(full.getAttribute('src'));
-    root.querySelector('[data-slide-empty]').hidden = hasImage;
-    layoutSelect.closest('.form-field').hidden = !hasImage;
-    crop.hidden = !hasImage || !layoutSelect.value;
-    focusInput.closest('.form-field').hidden = crop.hidden || (full.naturalWidth > 0 && !cropper.croppable());
-    cropper.layout();
-  }
-
-  // Follow the image picker. The admin form has none: it sends the saved event.
-  const ref = form.querySelector('[data-image-ref]');
-  if (ref) {
-    form.addEventListener('input', () => {
-      const src = ref.value ? encodeURI(`/files/${ref.value}`) : '';
-      if (src === (full.getAttribute('src') || '')) {
-        return;
-      }
-      if (src) {
-        full.src = src;
-      } else {
-        full.removeAttribute('src');
-      }
-      focusInput.value = String(FOCUS_MAX / 2);
-      sync();
-    });
-  }
-  layoutSelect.addEventListener('change', sync);
-  full.addEventListener('load', sync);
-  sync();
 }
 
 for (const root of document.querySelectorAll('[data-event-image]')) {
   setupEditor(root);
 }
-for (const root of document.querySelectorAll('[data-slide]')) {
-  setupSlide(root);
+for (const root of document.querySelectorAll('[data-crop]')) {
+  setupCrop(root);
 }
