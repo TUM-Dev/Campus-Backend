@@ -1,26 +1,16 @@
 package admin
 
 import (
-	"bytes"
 	"cmp"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"mime/multipart"
 	"net/http"
-	"os"
-	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
-	"github.com/TUM-Dev/Campus-Backend/server/backend/cron"
 	"github.com/TUM-Dev/Campus-Backend/server/internal/newsspread"
 	"github.com/TUM-Dev/Campus-Backend/server/model"
 	"github.com/guregu/null"
@@ -29,13 +19,13 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+// Slide layouts with an image. An empty Slide is a text-only slide.
 const (
-	maxInfoscreenImageBytes = 10 << 20
-	maxInfoscreenFormBytes  = 12 << 20
+	slideLarge = "large"
+	slideSmall = "small"
 )
 
 var (
-	reInfoscreenFilename = regexp.MustCompile(`^[0-9a-f]{32}\.(png|jpg)$`)
 	errEventNotPublished = errors.New("publish this event before sending it to TUM Infoscreens")
 	errNewsSpreadExists  = errors.New("this event has already been published to TUM Infoscreens")
 )
@@ -60,15 +50,44 @@ func (p defaultNewsSpreadPublisher) PublishSlide(ctx context.Context, req newssp
 }
 
 type infoscreenInput struct {
-	Enabled     bool     `json:"enabled"`
-	Campuses    []string `json:"campuses,omitempty"`
-	ShowFrom    string   `json:"show_from,omitempty"`
-	ShowUntil   string   `json:"show_until,omitempty"`
-	Copyright   string   `json:"copyright,omitempty"`
-	Link        string   `json:"link,omitempty"`
-	ImageFile   string   `json:"image_file,omitempty"`
-	ImageWidth  int      `json:"image_width,omitempty"`
-	ImageHeight int      `json:"image_height,omitempty"`
+	Enabled   bool     `json:"enabled"`
+	Campuses  []string `json:"campuses,omitempty"`
+	ShowFrom  string   `json:"show_from,omitempty"`
+	ShowUntil string   `json:"show_until,omitempty"`
+	Link      string   `json:"link,omitempty"`
+	// The slide shows the event image, cropped at SlideFocus (0 to 1000).
+	Slide      string `json:"slide,omitempty"`
+	SlideFocus int    `json:"slide_focus,omitempty"`
+}
+
+// slideImage is the size of the slide's image, or nil for a text-only slide.
+func (i *infoscreenInput) slideImage() *newsspread.ImageInfo {
+	if i == nil {
+		return nil
+	}
+	switch i.Slide {
+	case slideLarge:
+		return &newsspread.ImageInfo{Width: newsspread.LargeImageWidth, Height: newsspread.SlideImageHeight}
+	case slideSmall:
+		return &newsspread.ImageInfo{Width: newsspread.SmallImageWidth, Height: newsspread.SlideImageHeight}
+	}
+	return nil
+}
+
+// SlideLayout is the layout the editors preselect: large, unless the club
+// chose another one for its image.
+func (input eventInput) SlideLayout() string {
+	if input.Infoscreen == nil || input.Image == "" {
+		return slideLarge
+	}
+	return input.Infoscreen.Slide
+}
+
+func (input eventInput) SlideFocus() int {
+	if input.Infoscreen == nil || input.Image == "" {
+		return model.EventImageFocusMax / 2
+	}
+	return input.Infoscreen.SlideFocus
 }
 
 func (i *infoscreenInput) HasCampus(code string) bool {
@@ -96,17 +115,17 @@ func (i *infoscreenInput) CampusesLabel() string {
 }
 
 func (i *infoscreenInput) TemplateLabel() string {
-	if i == nil || i.ImageFile == "" {
+	size := i.slideImage()
+	if size == nil {
 		return "Text only"
 	}
-	if newsspread.RecommendedMeldungTemplate(&newsspread.ImageInfo{Width: i.ImageWidth, Height: i.ImageHeight}) == newsspread.TemplateMeldungSmallImg {
-		return fmt.Sprintf("Small image (%d×%d)", i.ImageWidth, i.ImageHeight)
+	if i.Slide == slideSmall {
+		return fmt.Sprintf("Small image (%d×%d)", size.Width, size.Height)
 	}
-	return fmt.Sprintf("Large image (%d×%d)", i.ImageWidth, i.ImageHeight)
+	return fmt.Sprintf("Large image (%d×%d)", size.Width, size.Height)
 }
 
 func (s *server) newsSpreadEnabled() bool { return s.newsSpread != nil && s.newsSpread.Enabled() }
-func infoscreenStorageDir() string        { return filepath.Join(cron.StorageDir, "infoscreen") }
 
 func parseInfoscreenCampuses(raw []string) ([]string, error) {
 	allowed := map[string]bool{"mu": true, "ga": true, "fs": true, "hn": true}
@@ -144,6 +163,12 @@ func readInfoscreenOptions(r *http.Request, forceEnabled bool) (*infoscreenInput
 	if err != nil {
 		return nil, err
 	}
+	switch len(campuses) {
+	case 0:
+		return nil, errors.New("choose at least one Infoscreen campus")
+	case len(newsspread.CampusMixes):
+		campuses = nil // all campuses
+	}
 	showFrom, err := validateOptionalDate(r.PostForm.Get("infoscreen_show_from"), "Infoscreen start")
 	if err != nil {
 		return nil, err
@@ -155,125 +180,19 @@ func readInfoscreenOptions(r *http.Request, forceEnabled bool) (*infoscreenInput
 	if showFrom != "" && showUntil != "" && showUntil < showFrom {
 		return nil, errors.New("choose an Infoscreen end date on or after the start date")
 	}
-	copyright := strings.TrimSpace(r.PostForm.Get("infoscreen_copyright"))
-	if utf8.RuneCountInString(copyright) > 255 {
-		return nil, errors.New("shorten the Infoscreen copyright notice to 255 characters or fewer")
+	slide := r.PostForm.Get("infoscreen_slide")
+	if slide != "" && slide != slideLarge && slide != slideSmall {
+		return nil, errors.New("choose an Infoscreen slide layout")
+	}
+	focus, ok := parseImageFocus(r.PostForm.Get("infoscreen_slide_focus"))
+	if !ok {
+		return nil, errors.New("choose the Infoscreen slide crop again")
 	}
 	link := newsspread.FormatDisplayLink(r.PostForm.Get("infoscreen_link"))
 	if err := newsspread.ValidateDisplayLink(link); err != nil {
 		return nil, errors.New("enter a short Infoscreen link of fewer than 40 characters without spaces")
 	}
-	return &infoscreenInput{Enabled: true, Campuses: campuses, ShowFrom: showFrom, ShowUntil: showUntil, Copyright: copyright, Link: link}, nil
-}
-
-func readInfoscreenForm(r *http.Request, prev *infoscreenInput, forceEnabled bool) (*infoscreenInput, error) {
-	in, err := readInfoscreenOptions(r, forceEnabled)
-	if err != nil || in == nil {
-		return in, err
-	}
-	if prev != nil && r.PostForm.Get("infoscreen_remove_image") != "on" && reInfoscreenFilename.MatchString(prev.ImageFile) {
-		in.ImageFile, in.ImageWidth, in.ImageHeight = prev.ImageFile, prev.ImageWidth, prev.ImageHeight
-	}
-	if r.MultipartForm != nil && len(r.MultipartForm.File["infoscreen_image"]) > 0 {
-		var err error
-		if in.ImageFile, in.ImageWidth, in.ImageHeight, err = saveInfoscreenUpload(r.MultipartForm.File["infoscreen_image"][0]); err != nil {
-			return nil, err
-		}
-	}
-	return in, nil
-}
-
-func saveInfoscreenUpload(hdr *multipart.FileHeader) (string, int, int, error) {
-	if hdr.Size > maxInfoscreenImageBytes {
-		return "", 0, 0, errors.New("upload an Infoscreen image of 10 MiB or smaller")
-	}
-	f, err := hdr.Open()
-	if err != nil {
-		return "", 0, 0, errors.New("read the uploaded Infoscreen image")
-	}
-	defer func() { _ = f.Close() }()
-	data, err := io.ReadAll(io.LimitReader(f, maxInfoscreenImageBytes+1))
-	if err != nil || len(data) > maxInfoscreenImageBytes {
-		return "", 0, 0, errors.New("upload an Infoscreen image of 10 MiB or smaller")
-	}
-	ext := map[string]string{"image/png": ".png", "image/jpeg": ".jpg"}[http.DetectContentType(data)]
-	if ext == "" {
-		return "", 0, 0, errors.New("upload a PNG or JPEG Infoscreen image")
-	}
-	info, err := newsspread.InspectImage(bytes.NewReader(data))
-	if err != nil || info.Width <= 0 || info.Height <= 0 {
-		return "", 0, 0, errors.New("upload a valid PNG or JPEG Infoscreen image")
-	}
-	if err := newsspread.ValidateSlideImage(info); err != nil {
-		return "", 0, 0, fmt.Errorf("upload an Infoscreen image of exactly 922×1080 or 384×1080 pixels (got %d×%d)", info.Width, info.Height)
-	}
-	var randBytes [16]byte
-	if _, err := rand.Read(randBytes[:]); err != nil {
-		return "", 0, 0, fmt.Errorf("generate infoscreen filename: %w", err)
-	}
-	name, dir := hex.EncodeToString(randBytes[:])+ext, infoscreenStorageDir()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", 0, 0, fmt.Errorf("create infoscreen directory: %w", err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
-		return "", 0, 0, fmt.Errorf("save infoscreen image: %w", err)
-	}
-	return name, info.Width, info.Height, nil
-}
-
-func serveInfoscreenFile(w http.ResponseWriter, r *http.Request, name string) {
-	if !reInfoscreenFilename.MatchString(name) {
-		http.NotFound(w, r)
-		return
-	}
-	fullPath := filepath.Join(infoscreenStorageDir(), name)
-	if _, err := os.Stat(fullPath); errors.Is(err, os.ErrNotExist) {
-		http.NotFound(w, r)
-		return
-	} else if err != nil {
-		http.Error(w, "Could not load image.", http.StatusInternalServerError)
-		return
-	}
-	ct := "image/jpeg"
-	if strings.HasSuffix(name, ".png") {
-		ct = "image/png"
-	}
-	w.Header().Set("Content-Type", ct)
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	http.ServeFile(w, r, fullPath)
-}
-
-func (s *server) adminInfoscreenImage(w http.ResponseWriter, r *http.Request, _ model.AdminSession) {
-	serveInfoscreenFile(w, r, r.PathValue("file"))
-}
-
-func (s *server) clubInfoscreenImage(w http.ResponseWriter, r *http.Request, session model.AdminSession) {
-	club, _, ok := s.resolveClub(w, r, session)
-	if !ok {
-		return
-	}
-	name := r.PathValue("file")
-	if !reInfoscreenFilename.MatchString(name) {
-		http.NotFound(w, r)
-		return
-	}
-	var payloads []string
-	if err := s.db.WithContext(r.Context()).Model(&model.ModerationRequest{}).
-		Where("club_id = ? AND kind IN ? AND payload LIKE ?", club.ID,
-			[]string{model.ModerationKindEventCreate, model.ModerationKindEventUpdate},
-			"%"+name+"%").
-		Pluck("payload", &payloads).Error; err != nil {
-		s.internalError(w, err)
-		return
-	}
-	for _, raw := range payloads {
-		var in eventInput
-		if json.Unmarshal([]byte(raw), &in) == nil && in.Infoscreen != nil && in.Infoscreen.ImageFile == name {
-			serveInfoscreenFile(w, r, name)
-			return
-		}
-	}
-	http.NotFound(w, r)
+	return &infoscreenInput{Enabled: true, Campuses: campuses, ShowFrom: showFrom, ShowUntil: showUntil, Link: link, Slide: slide, SlideFocus: focus}, nil
 }
 
 func (s *server) buildNewsSpreadRequest(ev model.Event, in *infoscreenInput) (newsspread.CreateMeldungRequest, error) {
@@ -297,10 +216,7 @@ func (s *server) buildNewsSpreadRequest(ev model.Event, in *infoscreenInput) (ne
 	if desc := strings.TrimSpace(cmp.Or(ev.Description, ev.DescriptionEN.String)); desc != "" {
 		infotext += "\n\n" + desc
 	}
-	var imgInfo *newsspread.ImageInfo
-	if in != nil && in.ImageFile != "" {
-		imgInfo = &newsspread.ImageInfo{Width: in.ImageWidth, Height: in.ImageHeight}
-	}
+	slide := in.slideImage()
 	link := ""
 	if in != nil && in.Link != "" {
 		link = newsspread.FormatDisplayLink(in.Link)
@@ -312,12 +228,14 @@ func (s *server) buildNewsSpreadRequest(ev model.Event, in *infoscreenInput) (ne
 	}
 	req := newsspread.CreateMeldungRequest{
 		Title: title, SlideTitle: title, Infotext: infotext, Link: link,
-		TemplateID:    newsspread.RecommendedMeldungTemplate(imgInfo),
+		TemplateID:    newsspread.RecommendedMeldungTemplate(slide),
 		PublishModeID: newsspread.PublishModeActive, ChannelMixIDs: mixes,
 		Note: fmt.Sprintf("Campus-Backend event #%d", ev.ID),
 	}
+	if slide != nil {
+		req.Copyright = ev.ImageAuthor.String
+	}
 	if in != nil {
-		req.Copyright = in.Copyright
 		if in.ShowFrom != "" {
 			req.PublishOn = in.ShowFrom + " 00:00:00"
 		}
@@ -334,7 +252,7 @@ func (s *server) publishEventToNewsSpread(ctx context.Context, subject string, e
 	}
 	db := s.db.WithContext(ctx)
 	var ev model.Event
-	if err := db.First(&ev, eventID).Error; err != nil {
+	if err := db.Preload("File").First(&ev, eventID).Error; err != nil {
 		return nil, err
 	}
 	if ev.SourceID.Valid {
@@ -346,22 +264,21 @@ func (s *server) publishEventToNewsSpread(ctx context.Context, subject string, e
 	if ev.NewsSpreadID.Valid {
 		return nil, errNewsSpreadExists
 	}
+	if in != nil && ev.File == nil {
+		in.Slide = ""
+	}
 	req, err := s.buildNewsSpreadRequest(ev, in)
 	if err != nil {
 		return nil, err
 	}
 	var imgReader io.Reader
 	var imgName string
-	if in != nil && in.ImageFile != "" {
-		if !reInfoscreenFilename.MatchString(in.ImageFile) {
-			return nil, errors.New("invalid Infoscreen image reference")
-		}
-		f, err := os.Open(filepath.Join(infoscreenStorageDir(), in.ImageFile))
+	if size := in.slideImage(); size != nil {
+		slide, err := eventSlideImage(ev.File, size.Width, size.Height, int64(in.SlideFocus))
 		if err != nil {
-			return nil, fmt.Errorf("open infoscreen image: %w", err)
+			return nil, fmt.Errorf("crop infoscreen slide: %w", err)
 		}
-		defer func() { _ = f.Close() }()
-		imgReader, imgName = f, in.ImageFile
+		imgReader, imgName = slide, fmt.Sprintf("event-%d.jpg", ev.ID)
 	}
 	created, err := s.newsSpread.PublishSlide(ctx, req, imgName, imgReader)
 	if err != nil {
@@ -396,7 +313,7 @@ func (s *server) publishEventNewsSpread(w http.ResponseWriter, r *http.Request, 
 		http.Error(w, "Invalid event ID.", http.StatusBadRequest)
 		return
 	}
-	in, err := readInfoscreenForm(r, nil, true)
+	in, err := readInfoscreenOptions(r, true)
 	if err != nil {
 		http.Error(w, "Please "+err.Error()+".", http.StatusBadRequest)
 		return

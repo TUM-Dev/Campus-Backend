@@ -45,9 +45,7 @@ function fail(container, message) {
 }
 
 function setup(maplibregl, container) {
-  const field = container.closest('.event-pin');
   const input = container.dataset.pinMap ? document.getElementById(container.dataset.pinMap) : null;
-  const clear = field && field.querySelector('[data-pin-clear]');
   const hint = container.querySelector('[data-pin-hint]');
   const initial = parsePin(input ? input.value : container.dataset.pin || '');
 
@@ -99,9 +97,6 @@ function setup(maplibregl, container) {
     if (hint) {
       hint.hidden = placed;
     }
-    if (clear) {
-      clear.hidden = !placed && !(input && input.value.trim());
-    }
   }
   if (initial) {
     show(initial);
@@ -130,7 +125,6 @@ function setup(maplibregl, container) {
     const { lng, lat } = marker.getLngLat();
     write([lng, lat]);
   });
-  input.addEventListener('input', sync);
   input.addEventListener('change', () => {
     const pin = parsePin(input.value);
     if (pin) {
@@ -141,14 +135,6 @@ function setup(maplibregl, container) {
       hide();
     }
   });
-  if (clear) {
-    clear.addEventListener('click', () => {
-      input.value = '';
-      hide();
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      input.focus();
-    });
-  }
 }
 
 // The editor lists this message while the coordinates cannot be read.
@@ -182,7 +168,7 @@ function setupPinSuggestion(input) {
     suggested = input.value;
     input.dispatchEvent(new Event('change', { bubbles: true }));
     input.dispatchEvent(new Event('input', { bubbles: true }));
-    note.textContent = `Placed the pin where the last event at “${name}” was. Move or remove it if this event is elsewhere.`;
+    note.textContent = `Placed the pin where the last event at “${name}” was. Move it if this event is elsewhere.`;
     note.hidden = false;
   }
   location.addEventListener('input', suggest);
@@ -219,11 +205,14 @@ function formatRange(startDate, startTime, endDate, endTime) {
 }
 
 // setupMapPreview shows the event as NavigaTUM will, which lists only events
-// with a pin, an image and an end time. Below 900px the preview sits above the
-// form, so it starts closed and loads the map once opened.
+// with a pin, an image and an end time. The form lists what is missing.
+// Below 900px the preview sits above the form, so it starts closed and loads
+// the map once opened.
 function setupMapPreview(loadMaps, section) {
   section.open = matchMedia('(min-width: 901px)').matches;
   const form = section.closest('.event-editor').querySelector('form');
+  const toggle = form.elements.navigatum;
+  const notice = form.querySelector('[data-navigatum-missing]');
   const readiness = section.querySelector('[data-map-readiness]');
   const frame = section.querySelector('[data-map-preview-frame]');
   const value = (id) => (document.getElementById(id)?.value || '').trim();
@@ -303,14 +292,18 @@ function setupMapPreview(loadMaps, section) {
     if (!value('end_time') || !value('start_time')) {
       missing.push('an end time');
     }
-    if (missing.length || failed) {
-      frame.hidden = true;
-      readiness.textContent = failed
-        ? 'The campus map preview could not be loaded.'
-        : `Campus maps show events that have a map pin, an image and an end time. Still missing: ${missing.join(', ')}.`;
+    notice.hidden = missing.length === 0;
+    notice.textContent = `NavigaTUM does not show this event yet. Still missing: ${missing.join(', ')}.`;
+    section.hidden = !toggle.checked || missing.length > 0;
+    if (section.hidden) {
       return;
     }
-    readiness.textContent = 'This is how the event appears on campus maps: a photo marker with its popup.';
+    if (failed) {
+      frame.hidden = true;
+      readiness.textContent = 'The campus map preview could not be loaded.';
+      return;
+    }
+    readiness.textContent = 'This is how the event appears on NavigaTUM: a photo marker with its popup.';
     frame.hidden = false;
     if (!section.open) {
       return;

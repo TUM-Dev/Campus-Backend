@@ -11,6 +11,26 @@
     el.hidden = true;
   }
 
+  // Fields of a place the event is not published to are neither checked nor
+  // sent. The stylesheet hides them.
+  for (const toggle of document.querySelectorAll('[data-publish-toggle]')) {
+    const options = toggle.closest('.event-publish').querySelector('[data-publish-options]');
+    const sync = () => {
+      options.disabled = !toggle.checked;
+    };
+    toggle.addEventListener('input', sync);
+    sync();
+  }
+
+  for (const group of document.querySelectorAll('.event-publish .checkbox-group')) {
+    const campuses = Array.from(group.querySelectorAll('input'));
+    const check = () => {
+      campuses[0].setCustomValidity(campuses.some((el) => el.checked) ? '' : 'Choose at least one Infoscreen campus.');
+    };
+    group.addEventListener('input', check);
+    check();
+  }
+
   const imageRef = form.querySelector('[data-image-ref]');
 
   function imageSrc() {
@@ -562,8 +582,11 @@
     } else if (endTime && parseDate(startDate) && `${endDate || startDate}T${endTime}` <= `${startDate}T${startTime}`) {
       reasons.push('Choose an end after the start.');
     }
+    if (form.elements.navigatum.checked && !fieldValue('pin')) {
+      reasons.push('Place the map pin, or untick “Publish to NavigaTUM”.');
+    }
     for (const el of form.elements) {
-      if (el.validity && el.validity.customError && !el.closest('[hidden]')) {
+      if (el.willValidate && el.validity.customError && !el.closest('[hidden]')) {
         reasons.push(el.validationMessage);
       }
     }

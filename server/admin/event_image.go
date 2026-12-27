@@ -164,22 +164,46 @@ func ensureEventThumbnail(file *model.File, focus int64) error {
 	if _, err := os.Stat(filepath.Join(cron.StorageDir, filepath.FromSlash(name))); err == nil {
 		return nil
 	}
-	img, err := imaging.Open(filepath.Join(cron.StorageDir, filepath.FromSlash(file.Path+file.Name)))
+	img, err := openEventImage(file)
 	if err != nil {
 		return err
 	}
-	side := min(img.Bounds().Dx(), img.Bounds().Dy())
-	offset := image.Point{}
-	if overflow := img.Bounds().Dx() - side; overflow > 0 {
-		offset.X = int(int64(overflow) * focus / model.EventImageFocusMax)
-	} else {
-		offset.Y = int(int64(img.Bounds().Dy()-side) * focus / model.EventImageFocusMax)
-	}
-	crop := imaging.Crop(img, image.Rectangle{Min: offset, Max: offset.Add(image.Pt(side, side))})
-	if side > eventThumbSide {
+	crop := cropAtFocus(img, 1, 1, focus)
+	if crop.Bounds().Dx() > eventThumbSide {
 		crop = imaging.Resize(crop, eventThumbSide, eventThumbSide, imaging.Lanczos)
 	}
 	return writeEventImage(name, crop)
+}
+
+func openEventImage(file *model.File) (image.Image, error) {
+	return imaging.Open(filepath.Join(cron.StorageDir, filepath.FromSlash(file.Path+file.Name)))
+}
+
+// cropAtFocus cuts the largest ratioW:ratioH area out of img. focus places it
+// along the side that is too long, like the frame in event_image.js.
+func cropAtFocus(img image.Image, ratioW, ratioH int, focus int64) *image.NRGBA {
+	w, h := img.Bounds().Dx(), img.Bounds().Dy()
+	size := image.Pt(min(w, h*ratioW/ratioH), min(h, w*ratioH/ratioW))
+	offset := image.Pt(
+		int(int64(w-size.X)*focus/model.EventImageFocusMax),
+		int(int64(h-size.Y)*focus/model.EventImageFocusMax),
+	)
+	return imaging.Crop(img, image.Rectangle{Min: offset, Max: offset.Add(size)})
+}
+
+// eventSlideImage cuts the event image to the exact size of an Infoscreen
+// slide. Small images are scaled up, because NewsSpread accepts no other size.
+func eventSlideImage(file *model.File, width, height int, focus int64) (io.Reader, error) {
+	img, err := openEventImage(file)
+	if err != nil {
+		return nil, err
+	}
+	slide := imaging.Resize(cropAtFocus(img, width, height, focus), width, height, imaging.Lanczos)
+	var buf bytes.Buffer
+	if err := imaging.Encode(&buf, slide, imaging.JPEG, imaging.JPEGQuality(90)); err != nil {
+		return nil, err
+	}
+	return &buf, nil
 }
 
 // ImageSrc is the URL of Image on the dashboard hosts.
@@ -200,14 +224,20 @@ func (input eventInput) eventImageFields() (author null.String, focus null.Int, 
 	if utf8.RuneCountInString(input.ImageAuthor) > 255 {
 		return author, focus, errors.New("shorten the image credit to 255 characters or fewer")
 	}
-	value := model.EventImageFocusMax / 2
-	if input.ImageFocus != "" {
-		value, err = strconv.Atoi(input.ImageFocus)
-		if err != nil || value < 0 || value > model.EventImageFocusMax {
-			return author, focus, errors.New("choose the map marker crop again")
-		}
+	value, ok := parseImageFocus(input.ImageFocus)
+	if !ok {
+		return author, focus, errors.New("choose the map marker crop again")
 	}
 	return null.StringFrom(input.ImageAuthor), null.IntFrom(int64(value)), nil
+}
+
+// parseImageFocus reads a crop slider. A missing value centres the crop.
+func parseImageFocus(raw string) (focus int, ok bool) {
+	if raw == "" {
+		return model.EventImageFocusMax / 2, true
+	}
+	focus, err := strconv.Atoi(raw)
+	return focus, err == nil && focus >= 0 && focus <= model.EventImageFocusMax
 }
 
 func imageReference(file *model.File) string {

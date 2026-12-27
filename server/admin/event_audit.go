@@ -29,6 +29,7 @@ type eventInput struct {
 	ImageFocus  string `json:"image_focus,omitempty"`
 	ImageAuthor string `json:"image_author,omitempty"`
 	pinText     string
+	navigaTUM   bool // ticked in the submitted form
 
 	Infoscreen *infoscreenInput `json:"infoscreen,omitempty"`
 }
@@ -108,7 +109,6 @@ func (change eventChange) describe(view *auditEntry) bool {
 			{"Infoscreen campuses", "", after.Infoscreen.CampusesLabel()},
 			{"Infoscreen template", "", after.Infoscreen.TemplateLabel()},
 			{"Infoscreen dates", "", dates},
-			{"Infoscreen copyright", "", after.Infoscreen.Copyright},
 			{"Infoscreen link", "", after.Infoscreen.Link},
 		})
 	}

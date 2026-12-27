@@ -52,9 +52,8 @@ type moderationDetailPage struct {
 	IsFeed          bool
 	CanModerate     bool
 
-	NewsSpreadEnabled  bool
-	Infoscreen         *infoscreenInput
-	InfoscreenImageURL string
+	NewsSpreadEnabled bool
+	Infoscreen        *infoscreenInput
 }
 
 func moderationSummaryTitle(req model.ModerationRequest) string {
@@ -178,9 +177,6 @@ func (s *server) moderationDetail(w http.ResponseWriter, r *http.Request, sessio
 		}
 		if in.Infoscreen != nil && in.Infoscreen.Enabled {
 			data.Infoscreen = in.Infoscreen
-			if in.Infoscreen.ImageFile != "" {
-				data.InfoscreenImageURL = "/infoscreen-images/" + in.Infoscreen.ImageFile
-			}
 		}
 		if ev, err := in.event(s.eventZone); err == nil {
 			preview := s.eventView(ev)
@@ -386,12 +382,7 @@ func (s *server) approveModeration(w http.ResponseWriter, r *http.Request, sessi
 				return
 			}
 			if approvedInfoscreen != nil {
-				opts.ImageFile = approvedInfoscreen.ImageFile
-				opts.ImageWidth = approvedInfoscreen.ImageWidth
-				opts.ImageHeight = approvedInfoscreen.ImageHeight
-				if opts.Copyright == "" {
-					opts.Copyright = approvedInfoscreen.Copyright
-				}
+				opts.Slide, opts.SlideFocus = approvedInfoscreen.Slide, approvedInfoscreen.SlideFocus
 				if opts.Link == "" {
 					opts.Link = approvedInfoscreen.Link
 				}

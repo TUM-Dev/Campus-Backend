@@ -3,44 +3,32 @@ package admin
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"image"
-	"image/color"
 	"image/jpeg"
-	"image/png"
 	"io"
-	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/PuerkitoBio/goquery"
 	"github.com/TUM-Dev/Campus-Backend/server/backend/cron"
 	"github.com/TUM-Dev/Campus-Backend/server/internal/newsspread"
 	"github.com/TUM-Dev/Campus-Backend/server/model"
 	"github.com/TUM-Dev/Campus-Backend/server/utils"
 	"github.com/crewjam/saml"
+	"github.com/disintegration/imaging"
 	"github.com/guregu/null"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
-
-func encodeTestImage(t *testing.T, format string, w, h int) []byte {
-	t.Helper()
-	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	img.Set(0, 0, color.RGBA{R: 0, G: 93, B: 179, A: 255})
-	var buf bytes.Buffer
-	if format == "png" {
-		require.NoError(t, png.Encode(&buf, img))
-	} else {
-		require.NoError(t, jpeg.Encode(&buf, img, nil))
-	}
-	return buf.Bytes()
-}
 
 type fakeNewsSpread struct {
 	server *httptest.Server
@@ -48,7 +36,7 @@ type fakeNewsSpread struct {
 	fail   bool
 	nextID int
 	forms  []string
-	images []string
+	images []image.Image
 }
 
 func newFakeNewsSpread(t *testing.T) *fakeNewsSpread {
@@ -68,12 +56,17 @@ func newFakeNewsSpread(t *testing.T) *fakeNewsSpread {
 			http.SetCookie(w, &http.Cookie{Name: "CAKEPHP", Value: "sess", Path: "/"})
 			http.Redirect(w, r, "/newsitems", http.StatusFound)
 		case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/bilder/htmluploadbb/"):
-			_, hdr, err := r.FormFile("files[]")
+			file, _, err := r.FormFile("files[]")
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
-			f.images = append(f.images, hdr.Filename)
+			img, err := jpeg.Decode(file)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			f.images = append(f.images, img)
 			_, _ = w.Write([]byte(`{"files":[{"id":55}]}`))
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/newsitems/add/"):
 			_, _ = w.Write([]byte(`<form id="NewsitemAddForm" action="/newsitems/add"><input type="hidden" name="data[Newsitem][mo]" value="0"><input type="checkbox" name="data[Newsitem][mo]" value="on" checked></form>`))
@@ -92,116 +85,99 @@ func newFakeNewsSpread(t *testing.T) *fakeNewsSpread {
 	return f
 }
 
-func multipartRequest(t *testing.T, handler http.Handler, origin, path string, fields map[string][]string, fileField, filename string, fileData []byte, cookie *http.Cookie) *httptest.ResponseRecorder {
+// newsSpreadHandler serves both portals with NewsSpread publishing to fake.
+func newsSpreadHandler(t *testing.T, db *gorm.DB, fake *fakeNewsSpread) http.Handler {
 	t.Helper()
-	var body bytes.Buffer
-	mw := multipart.NewWriter(&body)
-	for k, vals := range fields {
-		for _, v := range vals {
-			require.NoError(t, mw.WriteField(k, v))
-		}
-	}
-	if fileField != "" {
-		part, err := mw.CreateFormFile(fileField, filename)
-		require.NoError(t, err)
-		_, err = part.Write(fileData)
-		require.NoError(t, err)
-	}
-	require.NoError(t, mw.Close())
-
-	req := httptest.NewRequest(http.MethodPost, origin+path, &body)
-	req.Header.Set("Content-Type", mw.FormDataContentType())
-	req.Header.Set("Origin", origin)
-	if cookie != nil {
-		req.AddCookie(cookie)
-	}
-	resp := httptest.NewRecorder()
-	handler.ServeHTTP(resp, req)
-	return resp
-}
-
-func TestNewsSpreadEventWorkflow(t *testing.T) {
-	oldStorage := cron.StorageDir
-	cron.StorageDir = t.TempDir()
-	t.Cleanup(func() { cron.StorageDir = oldStorage })
-
-	fake := newFakeNewsSpread(t)
-	db := utils.SetupTestContainer(context.Background(), t)
 	_, _, certPEM, keyPEM := generateTestCertAndKey(t, "admin.example")
 	idp := &saml.EntityDescriptor{
 		EntityID:          testIdPEntityID,
 		IDPSSODescriptors: []saml.IDPSSODescriptor{{SingleSignOnServices: []saml.Endpoint{{Binding: saml.HTTPRedirectBinding, Location: "https://idp.example/sso"}}}},
 	}
-	cfg := Config{
+	handler, err := New(db, cron.New(db), "test", Config{
 		BaseURL: "https://admin.example", ClubsBaseURL: "https://clubs.example", AllowedSubjects: []string{"admin@tum.de"},
 		SAML:       SAMLConfig{CertPEM: certPEM, KeyPEM: keyPEM, idpMetadata: idp},
 		NewsSpread: newsspread.Config{BaseURL: fake.server.URL, Username: "bot", Password: "secret", ChannelID: "500", MandantID: "42", AbsenderID: "7"},
-	}
-	handler, err := New(db, cron.New(db), "test", cfg)
+	})
 	require.NoError(t, err)
+	return handler
+}
+
+func (f *fakeNewsSpread) lastForm(t *testing.T) url.Values {
+	t.Helper()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	require.NotEmpty(t, f.forms)
+	form, err := url.ParseQuery(f.forms[len(f.forms)-1])
+	require.NoError(t, err)
+	return form
+}
+
+func TestNewsSpreadEventWorkflow(t *testing.T) {
+	useEventStorage(t)
+	fake := newFakeNewsSpread(t)
+	db := utils.SetupTestContainer(context.Background(), t)
+	handler := newsSpreadHandler(t, db, fake)
 	sessions := newSAMLSessions(db, testIdPEntityID)
-	clubA, clubB := model.ClubAccount{Name: "Club Alpha", AddedBy: "admin@tum.de"}, model.ClubAccount{Name: "Club Beta", AddedBy: "admin@tum.de"}
+	clubA := model.ClubAccount{Name: "Club Alpha", AddedBy: "admin@tum.de"}
 	require.NoError(t, db.Create(&clubA).Error)
-	require.NoError(t, db.Create(&clubB).Error)
 	require.NoError(t, db.Create(&model.ClubMember{ClubID: clubA.ID, Subject: "alpha@tum.de"}).Error)
-	require.NoError(t, db.Create(&model.ClubMember{ClubID: clubB.ID, Subject: "beta@tum.de"}).Error)
 	adminCookie, adminSess := startSession(t, db, sessions, "admin@tum.de", "Admin")
 	alphaCookie, alphaSess := startSession(t, db, sessions, "alpha@tum.de", "Alpha")
-	betaCookie, _ := startSession(t, db, sessions, "beta@tum.de", "Beta")
 
-	// Reject non-image upload, wrong slide dimensions, and >= 40-char short link.
-	bad := multipartRequest(t, handler, "https://clubs.example", fmt.Sprintf("/%d/events/new", clubA.ID), map[string][]string{
-		"csrf": {alphaSess.CSRFToken}, "action": {"submit"}, "title": {"Bad Upload"},
-		"start_date": {"2027-06-10"}, "infoscreen_enabled": {"on"},
-	}, "infoscreen_image", "notes.txt", []byte("not an image"), alphaCookie)
-	require.Equal(t, http.StatusBadRequest, bad.Code)
-	require.Contains(t, bad.Body.String(), "PNG or JPEG")
-	badDim := multipartRequest(t, handler, "https://clubs.example", fmt.Sprintf("/%d/events/new", clubA.ID), map[string][]string{
-		"csrf": {alphaSess.CSRFToken}, "action": {"submit"}, "title": {"Bad Size"},
-		"start_date": {"2027-06-10"}, "infoscreen_enabled": {"on"},
-	}, "infoscreen_image", "bad.png", encodeTestImage(t, "png", 800, 600), alphaCookie)
-	require.Equal(t, http.StatusBadRequest, badDim.Code)
-	require.Contains(t, badDim.Body.String(), "922×1080 or 384×1080")
-	badLink := multipartRequest(t, handler, "https://clubs.example", fmt.Sprintf("/%d/events/new", clubA.ID), map[string][]string{
+	newEvent := fmt.Sprintf("/%d/events/new", clubA.ID)
+	badLayout := clubsRequest(handler, http.MethodPost, newEvent, url.Values{
+		"csrf": {alphaSess.CSRFToken}, "action": {"submit"}, "title": {"Bad Layout"},
+		"start_date": {"2027-06-10"}, "infoscreen_enabled": {"on"}, "infoscreen_campuses": {"mu", "ga", "fs", "hn"}, "infoscreen_slide": {"huge"},
+	}, alphaCookie)
+	require.Equal(t, http.StatusBadRequest, badLayout.Code)
+	require.Contains(t, badLayout.Body.String(), "choose an Infoscreen slide layout")
+	badCrop := clubsRequest(handler, http.MethodPost, newEvent, url.Values{
+		"csrf": {alphaSess.CSRFToken}, "action": {"submit"}, "title": {"Bad Crop"},
+		"start_date": {"2027-06-10"}, "infoscreen_enabled": {"on"}, "infoscreen_campuses": {"mu", "ga", "fs", "hn"}, "infoscreen_slide": {"large"}, "infoscreen_slide_focus": {"1001"},
+	}, alphaCookie)
+	require.Equal(t, http.StatusBadRequest, badCrop.Code)
+	require.Contains(t, badCrop.Body.String(), "choose the Infoscreen slide crop again")
+	badLink := clubsRequest(handler, http.MethodPost, newEvent, url.Values{
 		"csrf": {alphaSess.CSRFToken}, "action": {"submit"}, "title": {"Bad Link"},
-		"start_date": {"2027-06-10"}, "infoscreen_enabled": {"on"}, "infoscreen_link": {"https://" + strings.Repeat("x", 40)},
-	}, "", "", nil, alphaCookie)
+		"start_date": {"2027-06-10"}, "infoscreen_enabled": {"on"}, "infoscreen_campuses": {"mu", "ga", "fs", "hn"}, "infoscreen_link": {"https://" + strings.Repeat("x", 40)},
+	}, alphaCookie)
 	require.Equal(t, http.StatusBadRequest, badLink.Code)
 	require.Contains(t, badLink.Body.String(), "40 characters")
 
-	// Club A submits event with opt-in Infoscreen request + 922x1080 PNG.
-	resp := multipartRequest(t, handler, "https://clubs.example", fmt.Sprintf("/%d/events/new", clubA.ID), map[string][]string{
+	// Club A uploads one photo: the map marker shows its left end, the slide its right end.
+	photo := uploaded(t, uploadRequest(handler, fmt.Sprintf("https://clubs.example/%d/event-images", clubA.ID), "https://clubs.example", alphaSess.CSRFToken, bandImage(t, 1800, 600), alphaCookie))
+	resp := clubsRequest(handler, http.MethodPost, newEvent, url.Values{
 		"csrf": {alphaSess.CSRFToken}, "action": {"submit"}, "title": {"Robotics Demo"},
 		"description": {"Live robots in MW"}, "organizer": {"Club Alpha"}, "location": {"MW 1801"},
 		"link": {"https://tum.app/robotics"}, "start_date": {"2027-06-10"}, "start_time": {"18:00"},
+		"image": {photo.Image}, "image_focus": {"0"}, "image_author": {"Club Alpha"},
 		"infoscreen_enabled": {"on"}, "infoscreen_campuses": {"ga", "mu"},
 		"infoscreen_show_from": {"2027-06-01"}, "infoscreen_show_until": {"2027-06-10"},
-		"infoscreen_copyright": {"Photo: Club Alpha"},
-	}, "infoscreen_image", "poster.png", encodeTestImage(t, "png", 922, 1080), alphaCookie)
-	require.Equal(t, http.StatusSeeOther, resp.Code)
+		"infoscreen_slide": {"large"}, "infoscreen_slide_focus": {"1000"},
+	}, alphaCookie)
+	require.Equal(t, http.StatusSeeOther, resp.Code, resp.Body.String())
 
 	var modReq model.ModerationRequest
 	require.NoError(t, db.Order("id DESC").First(&modReq).Error)
-	var in eventInput
-	require.NoError(t, json.Unmarshal([]byte(modReq.Payload), &in))
-	require.NotNil(t, in.Infoscreen)
-	require.Equal(t, 922, in.Infoscreen.ImageWidth)
-	require.Equal(t, 1080, in.Infoscreen.ImageHeight)
-	require.NotEmpty(t, in.Infoscreen.ImageFile)
-
-	// Image served to owning club and admin, blocked for Club B.
-	imgPath := fmt.Sprintf("/%d/infoscreen-images/%s", clubA.ID, in.Infoscreen.ImageFile)
-	require.Equal(t, http.StatusOK, clubsRequest(handler, http.MethodGet, imgPath, nil, alphaCookie).Code)
-	require.Equal(t, http.StatusForbidden, clubsRequest(handler, http.MethodGet, imgPath, nil, betaCookie).Code)
-	require.Equal(t, http.StatusNotFound, clubsRequest(handler, http.MethodGet, fmt.Sprintf("/%d/infoscreen-images/%s", clubB.ID, in.Infoscreen.ImageFile), nil, betaCookie).Code)
-	require.Equal(t, http.StatusOK, adminRequest(handler, http.MethodGet, "/infoscreen-images/"+in.Infoscreen.ImageFile, nil, adminCookie).Code)
+	reopened, err := goquery.NewDocumentFromReader(clubsRequest(handler, http.MethodGet, resp.Header().Get("Location"), nil, alphaCookie).Body)
+	require.NoError(t, err)
+	require.Equal(t, photo.URL, reopened.Find("[data-crop]:has(#infoscreen_slide) img").AttrOr("src", ""))
+	require.Equal(t, "large", reopened.Find("#infoscreen_slide option[selected]").AttrOr("value", ""))
+	require.Equal(t, "1000", reopened.Find("#infoscreen_slide_focus").AttrOr("value", ""))
+	require.Equal(t, "0", reopened.Find("#image_focus").AttrOr("value", ""))
+	require.Zero(t, reopened.Find("input[name=infoscreen_image]").Length())
 
 	// Moderation detail shows request metadata and pre-checked publish box.
 	detail := adminRequest(handler, http.MethodGet, fmt.Sprintf("/moderation/%d", modReq.ID), nil, adminCookie)
 	require.Equal(t, http.StatusOK, detail.Code)
 	require.Contains(t, detail.Body.String(), "Large image (922×1080)")
-	require.Contains(t, detail.Body.String(), "Garching, Munich")
-	require.Contains(t, detail.Body.String(), "Photo: Club Alpha")
+	detailPage, err := goquery.NewDocumentFromReader(detail.Body)
+	require.NoError(t, err)
+	require.Equal(t, []string{"mu", "ga"}, detailPage.Find("input[name=infoscreen_campuses][checked]").Map(func(_ int, campus *goquery.Selection) string {
+		return campus.AttrOr("value", "")
+	}))
+	require.Equal(t, photo.URL, detailPage.Find(".infoscreen-slide-large").AttrOr("src", ""))
+	require.Equal(t, "1000", detailPage.Find(".infoscreen-slide-large").AttrOr("data-slide-focus", ""))
 
 	// Approve and publish to NewsSpread (active, template 1278).
 	approveResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/moderation/%d/approve", modReq.ID), url.Values{
@@ -220,27 +196,36 @@ func TestNewsSpreadEventWorkflow(t *testing.T) {
 	fake.mu.Lock()
 	require.Len(t, fake.forms, 1)
 	form0 := fake.forms[0]
+	require.Len(t, fake.images, 1)
+	slide := fake.images[0]
 	fake.mu.Unlock()
+	require.Equal(t, image.Rect(0, 0, 922, 1080), slide.Bounds())
+	require.Equal(t, "blue", centreColor(slide))
+	marker, err := imaging.Open(filepath.Join(cron.StorageDir, path.Dir(photo.Image), "thumb-0.jpg"))
+	require.NoError(t, err)
+	require.Equal(t, "red", centreColor(marker))
+	require.Contains(t, form0, "data%5BNewsitem%5D%5Bcopyright%5D=Club+Alpha")
 	require.Contains(t, form0, "data%5BNewsitem%5D%5Btemplate_id%5D=1278")
 	require.Contains(t, form0, "data%5BNewsitem%5D%5Bpublishmode_id%5D=1")
 	require.Contains(t, form0, "data%5BNewsitem%5D%5Bpublishon%5D=2027-06-02+00%3A00%3A00")
 
 	// Duplicate and draft publishes return 409 Conflict.
-	dup := multipartRequest(t, handler, "https://admin.example", fmt.Sprintf("/events/%d/newsspread", ev.ID), map[string][]string{"csrf": {adminSess.CSRFToken}}, "", "", nil, adminCookie)
+	dup := adminRequest(handler, http.MethodPost, fmt.Sprintf("/events/%d/newsspread", ev.ID), url.Values{"csrf": {adminSess.CSRFToken}, "infoscreen_campuses": {"mu", "ga", "fs", "hn"}}, adminCookie)
 	require.Equal(t, http.StatusConflict, dup.Code)
 	draft := model.Event{Title: "Draft Event", StartsAt: time.Date(2027, 7, 1, 18, 0, 0, 0, time.UTC)}
 	require.NoError(t, db.Create(&draft).Error)
-	require.Equal(t, http.StatusConflict, multipartRequest(t, handler, "https://admin.example", fmt.Sprintf("/events/%d/newsspread", draft.ID), map[string][]string{"csrf": {adminSess.CSRFToken}}, "", "", nil, adminCookie).Code)
+	require.Equal(t, http.StatusConflict, adminRequest(handler, http.MethodPost, fmt.Sprintf("/events/%d/newsspread", draft.ID), url.Values{"csrf": {adminSess.CSRFToken}, "infoscreen_campuses": {"mu", "ga", "fs", "hn"}}, adminCookie).Code)
 
-	// Direct publish: text-only with long event link omitted (1276) and small 384x1080 JPEG with short override (1277).
+	// Direct publish: text-only with long event link omitted (1276) and the narrow layout with short override (1277).
 	longURL := "https://tum.app/events/" + strings.Repeat("very-long-slug-", 3)
 	textEv := model.Event{Title: "Text Only", StartsAt: time.Date(2027, 7, 2, 18, 0, 0, 0, time.UTC), Published: true, Link: null.StringFrom(longURL)}
-	smallEv := model.Event{Title: "Small Poster", StartsAt: time.Date(2027, 7, 3, 18, 0, 0, 0, time.UTC), Published: true, Link: null.StringFrom(longURL)}
+	smallEv := model.Event{Title: "Small Poster", StartsAt: time.Date(2027, 7, 3, 18, 0, 0, 0, time.UTC), Published: true, Link: null.StringFrom(longURL),
+		FileID: null.IntFrom(uploadedFile(t, db, photo).File), ImageFocus: null.IntFrom(500), ImageAuthor: null.StringFrom("Club Alpha")}
 	require.NoError(t, db.Create(&textEv).Error)
 	require.NoError(t, db.Create(&smallEv).Error)
-	textResp := multipartRequest(t, handler, "https://admin.example", fmt.Sprintf("/events/%d/newsspread", textEv.ID), map[string][]string{"csrf": {adminSess.CSRFToken}, "infoscreen_campuses": {"fs"}}, "", "", nil, adminCookie)
+	textResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/events/%d/newsspread", textEv.ID), url.Values{"csrf": {adminSess.CSRFToken}, "infoscreen_campuses": {"fs"}}, adminCookie)
 	require.Equal(t, "/events/"+strconv.FormatInt(textEv.ID, 10)+"?newsspread=1", textResp.Header().Get("Location"))
-	smallResp := multipartRequest(t, handler, "https://admin.example", fmt.Sprintf("/events/%d/newsspread", smallEv.ID), map[string][]string{"csrf": {adminSess.CSRFToken}, "infoscreen_link": {"https://go.tum.de/demo/"}}, "infoscreen_image", "small.jpg", encodeTestImage(t, "jpg", 384, 1080), adminCookie)
+	smallResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/events/%d/newsspread", smallEv.ID), url.Values{"csrf": {adminSess.CSRFToken}, "infoscreen_campuses": {"mu", "ga", "fs", "hn"}, "infoscreen_link": {"https://go.tum.de/demo/"}, "infoscreen_slide": {"small"}, "infoscreen_slide_focus": {"500"}}, adminCookie)
 	require.Equal(t, "/events/"+strconv.FormatInt(smallEv.ID, 10)+"?newsspread=1", smallResp.Header().Get("Location"))
 
 	fake.mu.Lock()
@@ -249,14 +234,86 @@ func TestNewsSpreadEventWorkflow(t *testing.T) {
 	require.Contains(t, fake.forms[1], "data%5BNewsitem%5D%5BtemplatevarsArray%5D%5Bverlinkung%5D=&")
 	require.Contains(t, fake.forms[2], "data%5BNewsitem%5D%5Btemplate_id%5D=1277")
 	require.Contains(t, fake.forms[2], "data%5BNewsitem%5D%5BtemplatevarsArray%5D%5Bverlinkung%5D=go.tum.de%2Fdemo")
+	require.Len(t, fake.images, 2)
+	require.Equal(t, image.Rect(0, 0, 384, 1080), fake.images[1].Bounds())
+	require.Equal(t, "green", centreColor(fake.images[1]))
 	fake.fail = true
 	fake.mu.Unlock()
 
 	// Upstream NewsSpread failure redirects with error flag and leaves DB column null.
 	failEv := model.Event{Title: "Fail Event", StartsAt: time.Date(2027, 7, 4, 18, 0, 0, 0, time.UTC), Published: true}
 	require.NoError(t, db.Create(&failEv).Error)
-	failResp := multipartRequest(t, handler, "https://admin.example", fmt.Sprintf("/events/%d/newsspread", failEv.ID), map[string][]string{"csrf": {adminSess.CSRFToken}}, "", "", nil, adminCookie)
+	failResp := adminRequest(handler, http.MethodPost, fmt.Sprintf("/events/%d/newsspread", failEv.ID), url.Values{"csrf": {adminSess.CSRFToken}, "infoscreen_campuses": {"mu", "ga", "fs", "hn"}}, adminCookie)
 	require.Equal(t, "/events/"+strconv.FormatInt(failEv.ID, 10)+"?newsspread_error=1", failResp.Header().Get("Location"))
 	require.NoError(t, db.First(&failEv, failEv.ID).Error)
 	require.False(t, failEv.NewsSpreadID.Valid)
+}
+
+func TestClubChoosesInfoscreenCampuses(t *testing.T) {
+	db := utils.SetupTestContainer(t.Context(), t)
+	handler := newsSpreadHandler(t, db, newFakeNewsSpread(t))
+	club := model.ClubAccount{Name: "Fachschaft Maschinenbau", AddedBy: "admin@tum.de"}
+	require.NoError(t, db.Create(&club).Error)
+	require.NoError(t, db.Create(&model.ClubMember{ClubID: club.ID, Subject: "rep@tum.de"}).Error)
+	cookie, session := startSession(t, db, newSAMLSessions(db, testIdPEntityID), "rep@tum.de", "Rep")
+	newEvent := fmt.Sprintf("/%d/events/new", club.ID)
+
+	editor, err := goquery.NewDocumentFromReader(clubsRequest(handler, http.MethodGet, newEvent, nil, cookie).Body)
+	require.NoError(t, err)
+	require.Equal(t, 4, editor.Find("input[name=infoscreen_campuses][checked]").Length())
+
+	none := clubsRequest(handler, http.MethodPost, newEvent, url.Values{
+		"csrf": {session.CSRFToken}, "action": {"submit"}, "title": {"GARNIX Open Air"},
+		"start_date": {"2027-06-15"}, "infoscreen_enabled": {"on"},
+	}, cookie)
+	require.Equal(t, http.StatusBadRequest, none.Code)
+	require.Contains(t, none.Body.String(), "choose at least one Infoscreen campus")
+
+	all := clubsRequest(handler, http.MethodPost, newEvent, url.Values{
+		"csrf": {session.CSRFToken}, "action": {"submit"}, "title": {"GARNIX Open Air"},
+		"start_date": {"2027-06-15"}, "infoscreen_enabled": {"on"}, "infoscreen_campuses": {"mu", "ga", "fs", "hn"},
+	}, cookie)
+	require.Equal(t, http.StatusSeeOther, all.Code, all.Body.String())
+	var request model.ModerationRequest
+	require.NoError(t, db.First(&request, "club_id = ?", club.ID).Error)
+	require.Contains(t, request.Payload, `"infoscreen":{"enabled":true`)
+	require.NotContains(t, request.Payload, "campuses")
+}
+
+func TestInfoscreenSlideNeedsAnEventImage(t *testing.T) {
+	useEventStorage(t)
+	fake := newFakeNewsSpread(t)
+	db := utils.SetupTestContainer(t.Context(), t)
+	handler := newsSpreadHandler(t, db, fake)
+	cookie, session := startSession(t, db, newSAMLSessions(db, testIdPEntityID), "admin@tum.de", "Admin")
+	event := model.Event{Title: "Vollversammlung", StartsAt: time.Date(2027, 6, 14, 14, 0, 0, 0, time.UTC), Published: true}
+	require.NoError(t, db.Create(&event).Error)
+
+	editor, err := goquery.NewDocumentFromReader(adminRequest(handler, http.MethodGet, fmt.Sprintf("/events/%d", event.ID), nil, cookie).Body)
+	require.NoError(t, err)
+	published := adminRequest(handler, http.MethodPost, fmt.Sprintf("/events/%d/newsspread", event.ID), url.Values{
+		"csrf": {session.CSRFToken}, "infoscreen_campuses": {"mu", "ga", "fs", "hn"}, "infoscreen_slide": {"large"}, "infoscreen_slide_focus": {"500"},
+	}, cookie)
+
+	require.Contains(t, editor.Find("[data-crop-empty]:not([hidden])").Text(), "the slide shows text only")
+	require.Equal(t, fmt.Sprintf("/events/%d?newsspread=1", event.ID), published.Header().Get("Location"))
+	require.Equal(t, newsspread.TemplateMeldungTextOnly, fake.lastForm(t).Get("data[Newsitem][template_id]"))
+	require.Empty(t, fake.images)
+}
+
+func TestInfoscreenSlideKeepsTheWholeOfAReadyMadePoster(t *testing.T) {
+	poster, err := imaging.Decode(bytes.NewReader(bandImage(t, 922, 1080)))
+	require.NoError(t, err)
+
+	require.Equal(t, image.Pt(922, 1080), cropAtFocus(poster, 922, 1080, 1000).Bounds().Size())
+}
+
+func TestInfoscreenSlideCropsTallPhotosAlongTheHeight(t *testing.T) {
+	photo, err := imaging.Decode(bytes.NewReader(bandImage(t, 600, 1800)))
+	require.NoError(t, err)
+
+	require.Equal(t, image.Pt(600, 702), cropAtFocus(photo, 922, 1080, 0).Bounds().Size())
+	require.Equal(t, "red", centreColor(cropAtFocus(photo, 922, 1080, 0)))
+	require.Equal(t, "green", centreColor(cropAtFocus(photo, 922, 1080, 500)))
+	require.Equal(t, "blue", centreColor(cropAtFocus(photo, 922, 1080, 1000)))
 }

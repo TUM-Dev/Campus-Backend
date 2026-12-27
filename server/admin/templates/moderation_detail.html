@@ -1,5 +1,7 @@
 {{define "diff-image"}}{{if .}}<a href="/files/{{.}}" target="_blank" rel="noopener"><img class="moderation-diff-image" src="/files/{{.}}" alt="Event image"></a>{{else}}<span class="muted">None</span>{{end}}{{end}}
 
+{{define "requested-slide"}}{{if .Infoscreen.Slide}}{{with .EventPreview}}<img class="infoscreen-slide infoscreen-slide-{{$.Infoscreen.Slide}}" src="{{.ImageURL}}" alt="Image on the requested slide" data-slide-focus="{{$.Infoscreen.SlideFocus}}">{{end}}{{end}}{{end}}
+
 {{define "moderation-detail"}}{{template "header" .}}
 <div class="event-heading">
   <div><a href="/moderation">← Moderation queue</a><h2>{{.Request.Club.Name}} · {{.KindLabel}}</h2></div>
@@ -32,18 +34,17 @@
 <script type="module" src="/event-image.js"></script>
 <script type="module" src="/event-map.js" data-maplibre="{{mapLibre}}"></script>
 {{end}}
-{{with .Infoscreen}}
+{{with .Infoscreen}}{{if not (and $.CanModerate $.NewsSpreadEnabled)}}
 <section class="panel">
   <div class="panel-heading"><h2>Infoscreen request</h2><span class="badge">{{.TemplateLabel}}</span></div>
   <dl>
     <dt>Campuses</dt><dd>{{.CampusesLabel}}</dd>
     {{if or .ShowFrom .ShowUntil}}<dt>Display dates</dt><dd>{{if .ShowFrom}}{{.ShowFrom}}{{else}}Immediately{{end}} – {{if .ShowUntil}}{{.ShowUntil}}{{else}}No end date{{end}}</dd>{{end}}
-    {{if .Copyright}}<dt>Copyright</dt><dd>{{.Copyright}}</dd>{{end}}
     {{if .Link}}<dt>Short link</dt><dd>{{.Link}}</dd>{{end}}
   </dl>
-  {{if $.InfoscreenImageURL}}<img class="infoscreen-thumb" src="{{$.InfoscreenImageURL}}" alt="Requested Infoscreen slide">{{end}}
+  {{template "requested-slide" $}}
 </section>
-{{end}}
+{{end}}{{end}}
 {{with .FeedProposal}}
 <section class="panel">
   <div class="panel-heading"><h2>Proposed feed</h2></div>
@@ -72,15 +73,18 @@
     <div class="form-field"><label for="approve-interval">Import interval (seconds)</label><input id="approve-interval" name="interval" type="number" min="60" max="31536000" required value="{{.DefaultInterval}}"></div>
     {{end}}
     {{if and .IsEvent .NewsSpreadEnabled}}
-    <fieldset class="event-dates event-details">
-      <legend>TUM Infoscreens</legend>
-      <label class="checkbox"><input type="checkbox" name="publish_newsspread" {{if .Infoscreen}}checked{{end}}> Publish to TUM Infoscreens (active)</label>
+    <fieldset class="event-dates event-details event-publish">
+      <legend><label class="checkbox"><input type="checkbox" name="publish_newsspread" data-publish-toggle{{if .Infoscreen}} checked{{end}}> Publish to TUM Infoscreens</label></legend>
+      <fieldset class="event-publish-options">
+      {{with .Infoscreen}}<div><span class="badge">{{.TemplateLabel}}</span>{{template "requested-slide" $}}</div>{{end}}
       {{template "infoscreen-campuses" .Infoscreen}}
       <div class="form-row">
         <div class="form-field"><label for="mod-show-from">Show from</label><input id="mod-show-from" type="date" name="infoscreen_show_from" value="{{with .Infoscreen}}{{.ShowFrom}}{{end}}"></div>
         <div class="form-field"><label for="mod-show-until">Show until</label><input id="mod-show-until" type="date" name="infoscreen_show_until" value="{{with .Infoscreen}}{{.ShowUntil}}{{end}}"></div>
       </div>
       <div class="form-field"><label for="mod-link">Short link (&lt; 40 chars)</label><input id="mod-link" name="infoscreen_link" maxlength="39" placeholder="go.tum.de/event" value="{{with .Infoscreen}}{{.Link}}{{end}}"></div>
+      <p class="notice notice-warning">Approving also sends the slide right away. You cannot change or withdraw it from here afterwards.</p>
+      </fieldset>
     </fieldset>
     {{end}}
     <div class="form-field"><label for="approve-note">Approval note (optional)</label><input id="approve-note" name="review_note" maxlength="2000"></div>
