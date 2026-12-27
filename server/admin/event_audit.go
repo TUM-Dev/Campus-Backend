@@ -29,6 +29,7 @@ type eventInput struct {
 	ImageFocus  string `json:"image_focus,omitempty"`
 	ImageAuthor string `json:"image_author,omitempty"`
 	pinText     string
+	navigaTUM   bool // ticked in the submitted form
 
 	Infoscreen *infoscreenInput `json:"infoscreen,omitempty"`
 }

@@ -131,7 +131,10 @@ function setupCrop(root) {
 
   function sync() {
     const hasImage = Boolean(img.getAttribute('src'));
-    root.querySelector('[data-crop-empty]').hidden = hasImage;
+    const empty = root.querySelector('[data-crop-empty]');
+    if (empty) {
+      empty.hidden = hasImage;
+    }
     root.querySelector('[data-crop-editor]').hidden = !hasImage;
     const textOnly = Boolean(layoutSelect) && !layoutSelect.value;
     stage.hidden = textOnly;

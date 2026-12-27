@@ -41,10 +41,10 @@
   {{template "event-image" .}}
   {{template "event-map" .}}
   {{if $.NewsSpreadEnabled}}
-  <fieldset class="event-dates event-section event-infoscreens">
-    <legend>TUM Infoscreens</legend>
-    <label class="checkbox"><input type="checkbox" name="infoscreen_enabled" {{if and .Infoscreen .Infoscreen.Enabled}}checked{{end}}> Request display on TUM Infoscreens</label>
-    <div class="event-infoscreen-options">
+  <fieldset class="event-dates event-section event-publish">
+    <legend><label class="checkbox"><input type="checkbox" name="infoscreen_enabled" data-publish-toggle{{if and .Infoscreen .Infoscreen.Enabled}} checked{{end}}> Publish to TUM Infoscreens</label></legend>
+    <small class="muted">Shows a slide with the event on the screens on campus.</small>
+    <fieldset class="event-publish-options" data-publish-options>
     {{template "infoscreen-slide" .}}
     <div class="form-field">
       <span class="field-label">Campuses</span>
@@ -56,7 +56,7 @@
       <div class="form-field"><label for="infoscreen_show_until">Show until (optional)</label><input type="date" id="infoscreen_show_until" name="infoscreen_show_until" value="{{with .Infoscreen}}{{.ShowUntil}}{{end}}"></div>
     </div>
     <div class="form-field"><label for="infoscreen_link">Short Infoscreen link (&lt; 40 chars, optional)</label><input id="infoscreen_link" name="infoscreen_link" maxlength="39" placeholder="go.tum.de/event" value="{{with .Infoscreen}}{{.Link}}{{end}}"><small class="muted">Leave blank to reuse the event link if under 40 characters.</small></div>
-    </div>
+    </fieldset>
   </fieldset>
   {{end}}
   {{end}}
@@ -76,9 +76,9 @@
     {{range .Languages}}<div class="event-info"><span class="event-language-label">{{.Label}}</span><div lang="{{.Lang}}"><h2>{{.Title}}</h2>{{if .Organizer}}<div>{{.Organizer}}</div>{{end}}{{if .Location}}<div class="muted">{{.Location}}</div>{{end}}{{if .Description}}<p class="event-copy">{{.Description}}</p>{{end}}{{if .Link}}<a href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{.Link}} ↗</a>{{end}}</div></div>{{end}}
   {{else}}<p class="muted">Select Preview to review your event before submitting.</p>{{end}}
   </div>
-  <details class="event-map-preview" data-map-preview>
-    <summary>On campus maps</summary>
-    <p class="muted" data-map-readiness>Campus maps show events that have a map pin, an image and an end time.</p>
+  <details class="event-map-preview" data-map-preview hidden>
+    <summary>On NavigaTUM</summary>
+    <p class="muted" data-map-readiness></p>
     <div class="event-map-preview-frame" data-map-preview-frame hidden><div class="event-map-preview-map" data-map-preview-map></div></div>
   </details>
 </aside>

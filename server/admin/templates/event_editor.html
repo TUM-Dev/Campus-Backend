@@ -21,14 +21,16 @@
       </div>
     </div>
     <p class="notice notice-warning event-image-status" data-image-status role="status" hidden></p>
-    <small id="image-help" class="muted">Optional. One image for every place the event appears. Choose what each place shows of it below.</small>
+    <small id="image-help" class="muted">Optional. NavigaTUM and the TUM Infoscreens both use this image, each with its own crop.</small>
   </fieldset>{{end}}
 
-{{define "event-map"}}<fieldset class="event-dates event-section">
-    <legend>Campus map</legend>
+{{define "event-map"}}<fieldset class="event-dates event-section event-publish">
+    <legend><label class="checkbox"><input type="checkbox" name="navigatum" data-publish-toggle{{if .NavigaTUM}} checked{{end}}> Publish to NavigaTUM</label></legend>
+    <small class="muted">Shows the event on the campus maps of nav.tum.de. Needs a map pin, an image and an end time.</small>
+    <fieldset class="event-publish-options" data-publish-options>
+    <p class="notice notice-warning event-image-status" data-navigatum-missing role="status" hidden></p>
     {{template "event-pin" .}}
     <div data-crop>
-      <p class="notice event-image-status" data-crop-empty{{if .Image}} hidden{{end}}>Add an image above to use it as the map marker.</p>
       <div class="event-media" data-crop-editor{{if not .Image}} hidden{{end}}>
         <div class="event-image-crop" data-crop-stage>
           <img src="{{.ImageSrc}}" alt="Event image, cropped for the map marker">
@@ -47,6 +49,7 @@
         </div>
       </div>
     </div>
+    </fieldset>
   </fieldset>{{end}}
 
 {{define "infoscreen-slide"}}<div data-crop>
@@ -83,7 +86,7 @@
       </div>
       <p class="notice event-pin-note" data-pin-note role="status" hidden></p>
       <p class="notice notice-warning event-pin-status" data-pin-status role="status" hidden></p>
-      <small id="pin-help" class="muted">Optional. Marks the venue on campus maps. Click the map or drag the pin, or paste coordinates as latitude, longitude.</small>
+      <small id="pin-help" class="muted">Click the map or drag the pin, or paste coordinates as latitude, longitude.</small>
     </div>{{end}}
 
 {{define "event-schedule"}}<fieldset class="event-dates">
@@ -197,25 +200,27 @@
     <p class="muted">Enter a title and start date, then select Preview to review the listing before saving.</p>
   {{end}}
   </div>
-  <details class="event-map-preview" data-map-preview>
-    <summary>On campus maps</summary>
-    <p class="muted" data-map-readiness>Campus maps show events that have a map pin, an image and an end time.</p>
+  <details class="event-map-preview" data-map-preview hidden>
+    <summary>On NavigaTUM</summary>
+    <p class="muted" data-map-readiness></p>
     <div class="event-map-preview-frame" data-map-preview-frame hidden><div class="event-map-preview-map" data-map-preview-map></div></div>
   </details>
 </aside>
 </div>
 {{if and .Input.ID (or .NewsSpreadID .NewsSpreadEnabled)}}
-<section class="panel">
-  <div class="panel-heading">
-    <h2>TUM Infoscreens</h2>
-    {{if .NewsSpreadID}}<span class="badge badge-added">Published (#{{.NewsSpreadID}})</span>{{end}}
-  </div>
+<section class="panel event-publish">
   {{if .NewsSpreadID}}
+    <div class="panel-heading">
+      <h2>TUM Infoscreens</h2>
+      <span class="badge badge-added">Published (#{{.NewsSpreadID}})</span>
+    </div>
     <p>This event has been submitted to TUM NewsSpread.{{if .NewsSpreadURL}} <a href="{{.NewsSpreadURL}}" target="_blank" rel="noopener noreferrer">Open in NewsSpread ↗</a>{{end}}</p>
   {{else if .Input.Published}}
-    <p class="muted">Publishes the saved event. Save any changes above first.</p>
+    <h2><label class="checkbox"><input type="checkbox" data-publish-toggle{{if .NewsSpreadError}} checked{{end}}> Publish to TUM Infoscreens</label></h2>
+    <small class="muted">Shows a slide with the event on the screens on campus. Sends the saved event, so save any changes above first.</small>
     <form method="post" class="source-form" action="/events/{{.Input.ID}}/newsspread">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <fieldset class="event-publish-options" data-publish-options>
       {{template "infoscreen-slide" .SavedInput}}
       <div class="form-field">
         <span class="field-label">Campuses</span>
@@ -227,10 +232,12 @@
       </div>
       <div class="form-field"><label for="ns_link">Short Infoscreen link (&lt; 40 chars, optional)</label><input id="ns_link" name="infoscreen_link" maxlength="39" placeholder="go.tum.de/event"><small class="muted">Leave blank to reuse the event link if under 40 characters.</small></div>
       <div class="form-actions">
-        <button class="button button-primary">Publish to TUM Infoscreens</button>
+        <button class="button button-primary">Send to TUM Infoscreens</button>
       </div>
+      </fieldset>
     </form>
   {{else}}
+    <h2>TUM Infoscreens</h2>
     <p class="muted">Publish this event before sending it to TUM Infoscreens.</p>
   {{end}}
 </section>

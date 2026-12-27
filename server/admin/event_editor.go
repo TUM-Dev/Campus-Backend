@@ -220,18 +220,25 @@ func (input *eventInput) readForm(form url.Values) {
 	input.StartTime = normalizeClock(form.Get("start_time"))
 	input.EndDate = strings.TrimSpace(form.Get("end_date"))
 	input.EndTime = normalizeClock(form.Get("end_time"))
+	// NavigaTUM shows events with a pin, so an event it should not show has none.
+	input.navigaTUM = form.Get("navigatum") == "on"
 	input.Latitude, input.Longitude, input.pinText = null.Float{}, null.Float{}, ""
-	if raw := strings.TrimSpace(form.Get("pin")); raw != "" {
+	if raw := strings.TrimSpace(form.Get("pin")); raw != "" && input.navigaTUM {
 		if lat, lon, err := parsePin(raw); err == nil {
 			input.Latitude, input.Longitude = null.FloatFrom(lat), null.FloatFrom(lon)
 		} else {
 			input.pinText = raw
 		}
 	}
+	previous, previousFocus := input.Image, input.ImageFocus
 	input.Image = strings.TrimSpace(form.Get("image"))
 	input.ImageFocus, input.ImageAuthor = "", ""
 	if input.Image != "" {
 		input.ImageFocus = strings.TrimSpace(form.Get("image_focus"))
+		// The editor sends no marker crop for events that skip NavigaTUM.
+		if input.ImageFocus == "" && input.Image == previous {
+			input.ImageFocus = previousFocus
+		}
 		input.ImageAuthor = strings.TrimSpace(form.Get("image_author"))
 	}
 }
@@ -266,6 +273,11 @@ func (input eventInput) Pin() string {
 		return formatPin(input.Latitude.Float64, input.Longitude.Float64)
 	}
 	return ""
+}
+
+// NavigaTUM reports whether the editor ticks "Publish to NavigaTUM".
+func (input eventInput) NavigaTUM() bool {
+	return input.navigaTUM || input.Pin() != ""
 }
 
 func isDigits(s string) bool {
@@ -389,6 +401,8 @@ func (input eventInput) event(zone *time.Location) (model.Event, error) {
 	}
 	if input.Latitude.Valid && input.Longitude.Valid {
 		event.Latitude, event.Longitude = input.Latitude, input.Longitude
+	} else if input.navigaTUM {
+		return event, errors.New("place the map pin, or untick “Publish to NavigaTUM”")
 	}
 	if event.ImageAuthor, event.ImageFocus, err = input.eventImageFields(); err != nil {
 		return event, err

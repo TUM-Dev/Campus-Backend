@@ -357,7 +357,7 @@ func TestAdminTitleEditKeepsEventImage(t *testing.T) {
 
 	saved := adminRequest(handler, http.MethodPost, fmt.Sprintf("/events/%d", event.ID), url.Values{
 		"csrf": {session.CSRFToken}, "action": {"publish"}, "revision": {editorRevision(t, handler, cookie, event.ID)},
-		"title": {"GARNIX Festival"}, "start_date": {"2032-06-15"}, "start_time": {"16:00"}, "pin": {"48.262908, 11.669102"},
+		"title": {"GARNIX Festival"}, "start_date": {"2032-06-15"}, "start_time": {"16:00"}, "navigatum": {"on"}, "pin": {"48.262908, 11.669102"},
 		"image": {photo.Image}, "image_focus": {"1000"}, "image_author": {"Studentische Vertretung der TUM"},
 	}, cookie)
 	require.Equal(t, http.StatusSeeOther, saved.Code, saved.Body.String())

@@ -69,7 +69,7 @@ func TestAdminSavesEventPin(t *testing.T) {
 	saved := adminRequest(handler, http.MethodPost, "/events/new", url.Values{
 		"csrf": {session.CSRFToken}, "action": {"publish"}, "title": {"GARNIX Open Air"},
 		"start_date": {"2032-06-15"}, "start_time": {"16:00"}, "end_time": {"23:00"},
-		"pin": {"48.26290844148405, 11.669102310421455"},
+		"navigatum": {"on"}, "pin": {"48.26290844148405, 11.669102310421455"},
 	}, cookie)
 	require.Equal(t, http.StatusSeeOther, saved.Code, saved.Body.String())
 
@@ -98,7 +98,7 @@ func TestAdminEventPinWithoutLongitudeIsRejected(t *testing.T) {
 
 	rejected := adminRequest(handler, http.MethodPost, "/events/new", url.Values{
 		"csrf": {session.CSRFToken}, "action": {"publish"}, "title": {"GARNIX Open Air"},
-		"start_date": {"2032-06-15"}, "start_time": {"16:00"}, "pin": {"48.262908"},
+		"start_date": {"2032-06-15"}, "start_time": {"16:00"}, "navigatum": {"on"}, "pin": {"48.262908"},
 	}, cookie)
 	require.Equal(t, http.StatusBadRequest, rejected.Code)
 
@@ -155,6 +155,62 @@ func TestAdminRemovesEventPin(t *testing.T) {
 	require.NotContains(t, stored.After, "longitude")
 }
 
+func TestAdminEventForNavigaTUMNeedsPin(t *testing.T) {
+	db := utils.SetupTestContainer(t.Context(), t)
+	cfg := testConfig(t)
+	handler, err := newHandler(db, cron.New(db), "test", cfg)
+	require.NoError(t, err)
+	cookie, session := signIn(t, db, handler, cfg)
+
+	rejected := adminRequest(handler, http.MethodPost, "/events/new", url.Values{
+		"csrf": {session.CSRFToken}, "action": {"publish"}, "title": {"GARNIX Open Air"},
+		"start_date": {"2032-06-15"}, "start_time": {"16:00"}, "navigatum": {"on"}, "pin": {""},
+	}, cookie)
+	require.Equal(t, http.StatusBadRequest, rejected.Code)
+
+	page, err := goquery.NewDocumentFromReader(rejected.Body)
+	require.NoError(t, err)
+	require.Contains(t, page.Find("[role=alert]").Text(), "place the map pin, or untick “Publish to NavigaTUM”")
+	require.Equal(t, 1, page.Find("input[name=navigatum][checked]").Length())
+}
+
+func TestAdminUnticksNavigaTUM(t *testing.T) {
+	db := utils.SetupTestContainer(t.Context(), t)
+	useEventStorage(t)
+	cfg := testConfig(t)
+	handler, err := newHandler(db, cron.New(db), "test", cfg)
+	require.NoError(t, err)
+	cookie, session := signIn(t, db, handler, cfg)
+	photo := uploaded(t, uploadRequest(handler, "https://admin.example/event-images", "https://admin.example", session.CSRFToken, bandImage(t, 1200, 400), cookie))
+	event := model.Event{
+		Title: "GARNIX Open Air", StartsAt: time.Date(2032, 6, 15, 14, 0, 0, 0, time.UTC), Published: true,
+		Latitude: null.FloatFrom(48.262908), Longitude: null.FloatFrom(11.669102),
+		FileID: null.IntFrom(uploadedFile(t, db, photo).File), ImageFocus: null.IntFrom(1000), ImageAuthor: null.StringFrom("Studentische Vertretung der TUM"),
+	}
+	require.NoError(t, db.Create(&event).Error)
+	editor, err := goquery.NewDocumentFromReader(adminRequest(handler, http.MethodGet, fmt.Sprintf("/events/%d", event.ID), nil, cookie).Body)
+	require.NoError(t, err)
+	require.Equal(t, 1, editor.Find("input[name=navigatum][checked]").Length())
+
+	saved := adminRequest(handler, http.MethodPost, fmt.Sprintf("/events/%d", event.ID), url.Values{
+		"csrf": {session.CSRFToken}, "action": {"publish"}, "title": {"GARNIX Open Air"},
+		"start_date": {"2032-06-15"}, "start_time": {"16:00"}, "pin": {"48.262908, 11.669102"},
+		"image": {photo.Image}, "image_author": {"Studentische Vertretung der TUM"},
+		"revision": {editor.Find("input[name=revision]").AttrOr("value", "")},
+	}, cookie)
+	require.Equal(t, http.StatusSeeOther, saved.Code, saved.Body.String())
+
+	var unticked model.Event
+	require.NoError(t, db.First(&unticked, event.ID).Error)
+	require.False(t, unticked.Latitude.Valid)
+	require.False(t, unticked.Longitude.Valid)
+	require.Equal(t, event.FileID, unticked.FileID)
+	require.Equal(t, event.ImageFocus, unticked.ImageFocus)
+	editor, err = goquery.NewDocumentFromReader(adminRequest(handler, http.MethodGet, fmt.Sprintf("/events/%d", event.ID), nil, cookie).Body)
+	require.NoError(t, err)
+	require.Zero(t, editor.Find("input[name=navigatum][checked]").Length())
+}
+
 func TestClubSubmitsEventPin(t *testing.T) {
 	db := utils.SetupTestContainer(t.Context(), t)
 	handler, sessions := samlModeHandler(t, db, "admin@tum.de")
@@ -166,7 +222,7 @@ func TestClubSubmitsEventPin(t *testing.T) {
 
 	submitted := clubsRequest(handler, http.MethodPost, fmt.Sprintf("/%d/events/new", club.ID), url.Values{
 		"csrf": {repSession.CSRFToken}, "action": {"submit"}, "title": {"GARNIX Open Air"},
-		"start_date": {"2032-06-15"}, "start_time": {"16:00"}, "pin": {"48.262908, 11.669102"},
+		"start_date": {"2032-06-15"}, "start_time": {"16:00"}, "navigatum": {"on"}, "pin": {"48.262908, 11.669102"},
 	}, repCookie)
 	require.Equal(t, http.StatusSeeOther, submitted.Code, submitted.Body.String())
 	var request model.ModerationRequest
@@ -204,7 +260,7 @@ func TestClubMovesEventPin(t *testing.T) {
 
 	proposed := clubsRequest(handler, http.MethodPost, fmt.Sprintf("/%d/events/%d", club.ID, event.ID), url.Values{
 		"csrf": {repSession.CSRFToken}, "action": {"submit"}, "title": {"GARNIX Open Air"},
-		"start_date": {"2032-06-15"}, "start_time": {"16:00"}, "pin": {"48.149030, 11.567350"},
+		"start_date": {"2032-06-15"}, "start_time": {"16:00"}, "navigatum": {"on"}, "pin": {"48.149030, 11.567350"},
 	}, repCookie)
 	require.Equal(t, http.StatusSeeOther, proposed.Code, proposed.Body.String())
 	var edit model.ModerationRequest

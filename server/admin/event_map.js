@@ -219,11 +219,14 @@ function formatRange(startDate, startTime, endDate, endTime) {
 }
 
 // setupMapPreview shows the event as NavigaTUM will, which lists only events
-// with a pin, an image and an end time. Below 900px the preview sits above the
-// form, so it starts closed and loads the map once opened.
+// with a pin, an image and an end time. The form lists what is missing.
+// Below 900px the preview sits above the form, so it starts closed and loads
+// the map once opened.
 function setupMapPreview(loadMaps, section) {
   section.open = matchMedia('(min-width: 901px)').matches;
   const form = section.closest('.event-editor').querySelector('form');
+  const toggle = form.elements.navigatum;
+  const notice = form.querySelector('[data-navigatum-missing]');
   const readiness = section.querySelector('[data-map-readiness]');
   const frame = section.querySelector('[data-map-preview-frame]');
   const value = (id) => (document.getElementById(id)?.value || '').trim();
@@ -303,14 +306,18 @@ function setupMapPreview(loadMaps, section) {
     if (!value('end_time') || !value('start_time')) {
       missing.push('an end time');
     }
-    if (missing.length || failed) {
-      frame.hidden = true;
-      readiness.textContent = failed
-        ? 'The campus map preview could not be loaded.'
-        : `Campus maps show events that have a map pin, an image and an end time. Still missing: ${missing.join(', ')}.`;
+    notice.hidden = missing.length === 0;
+    notice.textContent = `NavigaTUM does not show this event yet. Still missing: ${missing.join(', ')}.`;
+    section.hidden = !toggle.checked || missing.length > 0;
+    if (section.hidden) {
       return;
     }
-    readiness.textContent = 'This is how the event appears on campus maps: a photo marker with its popup.';
+    if (failed) {
+      frame.hidden = true;
+      readiness.textContent = 'The campus map preview could not be loaded.';
+      return;
+    }
+    readiness.textContent = 'This is how the event appears on NavigaTUM: a photo marker with its popup.';
     frame.hidden = false;
     if (!section.open) {
       return;

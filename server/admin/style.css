@@ -337,8 +337,11 @@ tr:target td { background: var(--surface-soft); }
 /* MapLibre's stylesheet loads later, so these selectors outrank its rounded corners. */
 .event-pin .maplibregl-ctrl.maplibregl-ctrl-group, .event-pin .maplibregl-ctrl.maplibregl-ctrl-attrib, .event-pin .maplibregl-ctrl .maplibregl-ctrl-attrib-button, .event-pin .maplibregl-ctrl.maplibregl-ctrl-group button.maplibregl-ctrl-icon { border-radius: 0; }
 .event-pin .maplibregl-ctrl.maplibregl-ctrl-group { box-shadow: none; border: 1px solid var(--field-border); }
-.event-section, .event-media-controls, .event-infoscreen-options { display: grid; gap: .75rem; }
-.event-infoscreens:not(:has([name="infoscreen_enabled"]:checked)) .event-infoscreen-options { display: none; }
+.event-section, .event-media-controls, .event-publish-options { display: grid; gap: .75rem; }
+/* A place to publish to: its options show while its checkbox is ticked. */
+.event-publish-options { min-width: 0; margin: 0; padding: 0; border: 0; }
+.event-publish:not(:has([data-publish-toggle]:checked)) .event-publish-options { display: none; }
+.event-publish legend .checkbox, .event-publish h2 .checkbox { font-size: inherit; }
 /* An image beside the fields that belong to it. */
 .event-media { display: grid; grid-template-columns: fit-content(calc(50% - .5rem)) minmax(0, 1fr); align-items: start; gap: .75rem 1rem; }
 .event-image-drop[hidden], .event-image-crop[hidden], .event-media[hidden], .event-media-controls[hidden], .event-image-frame[hidden], .event-image-actions[hidden], .event-image-status[hidden], .event-media .form-field[hidden] { display: none; }
