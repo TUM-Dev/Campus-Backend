@@ -11,11 +11,13 @@ import (
 	"encoding/base64"
 	"encoding/pem"
 	"encoding/xml"
+	"errors"
 	"io"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -112,6 +114,7 @@ func (f *fakeSAMLIdP) signResponse(t *testing.T, spMetadata *saml.EntityDescript
 				{
 					Method: "urn:oasis:names:tc:SAML:2.0:cm:bearer",
 					SubjectConfirmationData: &saml.SubjectConfirmationData{
+						Address:      "203.0.113.42",
 						InResponseTo: authnReq.ID,
 						NotOnOrAfter: now.Add(5 * time.Minute),
 						Recipient:    req.ACSEndpoint.Location,
@@ -507,4 +510,67 @@ func TestFetchIDPMetadata(t *testing.T) {
 	parsed, err := fetchIDPMetadata(context.Background(), ts.Client(), ts.URL)
 	require.NoError(t, err)
 	require.Equal(t, fakeIdP.metadata.EntityID, parsed.EntityID)
+}
+
+func TestSAMLAcceptsProxiedClientAddress(t *testing.T) {
+	_, _, spCertPEM, spKeyPEM := generateTestCertAndKey(t, "admin.example")
+	fakeIdP := newFakeSAMLIdP(t)
+	provider, err := newSAMLProvider(Config{
+		BaseURL:      "https://admin.example",
+		ClubsBaseURL: "https://clubs.example",
+		SAML: SAMLConfig{
+			CertPEM:     spCertPEM,
+			KeyPEM:      spKeyPEM,
+			idpMetadata: fakeIdP.metadata,
+		},
+	}, nil)
+	require.NoError(t, err)
+
+	spMeta := provider.metadata()
+	for _, tc := range []struct {
+		name   string
+		portal portalKind
+		acsURL string
+	}{
+		{name: "admin", portal: portalAdmin, acsURL: "https://admin.example/saml/acs"},
+		{name: "clubs", portal: portalClub, acsURL: "https://clubs.example/saml/acs"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sp := provider.spFor(tc.portal)
+			require.NotNil(t, sp)
+
+			authReq, err := sp.MakeAuthenticationRequest(
+				sp.GetSSOBindingLocation(saml.HTTPRedirectBinding),
+				saml.HTTPRedirectBinding,
+				saml.HTTPPostBinding,
+			)
+			require.NoError(t, err)
+
+			// fakeSAMLIdP sets SubjectConfirmationData.Address to 203.0.113.42 while
+			// RemoteAddr simulates a reverse proxy (Traefik) on a Docker bridge IP.
+			samlResponse := fakeIdP.signResponse(t, spMeta, authReq, "ab12cde@tum.de", nil)
+			form := url.Values{"SAMLResponse": {samlResponse}}
+			req := httptest.NewRequest(http.MethodPost, tc.acsURL, strings.NewReader(form.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.RemoteAddr = "172.18.0.2:54321"
+			require.NoError(t, req.ParseForm())
+
+			assertion, err := sp.ParseResponse(req, []string{authReq.ID})
+			require.NoError(t, err)
+			require.Equal(t, "ab12cde@tum.de", extractSAMLSubject(assertion, ""))
+		})
+	}
+}
+
+func TestSAMLValidationError(t *testing.T) {
+	privateErr := errors.New("assertion SubjectConfirmationData Address mismatch")
+	wrapped := &saml.InvalidResponseError{PrivateErr: privateErr}
+	require.Equal(t, "Authentication failed", wrapped.Error())
+	require.ErrorIs(t, samlValidationError(wrapped), privateErr)
+
+	empty := &saml.InvalidResponseError{}
+	require.Same(t, empty, samlValidationError(empty))
+
+	other := errors.New("other error")
+	require.Same(t, other, samlValidationError(other))
 }
